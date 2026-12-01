@@ -1,0 +1,106 @@
+import { h, useState, useEffect, createRoot } from './react.js';
+import * as db from './db.js';
+import * as sync from './sync.js';
+import { useApp, AppCtx, App, parseUnits, useRows } from './store.js';
+import { Icon, I, useToast } from './ui.js';
+import { Avatar, themeClass } from './theme.js';
+import { LogSheet, QuickAdd, Label } from './screens/log.js';
+import { HealthSettings } from './screens/health.js';
+import * as HL from './health.js';
+import { today } from './calc.js';
+import { Setup } from './screens/setup.js';
+import { Home } from './screens/home.js';
+import { Diary } from './screens/diary.js';
+import { Library, AddFood, FoodEditor, Recipe } from './screens/food.js';
+import { Weight, Body } from './screens/body.js';
+import { Water } from './screens/water.js';
+import { Targets, Calculator } from './screens/targets.js';
+import { Profile, ProfileEdit, Units, Privacy, ProfilePicture } from './screens/profile.js';
+import { Reminders } from './screens/reminders.js';
+import { Analytics } from './screens/analytics.js';
+import { Activity, Sleep } from './screens/activity.js';
+
+const SCREENS: Record<string, [any, string, string]> = {
+  home: [Home, 'Today', 'home'], diary: [Diary, 'Diary', 'diary'], library: [Library, 'Food library', 'diary'], add: [AddFood, 'Add food', 'diary'], food: [FoodEditor, 'Food', 'diary'], recipe: [Recipe, 'Recipe calculator', 'diary'],
+  label: [Label, 'Nutrition label', 'diary'], quick: [QuickAdd, 'Quick add', 'diary'],
+  activity: [Activity, 'Steps', 'trends'], sleep: [Sleep, 'Sleep', 'trends'], weight: [Weight, 'Weight', 'trends'], body: [Body, 'Body', 'trends'], analytics: [Analytics, 'Trends', 'trends'],
+  water: [Water, 'Water', 'home'], profile: [Profile, 'Me', 'profile'], profileEdit: [ProfileEdit, 'Personal details', 'profile'], targets: [Targets, 'Daily targets', 'profile'], calc: [Calculator, 'Calorie calculator', 'profile'],
+  units: [Units, 'Units', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'],
+};
+const ROOTS = { home: 1, diary: 1, analytics: 1, profile: 1, activity: 1, sleep: 1, weight: 1, body: 1 } as any;
+const TABS: [string, string, string][] = [['home', I.home, 'Today'], ['diary', I.book, 'Log'], ['', '', ''], ['analytics', I.chart, 'Trends'], ['profile', I.user, 'Me']];
+
+function SyncPill() {
+  const [s, setS] = useState<sync.SyncState>({ status: 'idle', pending: 0 });
+  useEffect(() => sync.onSync(setS) as any, []);
+  const col = s.status === 'error' ? 'var(--red)' : s.status === 'offline' ? 'var(--amber)' : s.status === 'syncing' || s.pending ? 'var(--mut)' : 'var(--green)';
+  const short = s.status === 'syncing' ? 'Syncing' : s.status === 'offline' ? 'Offline' : s.status === 'error' ? 'Retry' : s.pending ? s.pending + ' waiting' : 'Saved';
+  const txt = s.status === 'syncing' ? 'Syncing…' : s.status === 'offline' ? `Offline · ${s.pending} waiting` : s.status === 'error' ? 'Sync problem: ' + (s.message || '') : s.pending ? `${s.pending} waiting to sync` : 'All changes saved';
+  const app = useApp();
+  const tap = async () => { await sync.syncNow(); const st: any = await new Promise((r) => { const off: any = sync.onSync((x) => { r(x); }); off(); }); app.toast(st.status === 'idle' ? (st.pending ? st.pending + ' change(s) still waiting' : 'All changes saved to your Sheet') : st.status === 'offline' ? 'Can\'t reach your Sheet. Changes are kept on this phone and will sync when it can.' : 'Sync problem: ' + (st.message || 'unknown')); };
+  return <button className="pill" onClick={tap} aria-label={txt + '. Sync now'} title={txt} style={{ cursor: 'pointer', fontFamily: 'inherit' }}><span className="dot" style={{ width: 7, height: 7, background: col, boxShadow: '0 0 0 3px color-mix(in srgb,' + col + ' 22%,transparent)' }} />{short}</button>;
+}
+
+function Shell({ session, onSignOut }: any) {
+  const [stack, setStack] = useState<{ screen: string; params: any }[]>([{ screen: 'home', params: {} }]);
+  const [date, setDate] = useState(today());
+  const [log, setLog] = useState<{ open: boolean; meal?: string }>({ open: false });
+  const [toastEl, toast] = useToast();
+  const [, setTick] = useState(0);
+  const profiles = useRows('profiles', session.profileId);
+  const profile = (profiles || []).find((p) => p.id === session.profileId) || { id: session.profileId, name: session.name };
+  const cur = stack[stack.length - 1];
+  const [Comp, title, tab] = SCREENS[cur.screen] || SCREENS.home;
+  useEffect(() => { document.body.className = themeClass(profile); const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#F7F6F3'); }, [profile.theme, profile.accent]);
+  useEffect(() => { if (profile.theme !== 'auto' || typeof matchMedia !== 'function') return; const mq = matchMedia('(prefers-color-scheme: dark)'); const f = () => { document.body.className = themeClass(profile); setTick((t) => t + 1); }; mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f); return () => (mq.removeEventListener ? mq.removeEventListener('change', f) : mq.removeListener(f)); }, [profile.theme, profile.accent]);
+  useEffect(() => { const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }, [cur.screen]);
+  // Watch data: read Apple Health / Health Connect when the app opens and when it comes back to the front.
+  useEffect(() => { if (!HL.isNative()) return; HL.autoSync(session.profileId); const f = () => { if (document.visibilityState === 'visible') HL.autoSync(session.profileId); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [session.profileId]);
+  const app: App = {
+    profileId: session.profileId, name: profile.name || session.name, profile, units: parseUnits(profile), date, setDate,
+    screen: cur.screen, params: cur.params,
+    nav: (screen, params = {}) => { setLog({ open: false }); setStack((s) => (ROOTS[screen] && !params.keep ? [{ screen, params }] : s.concat([{ screen, params }]))); },
+    back: () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
+    save: (t, row) => db.save(t, session.profileId, row),
+    patchProfile: async (fields) => { const cur: any = (await db.getRow('profiles', session.profileId)) || { id: session.profileId, name: session.name }; return db.save('profiles', session.profileId, { ...cur, ...fields }); }, remove: (t, row) => db.remove(t, session.profileId, row), toast, signOut: onSignOut,
+    openLog: (meal) => setLog({ open: true, meal }),
+  };
+  const go = (s: string) => app.nav(s);
+  const isHome = cur.screen === 'home' && stack.length === 1;
+  const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening';
+  return <AppCtx.Provider value={app}><div className="shell">
+    <header className="top">
+      {stack.length > 1 ? <button className="ib2" aria-label="Back" onClick={app.back}><Icon d={I.left} size={22} /></button> : isHome ? <Avatar value={profile.avatar} name={app.name} size={42} ring onClick={() => go('profile')} label="Me" /> : null}
+      {isHome ? <div className="f1" style={{ minWidth: 0 }}><div className="hsm">{greet} · {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}</div><h1 style={{ fontSize: 20 }}>Hi, {app.name}</h1></div> : <h1>{title}</h1>}
+      <SyncPill />
+      {!isHome && stack.length === 1 && tab !== 'profile' ? <Avatar value={profile.avatar} name={app.name} size={36} onClick={() => go('profile')} label="Me" /> : null}
+    </header>
+    <main className="main"><Comp key={cur.screen + JSON.stringify(cur.params)} /></main>
+    <nav className="tabs" aria-label="Main">
+      {TABS.map(([k, d, l]) => k ? <button key={k} className={'tb' + (tab === (k === 'analytics' ? 'trends' : k) ? ' on' : '')} onClick={() => go(k)} aria-current={tab === (k === 'analytics' ? 'trends' : k) ? 'page' : undefined}><Icon d={d} size={22} />{l}</button>
+        : <button key="fab" className="tb" onClick={() => app.openLog()} aria-label="Log food or a measurement"><span className="fab"><Icon d={I.plus} size={26} /></span></button>)}
+    </nav>
+    <LogSheet open={log.open} meal={log.meal} onClose={() => setLog({ open: false })} />
+    {toastEl}
+  </div></AppCtx.Provider>;
+}
+
+function Root() {
+  const [ready, setReady] = useState(false);
+  const [session, setSession] = useState<any>(null);
+  const load = async () => { await sync.loadConfig(); const s = await db.meta('session'); setSession(s || null); setReady(true); if (s) sync.syncNow(); };
+  useEffect(() => { document.body.className = 't-light g-aurora'; load(); sync.startAutoSync(); const off = sync.onSync((st) => { if (st.status === 'signed_out') db.meta('session').then((s) => { if (!s) setSession(null); }); }); return off as any; }, []);
+  if (!ready) return <div className="empty">Loading…</div>;
+  if (!session) return <Setup onSignedIn={load} />;
+  return <Shell key={session.profileId} session={session} onSignOut={async () => { try { await sync.call({ action: 'logout', token: session.token }); } catch (e) {} await db.setMeta('session', null); setSession(null); }} />;
+}
+
+createRoot(document.getElementById('root')).render(<Root />);
+// Offline copy for the web version. The installed apps already carry their files, so they skip it.
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !HL.isNative()) {
+  // When a new version has been downloaded and takes over, reload once so the new screens appear straight away.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('./sw.js').then((r) => { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); }).catch(() => {});
+}
