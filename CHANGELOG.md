@@ -1,0 +1,65 @@
+# Changelog
+
+## 0.6.0 — 1 Dec 2026 (Phase 5: watch data)
+- **Installed apps** for iPhone and Android, built from the same app on GitHub Actions (Capacitor 8 + Cap-go Health plugin). Both are free on a public repo.
+  - **Android** reads Health Connect, which Garmin Connect writes to. It's signed with a key kept encrypted in the repo (one password secret), so new builds install as updates.
+  - **iPhone** reads Apple Health (Apple Watch). The IPA carries the HealthKit entitlement for iPASide.
+- **Watch sync:**
+  - It reads steps, distance, active calories (plus exercise minutes on iPhone) per day, and sleep with deep, REM, light and awake stages.
+  - Sleep is grouped by wake-up day, using one source per night, so Garmin and Samsung records are never added together.
+  - Each day is one stable row, updated in place.
+  - The app reads Health on open and every 10 minutes in use.
+- **Me → Watch and health data:** connect, sync now, re-read 60 days, open Health Connect settings, and setup help.
+- **Shortcut backup for iPhone:**
+  - A code that can only add steps and sleep, made in the app.
+  - The backend `ingest` action replaces the day on each run.
+- **New gradient app icon**, a splash screen, and a privacy page (required by Health Connect).
+- The web app is now published by a GitHub Pages workflow from `app/public`.
+
+## 0.5.0 — 1 Dec 2026
+**Fixes from iPhone testing**
+- **Couldn't save a weight:** pop-up panels (Record weight and the others) could sit *under* the bottom menu on iPhone, hiding the Save button. Panels now open above everything. A test checks that Save is the top element.
+- **Targets on Trends didn't match the ones you set:** days before your first saved targets used the app defaults, so 7- and 30-day views mixed defaults with your numbers. Those days now use your first set of targets. The chart also shows the target value it's drawing.
+- **"Offline" pill:** the app no longer trusts the phone's "offline" flag. It tries to reach your Sheet and only says Offline if that really fails. Tapping the pill now says what's going on.
+- New rows are written to the Sheet as plain text where needed, so Sheets never turns dates or times into other types after the first 1,000 rows.
+
+**New**
+- **Shared food library:** both profiles see and can edit the same foods and recipes. **Favourites are per person.** Everything else stays private.
+- **Online food search** in the library: "Search online for …" looks up **Open Food Facts** (packaged products, no key) and **USDA FoodData Central** (generic foods, free key kept in Apps Script). Tap a result to preview it per 100 g, then add it to the library and log it. Missing values stay unknown.
+- One-time full refresh on each phone so foods the other profile added earlier appear.
+
+## 0.4.0 — 1 Dec 2026 (Phase 3–4 + redesign v3)
+**Design**
+- New look, deliberately unlike MyFitnessPal:
+  - warm neutral background, Inter Display numbers
+  - a gradient **calories hero card**
+  - **macro tiles** that fill from the bottom
+  - a compact card grid for steps, sleep, water and weight
+  - meals as four tiles
+- Floating bottom menu: **Today · Log · + · Trends · Me**.
+- **7 gradient themes** (Aurora, Sunset, Lagoon, Citrus, Forest, Berry, Mono) plus **Light / Auto / Dark**. Old accent choices are mapped automatically.
+- **Profile picture:** take a photo or choose one (cropped and shrunk on the phone), or pick a gradient style with an initial or icon.
+- No sideways-scrolling chip rows anywhere: chips wrap, and the Library / Photo / Barcode row became the **2×2 log sheet**.
+- The date-range chips became a **period bar**:
+  - ‹ › arrows step back and forward one window.
+  - Tapping the middle opens a picker with Day, 7 / 14 / 30 days, 3 / 6 months, Year, All, Custom range and "Group by" (day, week or month).
+- The Today screen has a 7-day strip with a dot per day (on target, under or over) and a calendar button.
+
+**New features**
+- **Nutrition label entry:**
+  - Type the values from the pack, per serving or per 100 g.
+  - Choose servings or grams eaten, with "1 serving / half pack / whole pack" shortcuts.
+  - Live totals; optionally save the food to your library.
+  - Saturated fat is now stored.
+- **Quick add:** energy, with optional macros, and no food item.
+- The log sheet shows recent foods; tap + to log one again.
+
+**Backend**
+- New columns: `profiles.avatar` (validated: gradient style or a small JPEG/PNG/WebP image, ≤45,000 chars) and `foods.satfat`. Run `setup()` once after updating; it moves existing values into the new column layout (tested).
+
+**Fixes**
+- The recipe ingredient name now has its own row, so long names are readable.
+- The status pill shows Saved / Syncing / Offline / Retry and tapping it syncs now.
+
+## 0.3.0 — Phase 3–4 core
+- Offline-first app, Apps Script + Sheets backend, profiles and PINs, diary, foods, recipes, targets, weight, body, water, reminders list, analytics, units, export and backup.
