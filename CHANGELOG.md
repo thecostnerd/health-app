@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 — 1 Dec 2026
+- The web app reloads itself once when a new version has downloaded, so new screens show without closing it twice. It also checks for updates each time it comes back to the front.
+- A version number shows at the bottom of **Me**.
+- The web app's watch-data help now leads with the iPhone Shortcut; the iPhone app build is optional.
+
 ## 0.6.0 — 1 Dec 2026 (Phase 5: watch data)
 - **Installed apps** for iPhone and Android, built from the same app on GitHub Actions (Capacitor 8 + Cap-go Health plugin). Both are free on a public repo.
   - **Android** reads Health Connect, which Garmin Connect writes to. It's signed with a key kept encrypted in the repo (one password secret), so new builds install as updates.

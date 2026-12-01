@@ -1,5 +1,6 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, targetsOn } from '../store.js';
+import { APP_VERSION } from '../store.js';
 import { Icon, I, Switch, Segs, TextField, NumField, Sheet } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
@@ -60,6 +61,7 @@ export function Profile() {
     <div className="row between"><span className="lbl">Daily targets{tg.isDefault ? ' (defaults)' : ''}</span><button className="chip s" onClick={() => app.nav('targets')}>Edit targets</button></div>
     <div className="card" style={{ padding: 12 }}><div className="grid2" style={{ gap: '10px 14px' }}>{[['Energy', C.fmtE(tg.kcal, u) + ' ' + u.en], ['Protein', C.fmt0(tg.p) + ' g'], ['Carbs', C.fmt0(tg.c) + ' g'], ['Fat', C.fmt0(tg.f) + ' g'], ['Fiber', C.fmt0(tg.fib) + ' g'], ['Steps', C.fmt0(tg.steps)], ['Water', C.fmt0(C.toVol(tg.water_ml, u)) + ' ' + u.vol], ['Sleep', C.fmtHm(tg.sleep_min)], ['Goal weight', tg.goal_kg ? C.fmt1(C.toW(tg.goal_kg, u)) + ' ' + u.w : 'Not set']].map(([l, v]) => <div key={l} className="row between"><span className="lbl">{l}</span><span className="num b">{v}</span></div>)}</div></div>
     <div className="card list">{row('Targets and recommendations', I.target, 'targets')}{row('Calorie calculator', I.sigma, 'calc')}{row('Watch and health data', I.watch, 'health')}{row('Units', I.ruler, 'units')}{row('Reminders', I.bell, 'reminders')}{row('Privacy, backup and export', I.shield, 'privacy')}</div>
+    <div className="lbl xs" style={{ textAlign: 'center', marginTop: 4 }}>Version {APP_VERSION}</div>
     <div className="lbl">Appearance</div>
     <div className="card col gap12" style={{ padding: 14 }}>
       <Segs label="Appearance" items={[['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']]} value={p.theme || 'light'} onPick={(v: string) => app.patchProfile({ theme: v })} />

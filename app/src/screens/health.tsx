@@ -25,7 +25,7 @@ export function HealthCard({ what }: any) {
   const app = useApp(); const [st, load] = useHealthState(); const [busy, setBusy] = useState(false);
   if (!st.ready) return null;
   const run = async () => { setBusy(true); try { if (!st.on) await HL.connect(app.profileId); const s = await HL.syncHealth(app.profileId); app.toast(s.errors.length ? 'Synced with gaps: ' + s.errors[0] : 'Synced ' + pl(s.stepDays, 'day') + ' of activity, ' + pl(s.sleepNights, 'night') + ' of sleep'); } catch (e: any) { app.toast('Couldn\'t read ' + HL.NAME() + ': ' + String(e && e.message || e)); } finally { setBusy(false); load(); } };
-  if (!HL.isNative()) return <button className="quick" onClick={() => app.nav('health')}><span className="qi" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.watch} size={18} /></span><span className="f1"><b>Get {what} from your watch</b><span>Needs the installed app (Apple Health or Health Connect). Tap for how.</span></span><Icon d={I.right} size={18} /></button>;
+  if (!HL.isNative()) return <button className="quick" onClick={() => app.nav('health')}><span className="qi" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.watch} size={18} /></span><span className="f1"><b>Get {what} from your watch</b><span>iPhone: an iPhone Shortcut sends it here. Android: the installed app. Tap to set up.</span></span><Icon d={I.right} size={18} /></button>;
   if (!st.avail || !st.avail.available) return <button className="quick" onClick={() => app.nav('health')}><span className="qi" style={{ background: '#FEF3C7', color: '#D97706' }}><Icon d={I.watch} size={18} /></span><span className="f1"><b>{HL.NAME()} isn't available</b><span>{st.avail && st.avail.reason ? st.avail.reason : 'Tap for details'}</span></span><Icon d={I.right} size={18} /></button>;
   return <div className="quick" style={{ cursor: 'default' }}><span className="qi" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.watch} size={18} /></span>
     <span className="f1"><b>{st.on ? HL.NAME() + ' connected' : 'Connect ' + HL.NAME()}</b><span>{st.on ? 'Last synced ' + ago(st.last) : what + ' from your watch, read once you allow it'}</span></span>
@@ -55,15 +55,15 @@ export function HealthSettings() {
       </div> : <div className="lbl sm" style={{ lineHeight: 1.5 }}>Apple Watch data comes through the Health app. To change what this app may read: Health app → your picture → Apps → Health app (this app). The app reads when you open it, and again after 10 minutes in use.</div>}
       {st.on ? <button className="link" style={{ alignSelf: 'flex-start' }} onClick={async () => { await HL.disconnect(pid); load(); }}>Stop syncing on this phone</button> : null}
     </div> : <div className="card col gap8">
-      <div className="h2" style={{ fontSize: 16 }}>Watch data needs the installed app</div>
-      <div className="sm" style={{ lineHeight: 1.55 }}>A browser can't read Apple Health or Health Connect. Install the app built for your phone:
-        <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}><li><b>iPhone + Apple Watch:</b> the iPhone app installed with iPASide reads Apple Health.</li><li><b>Samsung + Garmin:</b> the Android app (APK) reads Health Connect, which Garmin Connect writes to.</li></ul>
-        Both use the same Sheet, so this web version shows the steps and sleep once they're synced.</div>
+      <div className="h2" style={{ fontSize: 16 }}>Getting watch data into the web app</div>
+      <div className="sm" style={{ lineHeight: 1.55 }}>A browser can't read Apple Health or Health Connect directly. Two ways in:
+        <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}><li><b>iPhone + Apple Watch:</b> the iPhone Shortcut below sends today's steps, active energy and sleep to your Sheet.</li><li><b>Samsung + Garmin:</b> the Android app (APK) reads Health Connect, which Garmin Connect writes to.</li></ul>
+        Either way it lands in your Sheet, and this app shows it after its next sync.</div>
     </div>}
 
     {plat !== 'android' ? <div className="card col gap8">
-      <div className="h2" style={{ fontSize: 16 }}>Backup for iPhone: Shortcuts</div>
-      <div className="sm" style={{ lineHeight: 1.55 }}>If the installed iPhone app stops working (free signing lasts 7 days), an iPhone Shortcut can send today's steps, active energy and last night's sleep straight to your Sheet. It only works while the iPhone is unlocked, so run it from an automation like "when I open the Health app". The README has the step-by-step recipe.</div>
+      <div className="h2" style={{ fontSize: 16 }}>iPhone: Shortcut</div>
+      <div className="sm" style={{ lineHeight: 1.55 }}>An iPhone Shortcut can send today's steps, active energy and last night's sleep straight to your Sheet. It only works while the iPhone is unlocked, so run it from an automation like "when I open the Health app". The README (Phase 5 setup, step D) has the step-by-step recipe.</div>
       {!tok ? <button className="btn2" onClick={makeToken}><Icon d={I.bolt} size={18} />Create a Shortcut code</button> : <div className="col gap8">
         <label className="f">Address (paste into the Shortcut)<input className="inp" readOnly value={sync.getApiUrl()} onFocus={(e: any) => e.target.select()} /></label>
         <button className="chip s" style={{ alignSelf: 'flex-start' }} onClick={() => copy(sync.getApiUrl())}>Copy address</button>

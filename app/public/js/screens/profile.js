@@ -1,5 +1,6 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, targetsOn } from '../store.js';
+import { APP_VERSION } from '../store.js';
 import { Icon, I, Segs, TextField, NumField, Sheet } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
@@ -103,6 +104,9 @@ export function Profile() {
             row('Units', I.ruler, 'units'),
             row('Reminders', I.bell, 'reminders'),
             row('Privacy, backup and export', I.shield, 'privacy')),
+        h("div", { className: "lbl xs", style: { textAlign: 'center', marginTop: 4 } },
+            "Version ",
+            APP_VERSION),
         h("div", { className: "lbl" }, "Appearance"),
         h("div", { className: "card col gap12", style: { padding: 14 } },
             h(Segs, { label: "Appearance", items: [['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']], value: p.theme || 'light', onPick: (v) => app.patchProfile({ theme: v }) }),

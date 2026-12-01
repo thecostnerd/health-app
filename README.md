@@ -1,4 +1,4 @@
-# Health app — v0.6.0 (Phase 5: watch data), 1 Dec 2026
+# Health app — v0.6.1 (Phase 5: watch data), 1 Dec 2026
 
 A personal health and nutrition tracker for two profiles. It runs as a web app (PWA) and as installed apps: an iPhone app that reads Apple Health (Apple Watch) and an Android app that reads Health Connect (Garmin). The data lives in **your own Google Sheet**, reached through **your own Apps Script** backend. Everything here is free to run: no paid services, no API keys in the app.
 

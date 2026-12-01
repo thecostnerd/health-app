@@ -97,4 +97,10 @@ function Root() {
 
 createRoot(document.getElementById('root')).render(<Root />);
 // Offline copy for the web version. The installed apps already carry their files, so they skip it.
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !HL.isNative()) navigator.serviceWorker.register('./sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !HL.isNative()) {
+  // When a new version has been downloaded and takes over, reload once so the new screens appear straight away.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('./sw.js').then((r) => { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); }).catch(() => {});
+}

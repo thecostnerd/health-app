@@ -115,5 +115,13 @@ function Root() {
         catch (e) { } await db.setMeta('session', null); setSession(null); } });
 }
 createRoot(document.getElementById('root')).render(h(Root, null));
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !HL.isNative())
-    navigator.serviceWorker.register('./sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !HL.isNative()) {
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) {
+        reloaded = true;
+        location.reload();
+    } });
+    navigator.serviceWorker.register('./sw.js').then((r) => { document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible')
+        r.update().catch(() => { }); }); }).catch(() => { });
+}
