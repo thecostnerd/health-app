@@ -1,8 +1,0 @@
-{
-  "appId": "ph.personal.healthapp",
-  "appName": "Health",
-  "webDir": "www",
-  "ios": { "contentInset": "never", "scheme": "Health" },
-  "android": { "allowMixedContent": false },
-  "plugins": { "SystemBars": { "insetsHandling": "css" } }
-}
