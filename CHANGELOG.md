@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2 — 1 Dec 2026
+- **Fixed the page wiggling sideways on iPhone.** Several text boxes had tiny 13 px text, because a style rule was written in a form browsers ignore. iPhone zooms in on small text boxes when you tap them, and the page then drifted sideways. Every text box is now 16 px or larger, and the app never scrolls sideways. Checked on every screen at 375, 393 and 430 px wide.
+- Buttons, chips and tabs now use the sizes they were designed with (they had fallen back to the browser default).
+- Backend: Shortcut numbers can include units, thousands separators, lists or line breaks. A rejected value is shown back in the reply.
+
 ## 0.6.1 — 1 Dec 2026
 - The web app reloads itself once when a new version has downloaded, so new screens show without closing it twice. It also checks for updates each time it comes back to the front.
 - A version number shows at the bottom of **Me**.

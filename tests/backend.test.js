@@ -178,3 +178,17 @@ test('iPhone Shortcut code: adds steps and sleep, replaces the day on re-run, an
   // a normal session can't ingest through the shortcut path by accident (it's not an action for apps)
   assert.equal(g.call({ action: 'ingest', token: a.token }).ok, false);
 });
+
+test('Shortcut numbers: units, thousands separators, lists and line breaks are understood', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  const sc = g.call({ action: 'shortcutToken', token: a.token });
+  const send = (steps, kcal) => g.call({ action: 'ingest', token: sc.token, date: '2026-12-01', steps, active_kcal: kcal });
+  const get = () => g.call({ action: 'pull', token: a.token }).rows.activity_daily[0];
+  for (const [inS, inK, outS, outK] of [['7842 steps', '412.6 kcal', 7842, 413], ['7,842 count', '412.6\u00a0kcal', 7842, 413], ['7 842', '412', 7842, 412], [['7842'], ['400', '12.6'], 7842, 413], ['7842\n', '', 7842, null], [7842, 412.6, 7842, 413]]) {
+    const r = send(inS, inK); assert.equal(r.ok, true, JSON.stringify([inS, r]));
+    assert.equal(get().steps, outS); assert.equal(get().active_kcal, outK);
+  }
+  const bad = send('lots', '');
+  assert.equal(bad.error, 'number:steps'); assert.equal(bad.received, 'lots');
+});

@@ -244,7 +244,22 @@ function pull_(profileId, since) {
 // Numbers may arrive as text from Shortcuts ("7842.0"); blanks are skipped. One row per day per profile, replaced on each run.
 function ingest_(pid, req) {
   var day = /^\d{4}-\d{2}-\d{2}$/.test(String(req.date || '')) ? String(req.date) : isoDay_(new Date());
-  var num = function (v) { if (v === undefined || v === null || String(v).trim() === '') return null; var n = Number(String(v).replace(/,/g, '')); return isFinite(n) ? Math.round(n) : NaN; };
+  // Shortcuts may send "7842", "7,842 steps", "412.6 kcal", a list, or one value per line. Take the number in each
+  // item (ignoring thousands separators and units) and add the items up; anything with no number at all is an error.
+  var num = function (v) {
+    if (v === undefined || v === null) return null;
+    var items = Array.isArray(v) ? v : String(v).split(/[\r\n]+/);
+    var total = 0, found = false, blank = true;
+    items.forEach(function (it) {
+      var t = String(it === null || it === undefined ? '' : it).replace(/[\s\u00a0\u202f,]/g, '');
+      if (t === '') return;
+      blank = false;
+      var m = t.match(/-?\d+(\.\d+)?/);
+      if (m) { total += Number(m[0]); found = true; }
+    });
+    if (blank) return null;
+    return found ? Math.round(total) : NaN;
+  };
   var t = now_(), changes = {};
   var act = { id: 'act-shortcut-' + pid + '-' + day, date: day, source: 'shortcut', steps: num(req.steps), distance_m: num(req.distance_m), active_kcal: num(req.active_kcal), exercise_min: num(req.exercise_min), synced_at: t, updated_at: t, deleted: false };
   if ([act.steps, act.distance_m, act.active_kcal, act.exercise_min].some(function (v) { return v !== null; })) changes.activity_daily = [act];
@@ -253,7 +268,10 @@ function ingest_(pid, req) {
   if (sl.asleep_min !== null) changes.sleep_daily = [sl];
   if (!changes.activity_daily && !changes.sleep_daily) return { ok: false, error: 'nothing_to_save' };
   var r = push_(pid, changes);
-  if (r.rejected.length) return { ok: false, error: r.rejected[0].reason, field: r.rejected[0].table };
+  if (r.rejected.length) {
+    var bad = String(r.rejected[0].reason || ''), key = bad.split(':')[1] || '';
+    return { ok: false, error: bad, field: r.rejected[0].table, received: key ? String(req[key] === undefined ? '' : req[key]).slice(0, 60) : '' };
+  }
   return { ok: true, saved: r.accepted.length, date: day };
 }
 
