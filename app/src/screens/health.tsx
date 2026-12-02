@@ -64,6 +64,14 @@ export function HealthSettings() {
     {plat !== 'android' ? <div className="card col gap8">
       <div className="h2" style={{ fontSize: 16 }}>iPhone: Shortcut</div>
       <div className="sm" style={{ lineHeight: 1.55 }}>An iPhone Shortcut can send today's steps, active energy and last night's sleep straight to your Sheet. It only works while the iPhone is unlocked, so run it from an automation like "when I open the Health app". The README (Phase 5 setup, step D) has the step-by-step recipe.</div>
+      <details className="tipbox"><summary>Numbers higher than the Health app?</summary>
+        <div className="sm" style={{ lineHeight: 1.55 }}>The Health app merges records from your iPhone and Apple Watch so the same steps or sleep count once. A Shortcut that adds up every record counts them twice. In the Shortcut:</div>
+        <ul className="sm" style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.55 }}>
+          <li><b>Steps:</b> in "Find Health Samples" (Type: Steps, Start Date is today), set <b>Group By → Day</b>. Grouped totals use the Health app's own merging. If it's still higher, add the filter <b>Source is</b> your Apple Watch.</li>
+          <li><b>Sleep:</b> in "Find Health Samples" (Type: Sleep), add <b>Source is</b> your Apple Watch and <b>Value is not In Bed</b> (also not Awake). Or send each sample's Start and End as <code>sleep_spans</code>, one "start/end" per line; the app merges overlaps itself.</li>
+        </ul>
+        <div className="lbl xs" style={{ marginTop: 6 }}>Sleep totals over 20 hours are refused, and if stages (deep, REM, core) are sent, asleep time is their sum.</div>
+      </details>
       {!tok ? <button className="btn2" onClick={makeToken}><Icon d={I.bolt} size={18} />Create a Shortcut code</button> : <div className="col gap8">
         <label className="f">Address (paste into the Shortcut)<input className="inp" readOnly value={sync.getApiUrl()} onFocus={(e: any) => e.target.select()} /></label>
         <button className="chip s" style={{ alignSelf: 'flex-start' }} onClick={() => copy(sync.getApiUrl())}>Copy address</button>

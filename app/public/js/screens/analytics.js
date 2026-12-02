@@ -1,8 +1,7 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, targetsOn } from '../store.js';
-import { Icon, I, Chips, Bars, Segs } from '../ui.js';
+import { Icon, I, Chips, Bars } from '../ui.js';
 import { useRange, RangeBar, bucket } from '../range.js';
-import { ProgressTabs } from './body.js';
 import { exportCSV } from './profile.js';
 import * as C from '../calc.js';
 export function Analytics() {
@@ -19,7 +18,7 @@ export function Analytics() {
     if (tab === 'nutrition') {
         const per = (d) => { const items = diary.filter((x) => x.date === d); return items.length ? C.sumNut(items) : null; };
         const logged = days.map((d) => ({ d, t: per(d) })).filter((x) => x.t);
-        const M = { kcal: ['Energy', u.en, 'var(--acc)'], p: ['Protein', 'g', 'var(--pro)'], c: ['Carbs', 'g', 'var(--carb)'], f: ['Fat', 'g', 'var(--fat)'], fib: ['Fiber', 'g', 'var(--fib)'] };
+        const M = { kcal: ['Energy', u.en, '#F26B3A'], p: ['Protein', 'g', 'var(--pro)'], c: ['Carbs', 'g', 'var(--carb)'], f: ['Fat', 'g', 'var(--fat)'], fib: ['Fiber', 'g', 'var(--fib)'] };
         const conv = (v) => (macro === 'kcal' ? C.toEnergy(v, u) : v);
         const tgAvg = avg(days.map((d) => targetsOn(targets, d)[macro])) || 0;
         title = 'Average daily ' + M[macro][0].toLowerCase();
@@ -28,7 +27,7 @@ export function Analytics() {
         chart = h("div", null,
             h(Chips, { items: Object.keys(M).map((k) => [k, M[k][0]]), value: macro, onPick: setMacro }),
             h("div", { style: { marginTop: 12 } },
-                h(Bars, { data: bucket(days, (d) => { const t = per(d); return t ? conv(t[macro]) : null; }), target: conv(tgAvg), color: M[macro][2], dimBelow: false })),
+                h(Bars, { data: bucket(days, (d) => { const t = per(d); return t ? conv(t[macro]) : null; }), target: conv(tgAvg), color: M[macro][2], dimBelow: false, fmt: (v) => C.fmt0(v), unit: M[macro][1] })),
             h("div", { className: "lbl xs", style: { marginTop: 6 } },
                 "Dashed line: your average ",
                 M[macro][0].toLowerCase(),
@@ -42,7 +41,7 @@ export function Analytics() {
         const tg = targetsOn(targets, r.to).steps;
         title = 'Steps';
         tiles = [['Total steps', C.fmt0(vals.reduce((a, b) => a + b, 0))], ['Daily average', vals.length ? C.fmt0(avg(vals)) : '—'], ['Days at target', vals.filter((v) => v >= tg).length + ' of ' + vals.length], ['Days with data', vals.length + ' of ' + days.length]];
-        chart = vals.length ? h(Bars, { data: bucket(days, by), target: tg }) : h("div", { className: "lbl" }, "No step data yet. Watch sync arrives in Phase 5.");
+        chart = vals.length ? h(Bars, { data: bucket(days, by), target: tg, unit: "steps", fmt: (v) => C.fmt0(v) }) : h("div", { className: "lbl" }, "No step data yet. Watch sync arrives in Phase 5.");
         exportT = 'activity_daily';
     }
     else if (tab === 'sleep') {
@@ -51,7 +50,7 @@ export function Analytics() {
         const tg = targetsOn(targets, r.to).sleep_min / 60;
         title = 'Hours asleep';
         tiles = [['Average sleep', vals.length ? C.fmtHm(avg(vals) * 60) : '—'], ['Nights at target', vals.filter((v) => v >= tg).length + ' of ' + vals.length], ['Shortest night', vals.length ? C.fmtHm(Math.min(...vals) * 60) : '—'], ['Nights with data', vals.length + ' of ' + days.length]];
-        chart = vals.length ? h(Bars, { data: bucket(days, by), target: tg, color: "var(--fat)", fmt: (v) => v.toFixed(1) }) : h("div", { className: "lbl" }, "No sleep data yet. Watch sync arrives in Phase 5.");
+        chart = vals.length ? h(Bars, { data: bucket(days, by), target: tg, color: "var(--indigo)", fmt: (v) => C.fmtHm(v * 60) }) : h("div", { className: "lbl" }, "No sleep data yet. Watch sync arrives in Phase 5.");
         exportT = 'sleep_daily';
     }
     else if (tab === 'body') {
@@ -60,8 +59,17 @@ export function Analytics() {
         const by = (d) => { const x = w.filter((q) => q.date === d); return x.length ? C.toW(Number(x[x.length - 1].kg), u) : null; };
         title = 'Weight (' + u.w + ')';
         tiles = [['Weight change', w.length > 1 ? (w[w.length - 1].kg - w[0].kg > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toW(w[w.length - 1].kg - w[0].kg, u))) + ' ' + u.w : '—'], ['Average weight', w.length ? C.fmt1(C.toW(avg(w.map((x) => Number(x.kg))), u)) + ' ' + u.w : '—'], ['Waist change', wa.length > 1 ? (wa[wa.length - 1].value - wa[0].value > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toLen(wa[wa.length - 1].value - wa[0].value, u))) + ' ' + u.len : '—'], ['Weigh-ins', String(w.length)]];
-        chart = w.length ? h(Bars, { data: bucket(days, by).map((b) => ({ ...b, v: b.v })), color: "var(--pro)", fmt: (v) => v.toFixed(1) }) : h("div", { className: "lbl" }, "No weigh-ins in this range.");
+        chart = w.length ? h(Bars, { data: bucket(days, by).map((b) => ({ ...b, v: b.v })), color: "var(--green)", fmt: (v) => v.toFixed(1), unit: u.w }) : h("div", { className: "lbl" }, "No weigh-ins in this range.");
         exportT = 'weights';
+    }
+    else if (tab === 'waist') {
+        const wa = measures.filter((x) => x.site === 'waist').sort((a, b) => a.date.localeCompare(b.date)), inR = wa.filter((x) => x.date >= r.from && x.date <= r.to);
+        const bf = measures.filter((x) => x.site === 'body_fat' && x.date >= r.from && x.date <= r.to).sort((a, b) => a.date.localeCompare(b.date));
+        const by = (d) => { const x = inR.filter((q) => q.date === d); return x.length ? C.toLen(Number(x[x.length - 1].value), u) : null; };
+        title = 'Waist (' + u.len + ')';
+        tiles = [['Waist change', inR.length > 1 ? (inR[inR.length - 1].value - inR[0].value > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toLen(inR[inR.length - 1].value - inR[0].value, u))) + ' ' + u.len : '—'], ['Latest waist', wa.length ? C.fmt1(C.toLen(wa[wa.length - 1].value, u)) + ' ' + u.len : '—'], ['Body fat change', bf.length > 1 ? (bf[bf.length - 1].value - bf[0].value > 0 ? '+' : '−') + C.fmt1(Math.abs(bf[bf.length - 1].value - bf[0].value)) + ' %' : '—'], ['Measurements', String(inR.length)]];
+        chart = inR.length ? h(Bars, { data: bucket(days, by), color: "var(--fat)", fmt: (v) => v.toFixed(1), unit: u.len }) : h("div", { className: "lbl" }, "No waist measurements in this range.");
+        exportT = 'measures';
     }
     else {
         const by = (d) => { const x = water.filter((q) => q.date === d); return x.length ? C.toVol(x.reduce((a, q) => a + Number(q.ml), 0), u) : null; };
@@ -69,26 +77,58 @@ export function Analytics() {
         const tg = C.toVol(targetsOn(targets, r.to).water_ml, u);
         title = 'Water (' + u.vol + ')';
         tiles = [['Daily average', vals.length ? C.fmt0(avg(vals)) + ' ' + u.vol : '—'], ['Days goal met', vals.filter((v) => v >= tg).length + ' of ' + vals.length], ['Total', C.fmt0(vals.reduce((a, b) => a + b, 0)) + ' ' + u.vol], ['Days logged', vals.length + ' of ' + days.length]];
-        chart = vals.length ? h(Bars, { data: bucket(days, by), target: tg, color: "var(--fib)" }) : h("div", { className: "lbl" }, "No water logged in this range.");
+        chart = vals.length ? h(Bars, { data: bucket(days, by), target: tg, color: "var(--cyan)", fmt: (v) => C.fmt0(v), unit: u.vol }) : h("div", { className: "lbl" }, "No water logged in this range.");
         exportT = 'water';
     }
-    const rowsFor = { diary, activity_daily: steps, sleep_daily: sleep, weights, water };
+    const rowsFor = { diary, activity_daily: steps, sleep_daily: sleep, weights, water, measures };
+    const sparkOf = (f) => { const b = bucket(days, f, days.length <= 14 ? 'day' : days.length <= 120 ? 'week' : 'month').slice(-10); const mx = Math.max(1e-9, ...b.map((x) => x.v)); return b.map((x) => (x.v ? Math.max(8, (x.v / mx) * 100) : 4)); };
+    const kOf = (d) => { const it = diary.filter((x) => x.date === d); return it.length ? C.sumNut(it).kcal : null; };
+    const sOf = (d) => { const x = steps.filter((q) => q.date === d)[0]; return x ? Number(x.steps) : null; };
+    const slOf = (d) => { const x = sleep.filter((q) => q.date === d)[0]; return x ? Number(x.asleep_min) : null; };
+    const wOf = (d) => { const x = weights.filter((q) => q.date === d); return x.length ? Number(x[x.length - 1].kg) : null; };
+    const waOf = (d) => { const x = water.filter((q) => q.date === d); return x.length ? x.reduce((a, q) => a + Number(q.ml), 0) : null; };
+    const msOf = (d) => { const x = measures.filter((q) => q.site === 'waist' && q.date === d); return x.length ? Number(x[x.length - 1].value) : null; };
+    const avgD = (f) => avg(days.map(f).filter((v) => v != null));
+    const chg = (f) => { const v = days.map(f).filter((x) => x != null); return v.length > 1 ? v[v.length - 1] - v[0] : null; };
+    const sg = (v) => (v > 0 ? '+' : '−');
+    const MET = [
+        ['nutrition', 'Food', I.flame, (() => { const a = avgD(kOf); return a != null ? C.fmtE(a, u) : '—'; })(), 'avg ' + u.en, 'linear-gradient(150deg,#FDBA74,#F26B3A)', kOf],
+        ['steps', 'Steps', I.feet, (() => { const a = avgD(sOf); return a != null ? C.fmt0(a) : '—'; })(), 'avg / day', 'linear-gradient(150deg,#7FA6F7,#4C7CE8)', sOf],
+        ['sleep', 'Sleep', I.moon, (() => { const a = avgD(slOf); return a != null ? C.fmtHm(a) : '—'; })(), 'avg / night', 'linear-gradient(150deg,#5B52D6,#2E2A86)', slOf],
+        ['body', 'Weight', I.scale, (() => { const c = chg(wOf); return c != null ? sg(c) + C.fmt1(Math.abs(C.toW(c, u))) : '—'; })(), u.w + ' in period', 'linear-gradient(150deg,#4AD29E,#1FA97A)', wOf],
+        ['water', 'Water', I.drop, (() => { const a = avgD(waOf); return a != null ? (u.vol === 'ml' ? C.fmt1(a / 1000) + ' L' : C.fmt0(C.toVol(a, u))) : '—'; })(), u.vol === 'ml' ? 'avg / day' : u.vol + ' / day', 'linear-gradient(150deg,#3ED0E2,#0EA5B7)', waOf],
+        ['waist', 'Body', I.tape, (() => { const c = chg(msOf); return c != null ? sg(c) + C.fmt1(Math.abs(C.toLen(c, u))) : '—'; })(), u.len + ' waist', 'linear-gradient(150deg,#F7A1C0,#E0679A)', msOf],
+    ];
+    const detail = { nutrition: ['diary', 'Food log'], steps: ['activity', 'Steps details'], sleep: ['sleep', 'Sleep details'], body: ['weight', 'Weight details'], water: ['water', 'Water details'], waist: ['body', 'Body details'] };
+    const SC = ['#F26B3A', '#4C7CE8', '#1FA97A', '#7C3AED'];
     return h("div", { className: "col gap12" },
-        h(ProgressTabs, null),
-        h(Segs, { label: "Metric", items: [['nutrition', 'Food'], ['steps', 'Steps'], ['sleep', 'Sleep'], ['body', 'Weight'], ['water', 'Water']], value: tab, onPick: setTab }),
         h(RangeBar, { r: r, options: ['7d', '14d', '30d', '90d', '6m', '1y'] }),
+        h("div", { className: "metg", role: "tablist", "aria-label": "Metric" }, MET.map(([k, l, ic, v, sub, bg, f]) => h("button", { key: k, role: "tab", "aria-selected": tab === k, className: 'met' + (tab === k ? ' on' : ''), style: { background: bg }, onClick: () => setTab(k) },
+            h("span", { className: "metic" },
+                h(Icon, { d: ic, size: 15 })),
+            h("span", { className: "metn" }, l),
+            h("span", { className: "metv num" }, v),
+            h("span", { className: "mets" }, sub),
+            h("span", { className: "metsp", "aria-hidden": "true" }, sparkOf(f).map((x, i) => h("i", { key: i, style: { height: x + '%' } })))))),
         h("div", { className: "card col gap8" },
             h("div", { className: "row between" },
-                h("span", { className: "sb" }, title),
+                h("span", { className: "b" }, title),
                 h("span", { className: "lbl sm" }, r.label)),
             chart,
-            h("div", { className: "lbl sm" },
-                ({ day: 'Daily', week: 'Weekly averages', month: 'Monthly averages' })[r.group !== 'auto' ? r.group : days.length <= 31 ? 'day' : days.length <= 120 ? 'week' : 'month'],
-                " \u00B7 days without entries are left out of averages")),
-        h("div", { className: "grid2" }, tiles.map(([l, v]) => h("div", { key: l, className: "card", style: { padding: 12 } },
-            h("div", { className: "lbl sm" }, l),
-            h("div", { className: "num b", style: { fontSize: 18, marginTop: 4 } }, v)))),
-        h("button", { className: "btn2", onClick: () => exportCSV(exportT, rowsFor[exportT].filter((x) => x.date >= r.from && x.date <= r.to), app.name.replace(/\W+/g, '_')) },
-            h(Icon, { d: I.exp, size: 18 }),
-            "Export this range as CSV"));
+            h("div", { className: "lbl sm row", style: { gap: 6 } },
+                h(Icon, { d: I.bolt, size: 13 }),
+                "Hold a bar to read it \u00B7 ",
+                ({ day: 'daily', week: 'weekly averages', month: 'monthly averages' })[r.group !== 'auto' ? r.group : days.length <= 31 ? 'day' : days.length <= 120 ? 'week' : 'month'],
+                " \u00B7 empty days are left out of averages")),
+        h("div", { className: "stg" }, tiles.map(([l, v], i) => h("div", { key: l, className: "st", style: { '--sc': SC[i % 4] } },
+            h("i", null),
+            h("span", null, l),
+            h("b", { className: "num" }, v)))),
+        h("div", { className: "row", style: { gap: 8 } },
+            h("button", { className: "acts f1", onClick: () => app.nav(detail[tab][0]) },
+                h(Icon, { d: I.chart, size: 17 }),
+                detail[tab][1]),
+            h("button", { className: "acts f1", onClick: () => exportCSV(exportT, rowsFor[exportT].filter((x) => x.date >= r.from && x.date <= r.to), app.name.replace(/\W+/g, '_')) },
+                h(Icon, { d: I.exp, size: 17 }),
+                "Export CSV")));
 }

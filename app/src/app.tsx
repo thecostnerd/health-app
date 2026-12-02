@@ -24,7 +24,7 @@ import { Analytics } from './screens/analytics.js';
 import { Activity, Sleep } from './screens/activity.js';
 
 const SCREENS: Record<string, [any, string, string]> = {
-  home: [Home, 'Today', 'home'], diary: [Diary, 'Diary', 'diary'], library: [Library, 'Food library', 'diary'], add: [AddFood, 'Add food', 'diary'], food: [FoodEditor, 'Food', 'diary'], recipe: [Recipe, 'Recipe calculator', 'diary'],
+  home: [Home, 'Today', 'home'], diary: [Diary, 'Food log', 'diary'], library: [Library, 'Food library', 'diary'], add: [AddFood, 'Add food', 'diary'], food: [FoodEditor, 'Food', 'diary'], recipe: [Recipe, 'Recipe calculator', 'diary'],
   label: [Label, 'Nutrition label', 'diary'], quick: [QuickAdd, 'Quick add', 'diary'], scan: [Scan, 'Scan barcode', 'diary'], photo: [Photo, 'Photo estimate', 'diary'],
   activity: [Activity, 'Steps', 'trends'], sleep: [Sleep, 'Sleep', 'trends'], weight: [Weight, 'Weight', 'trends'], body: [Body, 'Body', 'trends'], analytics: [Analytics, 'Trends', 'trends'],
   water: [Water, 'Water', 'home'], profile: [Profile, 'Me', 'profile'], profileEdit: [ProfileEdit, 'Personal details', 'profile'], targets: [Targets, 'Daily targets', 'profile'], calc: [Calculator, 'Calorie calculator', 'profile'],

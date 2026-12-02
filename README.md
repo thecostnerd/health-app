@@ -1,4 +1,4 @@
-# Chichay — v0.7.1 (Phase 6: barcode, photo estimates, reminders), 2 Dec 2026
+# Chichay — v0.8.0 (redesign), 2 Dec 2026
 
 A personal health and nutrition tracker for two profiles. It runs as a web app (PWA) and as installed apps: an iPhone app that reads Apple Health (Apple Watch) and an Android app that reads Health Connect (Garmin). The data lives in **your own Google Sheet**, reached through **your own Apps Script** backend. Everything here is free to run: no paid services, no API keys in the app.
 
@@ -151,7 +151,7 @@ Each later update is the same: copy the new files in, commit and push. The apps 
 Get a code first: in the web app or iPhone app, go to **Me → Watch and health data → Create a Shortcut code**. Copy the **address** and the **code**. The code can only add steps and sleep for that profile; it can't read anything.
 
 In the **Shortcuts** app, tap **+** and add these actions in order:
-1. **Find Health Samples**: Type **Steps**, Start Date **is today**, **Group By: Day**. Grouping by day gives Apple Health's own de-duplicated total for iPhone + Watch.
+1. **Find Health Samples**: Type **Steps**, Start Date **is today**, **Source is** *your Apple Watch*, **Group By: Day**. Without the Source filter, steps recorded by both the iPhone and the Watch can be added together (seen in testing: 4,056 in the app vs 2,619 in Health). If you sometimes leave the Watch off, remove the Source filter on those days.
 2. **Get Details of Health Samples**: **Value**. Then **Set Variable** `steps`.
 3. Repeat 1–2 for **Active Energy** → variable `kcal`.
 4. **Get Contents of URL**:
@@ -159,7 +159,7 @@ In the **Shortcuts** app, tap **+** and add these actions in order:
    - Method: **POST**
    - Request Body: **JSON**
    - Fields: `action` = `ingest`, `token` = the **code**, `steps` = variable `steps`, `active_kcal` = variable `kcal`
-5. Optional, for sleep: **Find Health Samples** of type **Sleep Analysis**, Start Date **in the last 1 day**, Value **is not In Bed** and **is not Awake**. Then **Get Details: Duration**, then **Calculate Statistics: Sum**, then **Calculate** ÷ 60, and add a field `asleep_min` with that result. Caveat: if more than one app writes sleep, this can count twice; the installed app avoids that.
+5. Optional, for sleep: **Find Health Samples** of type **Sleep**, Start Date **in the last 1 day**, **Source is** *your Apple Watch*, Value **is not In Bed** and **is not Awake**. Then **Get Details: Duration**, **Calculate Statistics: Sum**, **Calculate** ÷ 60, and send it as `asleep_min`. Safer alternative: **Repeat with Each** sample → **Text** `[Start Date]/[End Date]` (ISO 8601 format) → **Add to Variable**, then send the combined text as `sleep_spans`; the backend merges overlapping periods so nothing is counted twice. Totals over 20 hours are refused.
 
 Then go to **Automation → + → App → Health (or any app you open daily) → Is Opened → Run Immediately** and run this Shortcut. iPhone blocks Health reading while locked, so a time-of-day automation only works if the phone happens to be unlocked. Running it again on the same day replaces that day, never adds to it.
 

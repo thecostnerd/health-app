@@ -1,6 +1,6 @@
-import { h, useState } from '../react.js';
+import { h, useState, useRef } from '../react.js';
 import { useApp, useRows } from '../store.js';
-import { Icon, I, Segs, Sheet, NumField, Delta, Empty, Chips, SrcTag } from '../ui.js';
+import { Icon, I, Segs, Sheet, NumField, Delta, Empty, Chips, SrcTag, ChartTip } from '../ui.js';
 import { useRange, RangeBar } from '../range.js';
 import * as C from '../calc.js';
 
@@ -11,16 +11,22 @@ export function ProgressTabs() {
 }
 
 function LineChart({ points, trend = null, h: H = 150, fmtY }: any) {
+  const [sel, setSel] = useState<number | null>(null); const tm = useRef<any>(null);
   if (points.length < 1) return null;
   const xs = points.map((p: any) => p.x), all = points.map((p: any) => p.y).concat(trend ? trend.map((p: any) => p.y) : []);
   const lo = Math.min(...all) - 0.4, hi = Math.max(...all) + 0.4, x0 = Math.min(...xs), x1 = Math.max(...xs);
   const X = (x: number) => 10 + ((x - x0) / Math.max(1, x1 - x0)) * 322, Y = (y: number) => 8 + ((hi - y) / (hi - lo)) * (H - 18);
-  return <div>
-    <svg width="100%" viewBox={`0 0 342 ${H}`} role="img" aria-label="Line chart" style={{ display: 'block' }}>
+  const pick = (e: any) => { const r = e.currentTarget.getBoundingClientRect(); const vx = ((e.clientX - r.left) / r.width) * 342; let best = 0; points.forEach((p: any, i: number) => { if (Math.abs(X(p.x) - vx) < Math.abs(X(points[best].x) - vx)) best = i; }); clearTimeout(tm.current); setSel(best); };
+  const p = sel != null ? points[sel] : null;
+  return <div style={{ position: 'relative' }}>
+    <svg className="scrub" width="100%" viewBox={`0 0 342 ${H}`} role="img" aria-label="Line chart. Touch and hold to read values" style={{ display: 'block' }}
+      onPointerDown={pick} onPointerMove={(e: any) => { if (e.pointerType === 'mouse' || e.buttons) pick(e); }} onPointerUp={(e: any) => { if (e.pointerType !== 'mouse') tm.current = setTimeout(() => setSel(null), 2600); }} onPointerLeave={(e: any) => { if (e.pointerType === 'mouse') setSel(null); }} onPointerCancel={() => setSel(null)}>
       <line x1="0" y1={H - 6} x2="342" y2={H - 6} style={{ stroke: 'var(--line)' }} />
-      {points.map((p: any, i: number) => <circle key={i} cx={X(p.x)} cy={Y(p.y)} r={3} style={{ fill: trend ? 'var(--mut)' : 'var(--card)', opacity: trend ? 0.55 : 1, stroke: trend ? 'none' : 'var(--acc)', strokeWidth: 1.5 }}><title>{p.t}</title></circle>)}
-      <path d={(trend || points).map((p: any, i: number) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1)).join(' ')} style={{ fill: 'none', stroke: 'var(--acc)', strokeWidth: 2.5, strokeLinecap: 'round', strokeLinejoin: 'round' }} />
+      {p ? <line x1={X(p.x)} y1={4} x2={X(p.x)} y2={H - 6} style={{ stroke: 'var(--ink)', strokeDasharray: '3 3', opacity: 0.6 }} /> : null}
+      {points.map((q: any, i: number) => <circle key={i} cx={X(q.x)} cy={Y(q.y)} r={sel === i ? 5.5 : 3} style={{ fill: sel === i ? 'var(--card)' : trend ? 'var(--mut)' : 'var(--card)', opacity: trend && sel !== i ? 0.55 : 1, stroke: sel === i || !trend ? 'var(--acc)' : 'none', strokeWidth: sel === i ? 2.5 : 1.5 }}><title>{q.t}</title></circle>)}
+      <path d={(trend || points).map((q: any, i: number) => (i ? 'L' : 'M') + X(q.x).toFixed(1) + ' ' + Y(q.y).toFixed(1)).join(' ')} style={{ fill: 'none', stroke: 'var(--acc)', strokeWidth: 2.5, strokeLinecap: 'round', strokeLinejoin: 'round' }} />
     </svg>
+    {p ? <ChartTip x={(X(p.x) / 342) * 100} bottom={'calc(' + ((1 - Y(p.y) / H) * 100) + '% + 30px)'} title={fmtY(p.y)} sub={String(p.t || '').split(':')[0]} /> : null}
     <div className="row between"><span className="lbl sm">low {fmtY(lo + 0.4)} · high {fmtY(hi - 0.4)}</span>{trend ? <span className="row lbl sm" style={{ gap: 10 }}><span className="row" style={{ gap: 4 }}><span className="dot" style={{ width: 7, height: 7, background: 'var(--mut)', opacity: 0.55 }} />Weigh-in</span><span className="row" style={{ gap: 4 }}><span style={{ width: 14, height: 3, borderRadius: 2, background: 'var(--acc)' }} />7-day trend</span></span> : null}</div>
   </div>;
 }

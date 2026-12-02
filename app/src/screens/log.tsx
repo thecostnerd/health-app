@@ -1,50 +1,51 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, favList } from '../store.js';
-import { Icon, I, MEALS, MEAL_IC, MEAL_COL, Sheet, Segs, NumField, TextField } from '../ui.js';
+import { Icon, I, MEALS, MEAL_IC, MEAL_COL, Sheet, Segs, NumField, TextField, NumInput } from '../ui.js';
 import { defaultMeal } from './food.js';
 import * as C from '../calc.js';
 
-/** The log sheet opened by the + button: four large actions instead of a sideways-scrolling chip row. */
+/** The + sheet: pick the meal, find the food (search first), or re-add something recent. Body logging sits at the bottom. */
 export function LogSheet({ open, meal: m0, onClose }: any) {
   const app = useApp(), u = app.units, diary = useRows('diary', app.profileId), foods = useRows('foods', app.profileId);
   const [meal, setMeal] = useState('');
-  const [pick, setPick] = useState(false);
+  const [tab, setTab] = useState('recent');
   const meal1 = meal || m0 || defaultMeal();
-  const go = (s: string, p: any = {}) => { setMeal(''); setPick(false); onClose(); app.nav(s, { meal: meal1, ...p }); };
+  const close = () => { setMeal(''); setTab('recent'); onClose(); };
+  const go = (s: string, p: any = {}) => { setMeal(''); setTab('recent'); onClose(); app.nav(s, { meal: meal1, ...p }); };
   const recents: any[] = []; const seen: Record<string, 1> = {};
-  (diary || []).slice().sort((a, b) => String(b.logged_at).localeCompare(String(a.logged_at))).forEach((d) => { const k = d.food_id || 'q:' + d.name; if (seen[k] || recents.length >= 5) return; seen[k] = 1; recents.push(d); });
+  (diary || []).slice().sort((a, b) => String(b.logged_at).localeCompare(String(a.logged_at))).forEach((d) => { const k = d.food_id || 'q:' + d.name; if (seen[k] || recents.length >= 3) return; seen[k] = 1; recents.push(d); });
+  const favIds = favList(app, foods), favs = (foods || []).filter((f) => favIds.includes(f.id)).slice(0, 3);
   const relog = async (d: any) => {
     await app.save('diary', { ...d, id: undefined, date: app.date, meal: meal1, logged_at: new Date().toISOString() });
     app.toast(d.name + ' added to ' + meal1);
   };
-  const tile = (icon: string, t: string, s: string, grad: string, onClick: any, tag = '', tagNew = false) =>
-    <button className="lt" onClick={onClick} disabled={!onClick} aria-label={t + (tag && !tagNew ? ' (' + tag + ')' : '')}><span className="lti" style={{ background: grad }}><Icon d={icon} size={22} /></span><span className="ltt">{t}</span><span className="lts">{s}</span>{tag ? <span className={'ltag' + (tagNew ? ' new' : '')}>{tag}</span> : null}</button>;
-  return <Sheet open={open} onClose={() => { setPick(false); setMeal(''); onClose(); }} title="">
+  const WAYS: [string, string, string, string, () => void][] = [
+    ['Scan', 'barcode', I.barcode, 'linear-gradient(145deg,#5EEAD4,#0EA5E9 60%,#2563EB)', () => go('scan')],
+    ['Snap', 'AI photo', I.camera, 'linear-gradient(145deg,#F9A8D4,#A855F7 60%,#6366F1)', () => go('photo')],
+    ['Label', 'pack values', I.label, 'linear-gradient(145deg,#FDBA74,#F43F5E 60%,#BE185D)', () => go('label')],
+    ['Quick', 'kcal only', I.bolt, 'linear-gradient(145deg,#FDE68A,#F59E0B 60%,#EA580C)', () => go('quick')],
+    ['Recipe', 'build one', I.pot, 'linear-gradient(145deg,#BBF7D0,#22C55E 60%,#0F766E)', () => go('recipe')],
+  ];
+  return <Sheet open={open} onClose={close} title="">
     <div className="row between" style={{ marginTop: -6 }}>
-      <button onClick={() => setPick(!pick)} style={{ border: 0, background: 'none', padding: 0, textAlign: 'left', color: 'var(--ink)', cursor: 'pointer', fontFamily: 'inherit' }} aria-expanded={pick} aria-label={'Adding to ' + meal1 + '. Change meal'}>
-        <div className="lbl sm">Add to · {app.date === C.today() ? 'Today' : C.fmtDate(app.date)}</div><div className="row h2" style={{ gap: 4, fontSize: 21 }}>{meal1}<Icon d={I.chevD} size={16} /></div></button>
-      <button className="ib2" aria-label="Close" onClick={() => { setPick(false); onClose(); }}><Icon d={I.close} size={18} /></button>
+      <div><div className="lbl sm">Add to · {app.date === C.today() ? 'Today' : C.fmtDate(app.date)}</div><div className="h2" style={{ fontSize: 21 }}>What did you eat?</div></div>
+      <button className="ib2" aria-label="Close" onClick={close}><Icon d={I.close} size={18} /></button>
     </div>
-    {pick ? <div className="grid5" style={{ marginTop: 10, gap: 6 }}>{MEALS.map((m) => <button key={m} className="mini" aria-pressed={m === meal1} style={m === meal1 ? { borderColor: MEAL_COL[m], color: MEAL_COL[m] } : undefined} onClick={() => { setMeal(m); setPick(false); }}><Icon d={MEAL_IC[m]} size={18} />{m}</button>)}</div> : null}
-    <div className="tiles" style={{ marginTop: 14 }}>
-      {tile(I.search, 'Search foods', 'Your library and recipes', 'linear-gradient(135deg,#6D28D9,#4F46E5 45%,#0EA5E9)', () => go('library'))}
-      {tile(I.label, 'Nutrition label', 'Type values from the pack', 'linear-gradient(135deg,#FB923C,#F43F5E 55%,#BE185D)', () => go('label'), 'New', true)}
-      {tile(I.barcode, 'Scan barcode', 'Your library, then Open Food Facts', 'linear-gradient(135deg,#14B8A6,#0EA5E9 55%,#2563EB)', () => go('scan'))}
-      {tile(I.camera, 'Snap a meal', 'AI estimate, you confirm', 'linear-gradient(135deg,#EC4899,#A855F7 55%,#6366F1)', () => go('photo'))}
-    </div>
-    <button className="quick" style={{ marginTop: 10 }} onClick={() => go('quick')}><span className="qi" style={{ background: '#FEF3C7', color: '#D97706' }}><Icon d={I.bolt} size={18} /></span><span className="f1"><b>Quick add</b><span>Just calories and macros, no food item</span></span><Icon d={I.right} size={18} /></button>
-    <div className="minis" style={{ marginTop: 10 }}>
-      {[['Water', I.drop, () => go('water')], ['Weight', I.scale, () => go('weight', { add: 1 })], ['Waist', I.tape, () => go('body', { add: 'waist' })], ['Recipe', I.pot, () => go('recipe')]].map(([l, d, f]: any) => <button key={l} className="mini" onClick={f}><Icon d={d} size={18} />{l}</button>)}
-    </div>
-    {recents.length ? <div style={{ marginTop: 12 }}>
-      <div className="row between" style={{ padding: '2px 2px 6px' }}><span className="h2" style={{ fontSize: 15 }}>Recent</span>{favList(app, foods).length ? <button className="link" onClick={() => go('library', { tab: 'fav' })}>Favourites</button> : null}</div>
-      {recents.map((d) => <div key={d.id} className="rc">
+    <div className="mseg" role="radiogroup" aria-label="Meal">{MEALS.map((m) => <button key={m} role="radio" aria-checked={m === meal1} className={'ms' + (m === meal1 ? ' on' : '')} style={{ '--mc': MEAL_COL[m] } as any} onClick={() => setMeal(m)}><Icon d={MEAL_IC[m]} size={18} /><span>{m}</span></button>)}</div>
+    <button className="sbar" onClick={() => go('library')}><Icon d={I.search} size={20} /><span>Search foods &amp; recipes</span></button>
+    <div className="ways">{WAYS.map(([t, sub, icon, grad, f]) => <button key={t} className="way" onClick={f} aria-label={t + ': ' + sub}><span className="wayi" style={{ background: grad }}><i /><Icon d={icon} size={24} /></span><b>{t}</b><span>{sub}</span></button>)}</div>
+    <div className="seg2"><button className={tab === 'recent' ? 'on' : ''} aria-pressed={tab === 'recent'} onClick={() => setTab('recent')}>Recent</button><button className={tab === 'fav' ? 'on' : ''} aria-pressed={tab === 'fav'} onClick={() => setTab('fav')}>Favourites</button><button className="see" onClick={() => go('library', tab === 'fav' ? { tab: 'fav' } : {})}>See all</button></div>
+    {tab === 'recent' ? (recents.length ? <div className="reclist">{recents.map((d) => <div key={d.id} className="rc">
         <span className="rci" style={{ background: MEAL_COL[d.meal] + '1F', color: MEAL_COL[d.meal] }}><Icon d={MEAL_IC[d.meal] || I.apple} size={16} /></span>
-        <div className="f1"><div className="rcn">{d.name}</div><div className="rcs">{C.fmtX(d.qty)} {d.unit}</div></div>
-        <span className="num b">{C.fmtE(d.kcal, u)}</span>
-        <button className="rca" aria-label={'Add ' + d.name + ' again to ' + meal1} onClick={() => relog(d)}><Icon d={I.plus} size={16} /></button>
-      </div>)}
-    </div> : null}
+        <div className="f1"><div className="rcn">{d.name}</div><div className="rcs">{C.fmtX(d.qty)} {d.unit} · {C.fmtE(d.kcal, u)} {u.en}</div></div>
+        <button className="rca" aria-label={'Add ' + d.name + ' again to ' + meal1} onClick={() => relog(d)}><Icon d={I.plus} size={18} /></button>
+      </div>)}</div> : <div className="lbl sm recempty">Foods you log show up here for one-tap re-adding.</div>)
+      : (favs.length ? <div className="reclist">{favs.map((f) => <div key={f.id} className="rc">
+        <span className="rci" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.star} size={16} /></span>
+        <div className="f1"><div className="rcn">{f.name}</div><div className="rcs">{C.fmtE(f.kcal, u)} {u.en} per {f.ref_qty} {f.ref_unit}</div></div>
+        <button className="rca" aria-label={'Choose an amount of ' + f.name} onClick={() => go('add', { foodId: f.id })}><Icon d={I.plus} size={18} /></button>
+      </div>)}</div> : <div className="lbl sm recempty">Star foods in your library to keep them here.</div>)}
+    <div className="trk"><span>Also track</span>{[['Water', I.drop, '#0EA5B7', () => go('water')], ['Weight', I.scale, '#1FA97A', () => go('weight', { add: 1 })], ['Waist', I.tape, '#E0679A', () => go('body', { add: 'waist' })]].map(([l, d, c, f]: any) => <button key={l} className="tp" onClick={f}><span style={{ color: c, display: 'grid' }}><Icon d={d} size={17} /></span>{l}</button>)}</div>
   </Sheet>;
 }
 
@@ -108,7 +109,7 @@ export function Label() {
       app.toast(name + ' added to ' + meal); app.nav('diary');
     } finally { setBusy(false); }
   };
-  const field = (key: string, l: string, unit: string, sub: boolean) => <label key={key} className={'nf' + (sub ? ' sub' : '')}><span>{l}</span><span className="nfin"><input type="number" inputMode="decimal" min="0" aria-label={l + ' in ' + unit} placeholder="—" value={v[key] == null ? '' : v[key]} onChange={(e: any) => set(key, e.target.value === '' ? null : Math.max(0, Number(e.target.value)))} /><em>{unit}</em></span></label>;
+  const field = (key: string, l: string, unit: string, sub: boolean) => <label key={key} className={'nf' + (sub ? ' sub' : '')}><span>{l}</span><span className="nfin"><NumInput className="" label={l + ' in ' + unit} placeholder="—" value={v[key]} onChange={(n: any) => set(key, n == null ? null : Math.max(0, n))} /><em>{unit}</em></span></label>;
   return <div className="col gap12">
     {app.params.barcode ? <div className="lbl sm">Barcode <span className="num b">{app.params.barcode}</span> will be saved with this food, so the next scan finds it.</div> : null}
     <div className="card col gap8" style={{ padding: 12 }}>
@@ -119,7 +120,7 @@ export function Label() {
     <Segs label="The label values are" items={[['serving', 'Values per serving'], ['100g', 'Per 100 g']]} value={v.basis} onPick={(x: string) => set('basis', x)} />
     <div className="nlabel">
       <div className="lhd"><b>Nutrition Facts</b><span>{v.basis === 'serving' ? (v.serving ? 'per ' + C.fmtX(v.serving) + ' g serving' : 'per serving') : 'per 100 g'}</span></div>
-      <label className="nf kcal"><span>Calories</span><span className="nfin" style={{ borderColor: 'var(--acc)' }}><input id="lb-kcal" type="number" inputMode="decimal" min="0" aria-label={'Energy in ' + u.en} placeholder="—" value={v.e == null ? '' : v.e} onChange={(e: any) => set('e', e.target.value === '' ? null : Math.max(0, Number(e.target.value)))} /><em>{u.en}</em></span></label>
+      <label className="nf kcal"><span>Calories</span><span className="nfin" style={{ borderColor: 'var(--acc)' }}><NumInput className="" id="lb-kcal" label={'Energy in ' + u.en} placeholder="—" value={v.e} onChange={(n: any) => set('e', n == null ? null : Math.max(0, n))} /><em>{u.en}</em></span></label>
       <div className="ngrid">{LF.map(([key, l, unit, sub]) => field(key, l, unit, sub))}</div>
       <div className="lbl xs" style={{ marginTop: 6 }}>Leave a value blank if it isn't on the label. It's saved as unknown, not 0.</div>
     </div>
@@ -127,7 +128,7 @@ export function Label() {
     <div className="card col gap12" style={{ padding: 13 }}>
       <div className="row between"><span className="sb" style={{ fontSize: 14 }}>How much did you eat?</span><div style={{ width: 150 }}><Segs small label="Amount in" items={[['servings', 'Servings'], ['grams', 'Grams']]} value={mode} onPick={(x: string) => { setMode(x); setAmt(x === 'servings' ? 1 : v.serving || 100); }} /></div></div>
       <div className="row between">
-        <div className="stp"><button aria-label="Less" onClick={() => setAmt(Math.max(0, Math.round(((amt || 0) - step) * 100) / 100))}><Icon d={I.minus} size={18} /></button><input id="lb-amt" type="number" inputMode="decimal" aria-label={mode === 'servings' ? 'Servings eaten' : 'Grams eaten'} value={amt == null ? '' : amt} onChange={(e: any) => setAmt(e.target.value === '' ? null : Math.max(0, Number(e.target.value)))} /><button aria-label="More" onClick={() => setAmt(Math.round(((amt || 0) + step) * 100) / 100)}><Icon d={I.plus} size={18} /></button></div>
+        <div className="stp"><button aria-label="Less" onClick={() => setAmt(Math.max(0, Math.round(((amt || 0) - step) * 100) / 100))}><Icon d={I.minus} size={18} /></button><NumInput className="" id="lb-amt" label={mode === 'servings' ? 'Servings eaten' : 'Grams eaten'} value={amt} onChange={(n: any) => setAmt(n == null ? null : Math.max(0, n))} /><button aria-label="More" onClick={() => setAmt(Math.round(((amt || 0) + step) * 100) / 100)}><Icon d={I.plus} size={18} /></button></div>
         <span className="h2" style={{ color: 'var(--mut)' }}>{mode === 'servings' ? (v.serving > 0 ? '= ' + C.fmtX(eaten) + ' g' : '') : v.serving > 0 ? '= ' + C.fmtX(eaten / v.serving) + ' servings' : ''}</span>
       </div>
       {v.perPack > 0 && v.serving > 0 ? <div className="chips">{[['1 serving', v.serving], ['Half pack', (v.perPack * v.serving) / 2], ['Whole pack', v.perPack * v.serving]].map(([l, g]: any) => <button key={l} className="chip s" onClick={() => { setMode('grams'); setAmt(Math.round(g * 10) / 10); }}>{l}</button>)}</div> : null}

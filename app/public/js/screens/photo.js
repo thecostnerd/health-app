@@ -1,6 +1,6 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows } from '../store.js';
-import { Icon, I, MEALS, MEAL_IC, MEAL_COL } from '../ui.js';
+import { Icon, I, MEALS, MEAL_IC, MEAL_COL, NumInput } from '../ui.js';
 import { defaultMeal } from './food.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
@@ -176,7 +176,7 @@ export function Photo() {
                             it.match.name) : null),
                     h("label", { className: "f", style: { width: 96 } },
                         "Grams",
-                        h("input", { className: "inp num", type: "number", inputMode: "decimal", min: "0", "aria-label": 'Grams of ' + it.name, value: it.grams, onChange: (e) => upd(i, { grams: Math.max(0, Number(e.target.value) || 0) }) })));
+                        h(NumInput, { label: 'Grams of ' + it.name, value: it.grams, onChange: (n) => upd(i, { grams: Math.max(0, n || 0) }) })));
             })) : h("div", { className: "card sm" }, "Gemini didn't find any food in this photo."),
             notes ? h("div", { className: "lbl sm" },
                 "Gemini's note: ",

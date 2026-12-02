@@ -1,6 +1,6 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, targetsOn, DEFAULT_TARGETS } from '../store.js';
-import { Icon, I, Chips } from '../ui.js';
+import { Icon, I, Chips, NumInput } from '../ui.js';
 import * as C from '../calc.js';
 export function useProfileMath() {
     const app = useApp(), p = app.profile, weights = useRows('weights', app.profileId), targets = useRows('targets', app.profileId);
@@ -77,7 +77,7 @@ export function Targets() {
                     h("div", { className: "row", style: { gap: 8 } },
                         h("button", { className: "ib2", "aria-label": 'Lower ' + l, onClick: () => set(k, cur - step, 'manual') },
                             h(Icon, { d: I.minus, size: 16 })),
-                        h("span", { className: "num b", style: { fontSize: 17, minWidth: 92, textAlign: 'center' } }, fmt(cur)),
+                        h(TgEdit, { k: k, l: l, cur: cur, fmt: fmt, u: u, onSet: (v) => set(k, v, 'manual') }),
                         h("button", { className: "ib2", "aria-label": 'Raise ' + l, onClick: () => set(k, cur + step, 'manual') },
                             h(Icon, { d: I.plus, size: 16 }))),
                     r != null ? h("div", { className: "row between", style: { width: '100%', gap: 8 } },
@@ -97,7 +97,7 @@ export function Targets() {
                 h("div", { className: "row", style: { gap: 8 } },
                     h("button", { className: "ib2", "aria-label": "Lower goal weight", onClick: () => set('goal_kg', (tg.goal_kg || Number(input ? input.kg : 70)) - 0.5, 'manual') },
                         h(Icon, { d: I.minus, size: 16 })),
-                    h("span", { className: "num b", style: { fontSize: 17, minWidth: 92, textAlign: 'center' } }, tg.goal_kg ? C.fmt1(C.toW(tg.goal_kg, u)) + ' ' + u.w : 'Not set'),
+                    h(TgEdit, { k: "goal_kg", l: "Goal weight", cur: tg.goal_kg, fmt: (v) => (v ? C.fmt1(C.toW(v, u)) + ' ' + u.w : 'Not set'), u: u, onSet: (v) => set('goal_kg', v, 'manual') }),
                     h("button", { className: "ib2", "aria-label": "Raise goal weight", onClick: () => set('goal_kg', (tg.goal_kg || Number(input ? input.kg : 70)) + 0.5, 'manual') },
                         h(Icon, { d: I.plus, size: 16 }))),
                 hw ? h("div", { className: "lbl sm", style: { width: '100%' } },
@@ -205,4 +205,24 @@ export function Calculator() {
             h(Icon, { d: I.info, size: 18 }),
             "How this is calculated"),
         info ? h("div", { className: "card lbl sm", style: { lineHeight: 1.5 } }, "Mifflin-St Jeor BMR \u00D7 activity factor. About 7,700 kcal per kg of body weight. Never below 1,500 kcal (men) or 1,200 kcal (women), and never more than 1% of body weight lost a week. Protein 1.6 g per kg; fat 25% of energy; carbs the rest. Estimates only \u2014 bodies vary. For general wellness, not medical advice; talk to a doctor before large changes.") : null);
+}
+const TG_UNIT = {
+    kcal: [(v, u) => Math.round(C.toEnergy(v, u)), (v, u) => C.fromEnergy(v, u), (u) => u.en],
+    p: [(v) => Math.round(v), (v) => v, () => 'g'], c: [(v) => Math.round(v), (v) => v, () => 'g'], f: [(v) => Math.round(v), (v) => v, () => 'g'], fib: [(v) => Math.round(v), (v) => v, () => 'g'],
+    steps: [(v) => Math.round(v), (v) => Math.round(v), () => 'steps'],
+    water_ml: [(v, u) => Math.round(C.toVol(v, u)), (v, u) => (u.vol === 'ml' && v > 0 && v < 20 ? v * 1000 : C.fromVol(v, u)), (u) => (u.vol === 'ml' ? 'ml (or L)' : u.vol)],
+    sleep_min: [(v) => Math.round((v / 60) * 100) / 100, (v) => Math.round(v * 60), () => 'hours'],
+    goal_kg: [(v, u) => Math.round(C.toW(v, u) * 10) / 10, (v, u) => C.fromW(v, u), (u) => u.w],
+};
+export function TgEdit({ k, l, cur, fmt, u, onSet }) {
+    const [ed, setEd] = useState(false);
+    const [v, setV] = useState(null);
+    const cv = TG_UNIT[k];
+    if (!ed)
+        return h("button", { className: "tgv num b", "aria-label": 'Edit ' + l + ', now ' + fmt(cur), onClick: () => { setV(cur ? cv[0](Number(cur), u) : null); setEd(true); } }, fmt(cur));
+    const done = (n) => { setEd(false); if (n != null && n >= 0)
+        onSet(cv[1](n, u)); };
+    return h("span", { className: "tgin" },
+        h(NumInput, { className: "inp num", label: l + ' in ' + cv[2](u), value: v, autoFocus: true, onChange: setV, onCommit: done, style: { width: 92, textAlign: 'center', minHeight: 40, padding: '6px 8px' } }),
+        h("em", null, cv[2](u)));
 }

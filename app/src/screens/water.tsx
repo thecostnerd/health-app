@@ -1,12 +1,12 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, targetsOn } from '../store.js';
-import { Icon, I, Ring, Bars } from '../ui.js';
+import { Icon, I, Ring, Bars, NumInput } from '../ui.js';
 import { useRange, RangeBar, bucket } from '../range.js';
 import * as C from '../calc.js';
 
 export function Water() {
   const app = useApp(), u = app.units, rows = useRows('water', app.profileId), targets = useRows('targets', app.profileId);
-  const r = useRange('1d'); const [custom, setCustom] = useState('');
+  const r = useRange('1d'); const [custom, setCustom] = useState<number | null>(null);
   if (!rows || !targets) return null;
   const tg = targetsOn(targets, app.date);
   const day = rows.filter((w) => w.date === app.date).sort((a, b) => String(a.time).localeCompare(String(b.time)));
@@ -23,7 +23,7 @@ export function Water() {
         <div className="lbl" style={{ marginTop: 6 }}>{tot >= tg.water_ml ? 'Goal reached' : fv(tg.water_ml - tot) + ' to go'} · {C.fmtDate(app.date)}</div>
       </div>
       <div className="grid4">{[250, 350, 500, 750].map((ml, i) => <button key={ml} className="btn2" style={{ minHeight: 72, flexDirection: 'column', justifyContent: 'flex-end', gap: 4, paddingBottom: 8 }} onClick={() => add(ml)}><svg className="ic" viewBox="0 0 24 24" width={16 + i * 4} height={16 + i * 4} aria-hidden="true" style={{ color: 'var(--fib)' }}><path d={I.glass} /></svg><span className="num sm">+{C.fmt0(C.toVol(ml, u))}</span></button>)}</div>
-      <div className="row" style={{ gap: 8 }}><input className="inp num f1" type="number" inputMode="decimal" aria-label={'Custom amount in ' + u.vol} placeholder={'Custom amount (' + u.vol + ')'} value={custom} onChange={(e: any) => setCustom(e.target.value)} /><button className="btn2" onClick={() => { add(C.fromVol(Number(custom), u)); setCustom(''); }}>Add</button></div>
+      <div className="row" style={{ gap: 8 }}><NumInput className="inp num f1" label={'Custom amount in ' + u.vol} placeholder={'Custom amount (' + u.vol + ')'} value={custom} onChange={(n: any) => setCustom(n)} /><button className="btn2" disabled={custom == null} onClick={() => { add(C.fromVol(Number(custom), u)); setCustom(null); }}>Add</button></div>
       <div className="card list">{day.length ? day.slice().reverse().map((w) => <div key={w.id} className="li" style={{ cursor: 'default' }}><Icon d={I.drop} size={18} style={{ color: 'var(--fib)' }} /><span className="f1 num lbl">{w.time}</span><span className="num sb">{fv(w.ml)}</span><button className="ib" aria-label="Delete entry" onClick={() => app.remove('water', w)} style={{ width: 36, height: 36, color: 'var(--mut)' }}><Icon d={I.close} size={18} /></button></div>) : <div className="lbl sm" style={{ padding: '12px 0' }}>No water logged on this day.</div>}</div>
     </div> : <div className="card col gap12">
       <div className="lbl sm">{r.label} · {days.length} days</div>

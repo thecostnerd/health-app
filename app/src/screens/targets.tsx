@@ -1,6 +1,6 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, targetsOn, DEFAULT_TARGETS } from '../store.js';
-import { Icon, I, Chips, SrcTag } from '../ui.js';
+import { Icon, I, Chips, SrcTag, NumInput } from '../ui.js';
 import * as C from '../calc.js';
 
 export function useProfileMath() {
@@ -44,12 +44,12 @@ export function Targets() {
     <div className="card list">
       {ROWS.map(([k, l, step, fmt, col, why]) => { const cur = tg[k], r = rec ? rec[k] : null, src = (tg.src || {})[k]; return <div key={k} className="li" style={{ cursor: 'default', flexWrap: 'wrap', gap: 8 }}>
         <div className="f1"><div className="sb" style={{ color: col }}>{l}</div><div className="xs sb" style={{ color: src === 'rec' ? 'var(--acc)' : 'var(--mut)' }}>{tg.isDefault ? 'Default' : src === 'rec' ? 'Recommended' : 'Manual'}</div></div>
-        <div className="row" style={{ gap: 8 }}><button className="ib2" aria-label={'Lower ' + l} onClick={() => set(k, cur - step, 'manual')}><Icon d={I.minus} size={16} /></button><span className="num b" style={{ fontSize: 17, minWidth: 92, textAlign: 'center' }}>{fmt(cur)}</span><button className="ib2" aria-label={'Raise ' + l} onClick={() => set(k, cur + step, 'manual')}><Icon d={I.plus} size={16} /></button></div>
+        <div className="row" style={{ gap: 8 }}><button className="ib2" aria-label={'Lower ' + l} onClick={() => set(k, cur - step, 'manual')}><Icon d={I.minus} size={16} /></button><TgEdit k={k} l={l} cur={cur} fmt={fmt} u={u} onSet={(v: number) => set(k, v, 'manual')} /><button className="ib2" aria-label={'Raise ' + l} onClick={() => set(k, cur + step, 'manual')}><Icon d={I.plus} size={16} /></button></div>
         {r != null ? <div className="row between" style={{ width: '100%', gap: 8 }}><div className="lbl sm f1">Recommended {fmt(r)} · {why}</div>{Math.round(r) !== Math.round(cur) ? <button className="chip s" style={{ color: 'var(--acc)' }} onClick={() => set(k, r, 'rec')}>Use</button> : <span className="row sm sb ok" style={{ gap: 3 }}><Icon d={I.check} size={13} />Matches</span>}</div> : null}
       </div>; })}
       <div className="li" style={{ cursor: 'default', flexWrap: 'wrap', gap: 8 }}>
         <div className="f1"><div className="sb">Goal weight</div><div className="xs sb" style={{ color: 'var(--mut)' }}>Manual</div></div>
-        <div className="row" style={{ gap: 8 }}><button className="ib2" aria-label="Lower goal weight" onClick={() => set('goal_kg', (tg.goal_kg || Number(input ? input.kg : 70)) - 0.5, 'manual')}><Icon d={I.minus} size={16} /></button><span className="num b" style={{ fontSize: 17, minWidth: 92, textAlign: 'center' }}>{tg.goal_kg ? C.fmt1(C.toW(tg.goal_kg, u)) + ' ' + u.w : 'Not set'}</span><button className="ib2" aria-label="Raise goal weight" onClick={() => set('goal_kg', (tg.goal_kg || Number(input ? input.kg : 70)) + 0.5, 'manual')}><Icon d={I.plus} size={16} /></button></div>
+        <div className="row" style={{ gap: 8 }}><button className="ib2" aria-label="Lower goal weight" onClick={() => set('goal_kg', (tg.goal_kg || Number(input ? input.kg : 70)) - 0.5, 'manual')}><Icon d={I.minus} size={16} /></button><TgEdit k="goal_kg" l="Goal weight" cur={tg.goal_kg} fmt={(v: number) => (v ? C.fmt1(C.toW(v, u)) + ' ' + u.w : 'Not set')} u={u} onSet={(v: number) => set('goal_kg', v, 'manual')} /><button className="ib2" aria-label="Raise goal weight" onClick={() => set('goal_kg', (tg.goal_kg || Number(input ? input.kg : 70)) + 0.5, 'manual')}><Icon d={I.plus} size={16} /></button></div>
         {hw ? <div className="lbl sm" style={{ width: '100%' }}>Healthy-BMI range for your height: {C.fmt1(C.toW(hw[0], u))}–{C.fmt1(C.toW(hw[1], u))} {u.w}</div> : null}
       </div>
     </div>
@@ -91,4 +91,21 @@ export function Calculator() {
     <button className="btn2" onClick={() => setInfo(!info)} aria-expanded={info}><Icon d={I.info} size={18} />How this is calculated</button>
     {info ? <div className="card lbl sm" style={{ lineHeight: 1.5 }}>Mifflin-St Jeor BMR × activity factor. About 7,700 kcal per kg of body weight. Never below 1,500 kcal (men) or 1,200 kcal (women), and never more than 1% of body weight lost a week. Protein 1.6 g per kg; fat 25% of energy; carbs the rest. Estimates only — bodies vary. For general wellness, not medical advice; talk to a doctor before large changes.</div> : null}
   </div>;
+}
+
+/** Tap a target value to type it. Shown and typed in your units; stored in metric. */
+const TG_UNIT: Record<string, [(v: number, u: any) => number, (v: number, u: any) => number, (u: any) => string]> = {
+  kcal: [(v, u) => Math.round(C.toEnergy(v, u)), (v, u) => C.fromEnergy(v, u), (u) => u.en],
+  p: [(v) => Math.round(v), (v) => v, () => 'g'], c: [(v) => Math.round(v), (v) => v, () => 'g'], f: [(v) => Math.round(v), (v) => v, () => 'g'], fib: [(v) => Math.round(v), (v) => v, () => 'g'],
+  steps: [(v) => Math.round(v), (v) => Math.round(v), () => 'steps'],
+  water_ml: [(v, u) => Math.round(C.toVol(v, u)), (v, u) => (u.vol === 'ml' && v > 0 && v < 20 ? v * 1000 : C.fromVol(v, u)), (u) => (u.vol === 'ml' ? 'ml (or L)' : u.vol)],
+  sleep_min: [(v) => Math.round((v / 60) * 100) / 100, (v) => Math.round(v * 60), () => 'hours'],
+  goal_kg: [(v, u) => Math.round(C.toW(v, u) * 10) / 10, (v, u) => C.fromW(v, u), (u) => u.w],
+};
+export function TgEdit({ k, l, cur, fmt, u, onSet }: any) {
+  const [ed, setEd] = useState(false); const [v, setV] = useState<number | null>(null);
+  const cv = TG_UNIT[k];
+  if (!ed) return <button className="tgv num b" aria-label={'Edit ' + l + ', now ' + fmt(cur)} onClick={() => { setV(cur ? cv[0](Number(cur), u) : null); setEd(true); }}>{fmt(cur)}</button>;
+  const done = (n: number | null) => { setEd(false); if (n != null && n >= 0) onSet(cv[1](n, u)); };
+  return <span className="tgin"><NumInput className="inp num" label={l + ' in ' + cv[2](u)} value={v} autoFocus onChange={setV} onCommit={done} style={{ width: 92, textAlign: 'center', minHeight: 40, padding: '6px 8px' }} /><em>{cv[2](u)}</em></span>;
 }

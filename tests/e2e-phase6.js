@@ -34,7 +34,7 @@ async function offStub(page) {
   const { page, errors } = await newUser(browser, 'Pia', null, ['camera']); errs.push(errors); global.__p = page;
   await offStub(page);
   await page.click('nav >> text=Log'); await page.click('button[aria-label="Log food or a measurement"]');
-  await page.click('.sheet button.lt:has-text("Scan barcode")');
+  await page.click('.sheet button.way:has-text("Scan")');
   await page.waitForSelector('text=SkyFlakes Crackers', { timeout: 20000 });
   assert.equal(await page.textContent('.card .num.b'), '4800016644504');
   await page.screenshot({ path: shots + '/18-scan.png' });
@@ -46,20 +46,20 @@ async function offStub(page) {
   assert.ok(sky && sky[col(sh, 'foods', 'kcal')] === 452 && sky[col(sh, 'foods', 'origin')] === 'off');
   log('scanned food added to the shared library (barcode kept) and logged');
   // scanning it again goes straight to the library food
-  await page.click('button[aria-label="Log food or a measurement"]'); await page.click('.sheet button.lt:has-text("Scan barcode")');
+  await page.click('button[aria-label="Log food or a measurement"]'); await page.click('.sheet button.way:has-text("Scan")');
   await page.waitForSelector('h1:has-text("Add food")', { timeout: 20000 }); await page.waitForSelector('text=SkyFlakes');
   log('second scan of the same pack opens it from the library (no lookup)');
 
   // ---- B. unknown barcode → nutrition label → next time it's found ----
   await page.click('button[aria-label="Back"]');
-  await page.click('button[aria-label="Log food or a measurement"]'); await page.click('.sheet button.lt:has-text("Scan barcode")');
+  await page.click('button[aria-label="Log food or a measurement"]'); await page.click('.sheet button.way:has-text("Scan")');
   await page.fill('#bc-typed', '4806502181201'); await page.click('button:has-text("Look it up")');
   await page.waitForSelector('text=Not on Open Food Facts yet');
   await page.click('button:has-text("Enter from the nutrition label")');
   await page.waitForSelector('text=/Barcode 4806502181201 will be saved/');
   await page.fill('#lb-name', 'Pandesal'); await page.fill('#lb-serving', '30'); await page.fill('#lb-kcal', '90'); await page.fill('input[aria-label="Protein in g"]', '2.5');
   await page.click('#lb-log'); await page.waitForSelector('main >> text=Pandesal');
-  await page.click('button[aria-label="Log food or a measurement"]'); await page.click('.sheet button.lt:has-text("Scan barcode")');
+  await page.click('button[aria-label="Log food or a measurement"]'); await page.click('.sheet button.way:has-text("Scan")');
   await page.fill('#bc-typed', '4806502181201'); await page.click('button:has-text("Look it up")');
   await page.waitForSelector('h1:has-text("Add food")'); await page.waitForSelector('text=Pandesal');
   await page.fill('#bc-typed', '').catch(() => {});
@@ -76,7 +76,7 @@ async function offStub(page) {
     }
     return r.continue();
   });
-  await page.click('button[aria-label="Log food or a measurement"]'); await page.click('.sheet button.lt:has-text("Snap a meal")');
+  await page.click('button[aria-label="Log food or a measurement"]'); await page.click('.sheet button.way:has-text("Snap")');
   await page.waitForSelector('text=Before you use photo estimates'); await page.click('button:has-text("I understand")');
   await page.setInputFiles('#photo-file', shots + '/18-scan.png');
   await page.waitForSelector('#photo-send'); await page.click('#photo-send');
@@ -84,7 +84,7 @@ async function offStub(page) {
   assert.ok(await page.isChecked('text=Use values from your library: M.Y. San SkyFlakes Crackers >> input').catch(() => false) || await page.isVisible('text=/Use values from your library/'));
   await page.fill('input[aria-label="Grams of Chicken adobo"]', '90');
   await page.screenshot({ path: shots + '/19-photo.png', fullPage: true });
-  await page.click('#photo-log'); await page.waitForSelector('h1:has-text("Diary")'); await page.waitForSelector('main >> text=Chicken adobo');
+  await page.click('#photo-log'); await page.waitForSelector('h1:has-text("Food log")'); await page.waitForSelector('main >> text=Chicken adobo');
   await synced(page); sh = await sheets();
   const ai = sh.diary.filter((r) => r[col(sh, 'diary', 'origin')] === 'ai');
   const ad = ai.find((r) => r[col(sh, 'diary', 'name')] === 'Chicken adobo'), sf = ai.find((r) => /SkyFlakes/.test(r[col(sh, 'diary', 'name')]));
@@ -93,7 +93,7 @@ async function offStub(page) {
   log('photo estimate: consent first, then 2 items; adobo halved to 90 g = 195 kcal; crackers matched to the library (226 kcal, not Gemini\'s 999); saved as "AI estimate"');
 
   // ---- D. reminders → calendar file; push needs setup ----
-  await page.click('nav >> text=Me'); await page.click('button.li:has-text("Reminders")');
+  await page.click('nav >> text=Me'); await page.click('button.set1:has-text("Reminders")');
   await page.waitForSelector('text=Phone notifications need a one-time setup');
   await page.click('button:has-text("New reminder")'); await page.fill('#rem-title', 'Vitamin D'); await page.click('.sheet button:has-text("Save reminder")');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#ics')]);
@@ -101,7 +101,7 @@ async function offStub(page) {
   assert.match(ics, /SUMMARY:Vitamin D/); assert.match(ics, /RRULE:FREQ=DAILY/); assert.match(ics, /BEGIN:VALARM/);
   log('reminder → calendar file downloaded with a daily alert');
   await fetch(API + '__prop?k=VAPID_PUBLIC&v=BPUBLIC'); await page.reload(); await page.waitForSelector('h1:has-text("Hi,")');
-  await page.click('nav >> text=Me'); await page.click('button.li:has-text("Reminders")'); await page.waitForSelector('#push-on');
+  await page.click('nav >> text=Me'); await page.click('button.set1:has-text("Reminders")'); await page.waitForSelector('#push-on');
   log('once keys are in Apps Script, the web app offers "Turn on notifications"');
   await page.screenshot({ path: shots + '/20-reminders.png', fullPage: true });
 
@@ -116,7 +116,7 @@ async function offStub(page) {
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: (n) => (n === 'LocalNotifications' ? LN : null) };
   };
   const an = await newUser(browser, 'Andi', fakeAndroid); errs.push(an.errors);
-  await an.page.click('nav >> text=Me'); await an.page.click('button.li:has-text("Reminders")');
+  await an.page.click('nav >> text=Me'); await an.page.click('button.set1:has-text("Reminders")');
   await an.page.click('button:has-text("New reminder")'); await an.page.fill('#rem-title', 'Blood pressure tablet');
   await an.page.fill('.sheet input[type=time]', '07:30'); for (const d of [5, 6]) await an.page.click('.sheet .row.between button.chip >> nth=' + d);
   await an.page.click('.sheet button:has-text("Save reminder")');

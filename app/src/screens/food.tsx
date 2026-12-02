@@ -1,6 +1,6 @@
 import { h, Fragment, useState, useMemo } from '../react.js';
 import { favList, toggleFav, useApp, useRows, parseJSON } from '../store.js';
-import { Icon, I, MEALS, MEAL_IC, Chips, Stepper, SrcTag, Empty, NumField, TextField, Sheet, Segs } from '../ui.js';
+import { Icon, I, MEALS, MEAL_IC, Chips, Stepper, SrcTag, Empty, NumField, TextField, Sheet, Segs, NumInput } from '../ui.js';
 import * as C from '../calc.js';
 import { searchOFF, searchUSDA, toFoodRow, OnlineFood } from '../online.js';
 
@@ -96,7 +96,7 @@ export function AddFood() {
       <div className="lbl" style={{ marginTop: 14 }}>Meal</div>
       <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>{MEALS.map((m) => <button key={m} className={'chip' + (meal === m ? ' on' : '')} onClick={() => setMeal(m)} aria-pressed={meal === m}><Icon d={MEAL_IC[m]} size={15} />{m}</button>)}</div>
       <div style={{ marginTop: 16 }}><Stepper label="amount" value={C.fmtX(q)} sub={UNIT_L[un] === 'serving' ? food.custom_name || 'serving' : un + (un !== 'g' && un !== 'ml' ? ' = ' + C.fmtX(grams) + ' ' + food.ref_unit : '')} onMinus={() => setQty(Math.max(step, Math.round((q - step) * 100) / 100))} onPlus={() => setQty(Math.round((q + step) * 100) / 100)} /></div>
-      <div className="row" style={{ marginTop: 10, gap: 8 }}><input className="inp num" aria-label="Exact amount" type="number" inputMode="decimal" value={q} onChange={(e: any) => setQty(e.target.value === '' ? 0 : Number(e.target.value))} style={{ maxWidth: 120 }} /><div className="chips f1">{units.map((x) => <button key={x} className={'chip s' + (un === x ? ' on' : '')} onClick={() => { setUnit(x); setQty(null); }}>{UNIT_L[x] === 'serving' ? food.custom_name || 'serving' : x}</button>)}</div></div>
+      <div className="row" style={{ marginTop: 10, gap: 8 }}><NumInput label="Exact amount" value={q} onChange={(n: any) => setQty(n == null ? 0 : n)} style={{ maxWidth: 120 }} /><div className="chips f1">{units.map((x) => <button key={x} className={'chip s' + (un === x ? ' on' : '')} onClick={() => { setUnit(x); setQty(null); }}>{UNIT_L[x] === 'serving' ? food.custom_name || 'serving' : x}</button>)}</div></div>
       {units.length <= 3 ? <div className="lbl sm" style={{ marginTop: 6 }}>Spoons, cups or pieces need a gram weight saved for this food. <button className="chip s" style={{ marginLeft: 4 }} onClick={() => app.nav('food', { id: food.id })}>Add one</button></div> : null}
     </div>
     <div className="card">
@@ -184,7 +184,7 @@ export function Recipe() {
       <div className="sb">Ingredients</div>
       {items.length ? <div className="col">{cur.items.map((it: any, i: number) => { const f = foods.find((x) => x.id === it.food_id); if (!f) return null; const g = it.qty * (C.gramsPerUnit(f, it.unit) || 1); const n = C.portion(f, g); return <div key={i} className="li" style={{ cursor: 'default', flexWrap: 'wrap', gap: 8 }}>
         <div style={{ flexBasis: '100%', minWidth: 0 }}><div style={{ fontWeight: 600 }}>{f.name}</div><div className="lbl sm">{C.fmtX(g)} {f.ref_unit} · {C.fmtE(n.kcal, u)} {u.en}</div></div>
-        <input className="inp num f1" aria-label={'Amount of ' + f.name} type="number" inputMode="decimal" value={it.qty} onChange={(e: any) => updItem(i, { qty: Number(e.target.value) || 0 })} />
+        <NumInput className="inp num f1" label={'Amount of ' + f.name} value={it.qty} onChange={(n: any) => updItem(i, { qty: n || 0 })} />
         <select className="inp" aria-label="Unit" value={it.unit} onChange={(e: any) => updItem(i, { unit: e.target.value })} style={{ width: 110 }}>{C.unitsFor(f).map((x) => <option key={x} value={x}>{UNIT_L[x] === 'serving' ? f.custom_name || 'serving' : x}</option>)}</select>
         <button className="ib" aria-label={'Remove ' + f.name} onClick={() => set({ items: cur.items.filter((_: any, j: number) => j !== i) })}><Icon d={I.close} size={18} /></button>
       </div>; })}</div> : <div className="lbl sm">No ingredients yet.</div>}

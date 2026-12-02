@@ -1,7 +1,7 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, targetsOn } from '../store.js';
 import { Icon, I, MEAL_IC, MEAL_COL, MEALS, Sheet, SrcTag, Empty, NumField, Chips } from '../ui.js';
-import { DateBar, Hero, MacroTiles } from './home.js';
+import { DateBar, MacroTiles, SmileArc } from './home.js';
 import * as C from '../calc.js';
 
 export function Diary() {
@@ -21,27 +21,32 @@ export function Diary() {
     app.toast(src.length + ' items copied from ' + C.fmtDate(prev));
   };
 
+  const SRC: any = { usda: ['Imported', I.imp], off: ['Imported', I.imp], imported: ['Imported', I.imp], recipe: ['Recipe', I.pot], ai: ['AI', I.spark], label: ['Label', I.label], quick: ['Quick', I.bolt], synced: ['Synced', I.sync], calculated: ['Calculated', I.sigma] };
+  const used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
   return <div className="col gap12">
     <DateBar />
-    <Hero tot={tot} tg={tg} onClick={() => app.nav('targets')} />
+    <button className="logsum" onClick={() => app.nav('targets')} aria-label={'Eaten ' + C.fmtE(tot.kcal, u) + ' of ' + C.fmtE(tg.kcal, u) + ' ' + eu + '. Open targets'}>
+      <div className="row between"><div><div className="lsk num">{C.fmtE(tot.kcal, u)} <span>of {C.fmtE(tg.kcal, u)} {eu}</span></div><div className="lss">{remain >= 0 ? C.fmtE(remain, u) + ' left' : C.fmtE(-remain, u) + ' over'} · tap for targets</div></div>
+        <div style={{ width: 96 }}><SmileArc pct={used * 100} w={96} h={14} sw={9} arcKey={app.profile.cal_arc || 'glow'} track="var(--soft)" /></div></div>
+    </button>
     <MacroTiles tot={tot} tg={tg} onClick={() => app.nav('targets')} />
     {Object.keys(tot.partial).some((k) => tot.partial[k]) ? <div className="warn">Some totals are partial: an item is missing {Object.keys(tot.partial).filter((k) => tot.partial[k]).map((k) => ({ kcal: 'energy', p: 'protein', c: 'carbs', f: 'fat', fib: 'fiber' } as any)[k]).join(', ')}.</div> : null}
-    <div className="grid2">
-      <button className="btn2" style={{ background: 'var(--accSoft)', color: 'var(--acc)', borderColor: 'transparent' }} onClick={() => app.openLog()}><Icon d={I.plus} size={18} />Add food</button>
-      <button className="btn2" onClick={copyPrev}><Icon d={I.copy} size={18} />Copy day before</button>
+    <div className="row" style={{ gap: 8 }}>
+      <button className="actp f1" onClick={() => app.openLog()}><Icon d={I.plus} size={18} />Add food</button>
+      <button className="acts" onClick={copyPrev}><Icon d={I.copy} size={17} />Copy day before</button>
     </div>
-    {MEALS.map((m) => { const items = day.filter((d) => d.meal === m); const mt = C.sumNut(items); return <div key={m} className="card" style={{ padding: '12px 14px 4px 14px' }}>
-      <div className="row between">
-        <div className="row" style={{ gap: 10 }}><span className="av" style={{ width: 34, height: 34, borderRadius: 11, background: MEAL_COL[m] + '1F', color: MEAL_COL[m] }}><Icon d={MEAL_IC[m]} size={18} /></span><span className="h2" style={{ fontSize: 16 }}>{m}</span></div>
-        <div className="row" style={{ gap: 8 }}><span className="num lbl sb">{C.fmtE(mt.kcal, u)} {eu}</span><button className="ib2" aria-label={'Add to ' + m} style={{ background: 'var(--accSoft)', borderColor: 'transparent', color: 'var(--acc)' }} onClick={() => app.openLog(m)}><Icon d={I.plus} size={18} /></button></div>
-      </div>
-      <div style={{ marginTop: 6 }}>{items.map((e) => <button key={e.id} className="li" onClick={() => setEdit(e)}>
-        <div className="f1"><div className="sb" style={{ fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.name}</div>
-          <div className="row wrap" style={{ gap: 8, marginTop: 3 }}><span className="lbl sm">{C.fmtX(e.qty)} {e.unit}</span><span className="sm sb" style={{ color: 'var(--pro)' }}>P {C.fmt0(e.p)}</span><span className="sm sb" style={{ color: 'var(--carb)' }}>C {C.fmt0(e.c)}</span><span className="sm sb" style={{ color: 'var(--fat)' }}>F {C.fmt0(e.f)}</span>{e.fib == null || e.fib === '' ? <span className="tag" style={{ color: 'var(--amber)' }}>fiber unknown</span> : null}<SrcTag origin={e.origin} /></div></div>
-        <div className="num b">{C.fmtE(e.kcal, u)}</div></button>)}</div>
-      {!items.length ? <div className="lbl sm" style={{ padding: '4px 0 10px 0' }}>Nothing logged</div> : null}
+    {MEALS.map((m) => { const items = day.filter((d) => d.meal === m); const mt = C.sumNut(items); const en = (mt.p || 0) * 4 + (mt.c || 0) * 4 + (mt.f || 0) * 9 || 1;
+      return <div key={m} className="meal" style={{ '--mc': MEAL_COL[m] } as any}>
+      <div className="mealh"><span className="mealic"><Icon d={MEAL_IC[m]} size={18} /></span>
+        <div className="f1"><div className="mealn">{m}</div>{items.length ? <div className="mbar" aria-hidden="true"><i style={{ width: ((mt.p || 0) * 4 / en) * 100 + '%', background: 'var(--pro)' }} /><i style={{ width: ((mt.c || 0) * 4 / en) * 100 + '%', background: 'var(--carb)' }} /><i style={{ width: ((mt.f || 0) * 9 / en) * 100 + '%', background: 'var(--fat)' }} /></div> : <div className="mealsub">Nothing logged yet</div>}</div>
+        {items.length ? <div className="mealk"><b className="num">{C.fmtE(mt.kcal, u)}</b><span>{eu}</span></div> : null}
+        <button className="mealadd" aria-label={'Add to ' + m} onClick={() => app.openLog(m)}><Icon d={I.plus} size={18} /></button></div>
+      {items.map((e) => { const sr = SRC[e.origin]; return <button key={e.id} className="itm" onClick={() => setEdit(e)}>
+        <div className="f1"><div className="itn">{e.name}</div>
+          <div className="itm2"><span>{C.fmtX(e.qty)} {e.unit}</span><em style={{ color: 'var(--pro)' }}>P {C.fmt0(e.p)}</em><em style={{ color: 'var(--carb)' }}>C {C.fmt0(e.c)}</em><em style={{ color: 'var(--fat)' }}>F {C.fmt0(e.f)}</em>{e.fib == null || e.fib === '' ? <em className="warnt">fiber ?</em> : null}{sr ? <span className="srct"><Icon d={sr[1]} size={11} />{sr[0]}</span> : null}</div></div>
+        <div className="itk num">{C.fmtE(e.kcal, u)}</div></button>; })}
     </div>; })}
-    <div className="lbl sm" style={{ textAlign: 'center' }}>P = protein · C = carbs · F = fat, in grams</div>
+    <div className="lbl sm" style={{ textAlign: 'center', padding: '0 20px' }}>Tap an item to change the amount or meal, duplicate or delete it. P = protein · C = carbs · F = fat, in grams.</div>
     <EntrySheet entry={edit} foods={foods || []} onClose={() => setEdit(null)} />
   </div>;
 }

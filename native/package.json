@@ -1,7 +1,7 @@
 {
   "name": "health-app-native",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Native iPhone and Android shells for the health app. Built on GitHub Actions; see README.",
   "engines": {
     "node": ">=22"

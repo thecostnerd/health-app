@@ -1,12 +1,12 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, targetsOn } from '../store.js';
-import { Icon, I, Ring, Bars } from '../ui.js';
+import { Icon, I, Ring, Bars, NumInput } from '../ui.js';
 import { useRange, RangeBar, bucket } from '../range.js';
 import * as C from '../calc.js';
 export function Water() {
     const app = useApp(), u = app.units, rows = useRows('water', app.profileId), targets = useRows('targets', app.profileId);
     const r = useRange('1d');
-    const [custom, setCustom] = useState('');
+    const [custom, setCustom] = useState(null);
     if (!rows || !targets)
         return null;
     const tg = targetsOn(targets, app.date);
@@ -39,8 +39,8 @@ export function Water() {
                     "+",
                     C.fmt0(C.toVol(ml, u)))))),
             h("div", { className: "row", style: { gap: 8 } },
-                h("input", { className: "inp num f1", type: "number", inputMode: "decimal", "aria-label": 'Custom amount in ' + u.vol, placeholder: 'Custom amount (' + u.vol + ')', value: custom, onChange: (e) => setCustom(e.target.value) }),
-                h("button", { className: "btn2", onClick: () => { add(C.fromVol(Number(custom), u)); setCustom(''); } }, "Add")),
+                h(NumInput, { className: "inp num f1", label: 'Custom amount in ' + u.vol, placeholder: 'Custom amount (' + u.vol + ')', value: custom, onChange: (n) => setCustom(n) }),
+                h("button", { className: "btn2", disabled: custom == null, onClick: () => { add(C.fromVol(Number(custom), u)); setCustom(null); } }, "Add")),
             h("div", { className: "card list" }, day.length ? day.slice().reverse().map((w) => h("div", { key: w.id, className: "li", style: { cursor: 'default' } },
                 h(Icon, { d: I.drop, size: 18, style: { color: 'var(--fib)' } }),
                 h("span", { className: "f1 num lbl" }, w.time),

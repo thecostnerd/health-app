@@ -291,3 +291,23 @@ test('Send a test: the Worker can call back into the script (no lock held), and 
   g.setFetch(() => ({ code: 403, body: 'forbidden' }));
   assert.equal(g.call({ action: 'pushTest', token: a.token }).error, 'worker_secret');
 });
+
+test('Shortcut sleep: overlapping Watch + iPhone records count once; stages win over a doubled total; absurd totals are refused', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  const sc = g.call({ action: 'shortcutToken', token: a.token });
+  // Watch: 23:10–06:11 (7h01). iPhone: 23:30–05:50 inside it. Stage blocks inside it again. Summed naively ≈ 15h+.
+  const spans = ['2026-12-01T23:10:00+08:00/2026-12-02T06:11:00+08:00', '2026-12-01T23:30:00+08:00/2026-12-02T05:50:00+08:00', '2026-12-02T01:00:00+08:00/2026-12-02T02:00:00+08:00'].join('\n');
+  let r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', sleep_date: '2026-12-02', asleep_min: '742', sleep_spans: spans });
+  assert.equal(r.ok, true);
+  let s = g.call({ action: 'pull', token: a.token }).rows.sleep_daily[0];
+  assert.equal(s.asleep_min, 421);                                  // 7h01
+  assert.ok(String(s.bed_at).startsWith('2026-12-01T15:10'));       // stored in UTC
+  // stages: deep + REM + core replaces a doubled total
+  r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', sleep_date: '2026-12-02', asleep_min: '742', deep_min: '58', rem_min: '96', core_min: '267' });
+  s = g.call({ action: 'pull', token: a.token }).rows.sleep_daily[0];
+  assert.equal(s.asleep_min, 421); assert.equal(s.deep_min, 58); assert.equal(s.light_min, 267);
+  // more than 20 hours is refused with a clear message
+  r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', asleep_min: '1500' });
+  assert.equal(r.ok, false); assert.equal(r.error, 'sleep_too_long');
+});

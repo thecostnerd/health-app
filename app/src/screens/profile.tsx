@@ -7,6 +7,7 @@ import * as sync from '../sync.js';
 import * as C from '../calc.js';
 
 import { Avatar, GRADS, GLYPHS, gradKey, parseAvatar, resizePhoto } from '../theme.js';
+import { ARCS, CARD_STYLES } from './home.js';
 
 function ThemeSwatches() {
   const app = useApp(), cur = gradKey(app.profile.accent || '');
@@ -51,24 +52,40 @@ export function ProfilePicture() {
 }
 
 export function Profile() {
-  const app = useApp(), p = app.profile, u = app.units, targets = useRows('targets', app.profileId);
+  const app = useApp(), p = app.profile, u = app.units, targets = useRows('targets', app.profileId), weights = useRows('weights', app.profileId);
+  const [allCol, setAllCol] = useState(false);
   const tg = targetsOn(targets, C.today()), age = C.ageOn(p.dob, C.today());
-  const row = (l: string, d: string, go: string) => <button className="li" onClick={() => app.nav(go)}><Icon d={d} /><span className="f1" style={{ fontWeight: 500 }}>{l}</span><Icon d={I.right} size={18} style={{ color: 'var(--mut)' }} /></button>;
+  const ws = (weights || []).slice().sort((a, b) => a.date.localeCompare(b.date)), lastW = ws[ws.length - 1], firstW = ws[0];
+  const cur = gradKey(p.accent || '');
+  const sub = [p.dob ? age + ' yrs' : null, Number(p.height_cm) > 0 ? C.fmt1(C.toLen(p.height_cm, u)) + ' ' + u.len : null, p.sex ? (p.sex === 'male' ? 'Male' : 'Female') : null].filter(Boolean).join(' · ') || 'Add your details';
+  const TG: [string, string, string, string][] = [['Energy', C.fmtE(tg.kcal, u), u.en, '#F26B3A'], ['Protein', C.fmt0(tg.p), 'g', 'var(--pro)'], ['Carbs', C.fmt0(tg.c), 'g', 'var(--carb)'], ['Fat', C.fmt0(tg.f), 'g', 'var(--fat)'], ['Fiber', C.fmt0(tg.fib), 'g', 'var(--fib)'], ['Steps', C.fmt0(tg.steps), '', '#4C7CE8'], ['Water', u.vol === 'ml' ? C.fmt1(tg.water_ml / 1000) : C.fmt0(C.toVol(tg.water_ml, u)), u.vol === 'ml' ? 'L' : u.vol, '#0EA5B7'], ['Sleep', C.fmtHm(tg.sleep_min), '', 'var(--indigo)']];
+  const SET: [string, string, string, string][] = [['Targets & tips', I.target, 'linear-gradient(145deg,#FDBA74,#F26B3A)', 'targets'], ['Calorie calculator', I.sigma, 'linear-gradient(145deg,#C4B5FD,#6C5CE7)', 'calc'], ['Watch & health', I.watch, 'linear-gradient(145deg,#F9A8D4,#DB2777)', 'health'], ['Units', I.ruler, 'linear-gradient(145deg,#86EFAC,#16A34A)', 'units'], ['Reminders', I.bell, 'linear-gradient(145deg,#FDE68A,#EAB308)', 'reminders'], ['Privacy & backup', I.shield, 'linear-gradient(145deg,#93C5FD,#2563EB)', 'privacy']];
+  const cols = allCol ? GRADS : GRADS.slice(0, 7);
   return <div className="col gap12">
-    <div className="card row" style={{ gap: 14 }}><Avatar value={p.avatar} name={app.name} size={60} ring onClick={() => app.nav('avatar')} label="Change profile picture" /><div className="f1"><div className="h2" style={{ fontSize: 20 }}>{app.name}</div><button className="link" onClick={() => app.nav('avatar')}>Change picture and theme</button></div><button className="chip" onClick={app.signOut}>Sign out</button></div>
-    <div className="row between"><span className="lbl">Personal details</span><button className="chip s" onClick={() => app.nav('profileEdit')}>Edit</button></div>
-    <div className="card list">{[['Date of birth', p.dob ? C.fmtDate(p.dob) + ' ' + p.dob.slice(0, 4) + ' · age ' + age : 'Not set'], ['Sex, for formulas', p.sex ? (p.sex === 'male' ? 'Male' : 'Female') : 'Not set'], ['Height', Number(p.height_cm) > 0 ? C.fmt1(C.toLen(p.height_cm, u)) + ' ' + u.len : 'Not set'], ['Units', [u.en, u.w, u.len, u.vol].join(' · ')]].map(([l, v]) => <div key={l} className="li" style={{ cursor: 'default' }}><span className="f1 lbl">{l}</span><span className="sb">{v}</span></div>)}</div>
-    <div className="row between"><span className="lbl">Daily targets{tg.isDefault ? ' (defaults)' : ''}</span><button className="chip s" onClick={() => app.nav('targets')}>Edit targets</button></div>
-    <div className="card" style={{ padding: 12 }}><div className="grid2" style={{ gap: '10px 14px' }}>{[['Energy', C.fmtE(tg.kcal, u) + ' ' + u.en], ['Protein', C.fmt0(tg.p) + ' g'], ['Carbs', C.fmt0(tg.c) + ' g'], ['Fat', C.fmt0(tg.f) + ' g'], ['Fiber', C.fmt0(tg.fib) + ' g'], ['Steps', C.fmt0(tg.steps)], ['Water', C.fmt0(C.toVol(tg.water_ml, u)) + ' ' + u.vol], ['Sleep', C.fmtHm(tg.sleep_min)], ['Goal weight', tg.goal_kg ? C.fmt1(C.toW(tg.goal_kg, u)) + ' ' + u.w : 'Not set']].map(([l, v]) => <div key={l} className="row between"><span className="lbl">{l}</span><span className="num b">{v}</span></div>)}</div></div>
-    <div className="card list">{row('Targets and recommendations', I.target, 'targets')}{row('Calorie calculator', I.sigma, 'calc')}{row('Watch and health data', I.watch, 'health')}{row('Units', I.ruler, 'units')}{row('Reminders', I.bell, 'reminders')}{row('Privacy, backup and export', I.shield, 'privacy')}</div>
-    <div className="lbl xs" style={{ textAlign: 'center', marginTop: 4 }}>Version {APP_VERSION}</div>
-    <div className="lbl">Appearance</div>
+    <div className="mehero"><span className="glare" />
+      <div className="row" style={{ gap: 12, position: 'relative' }}><Avatar value={p.avatar} name={app.name} size={64} ring onClick={() => app.nav('avatar')} label="Change profile picture" />
+        <div className="f1" style={{ minWidth: 0 }}><div className="mename">{app.name}</div><div className="mesub">{sub}</div></div>
+        <button className="meedit" onClick={() => app.nav('profileEdit')}><Icon d={I.edit} size={15} />Edit</button></div>
+      <div className="mestats"><div><b className="num">{lastW ? C.fmt1(C.toW(lastW.kg, u)) + ' ' + u.w : '—'}</b><span>now</span></div><div><b className="num">{tg.goal_kg ? C.fmt1(C.toW(tg.goal_kg, u)) + ' ' + u.w : '—'}</b><span>goal</span></div><div><b className="num">{lastW && firstW && ws.length > 1 ? (lastW.kg - firstW.kg > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toW(lastW.kg - firstW.kg, u))) + ' ' + u.w : '—'}</b><span>since start</span></div></div>
+    </div>
+    <div className="sec"><span>Daily targets{tg.isDefault ? ' (defaults)' : ''}</span><button className="link" onClick={() => app.nav('targets')}>Edit</button></div>
+    <div className="tgg">{TG.map(([l, v, un, c]) => <button key={l} className="tg1" style={{ '--tc': c } as any} onClick={() => app.nav('targets')}><i /><span>{l}</span><b className="num">{v}{un ? <small> {un}</small> : null}</b></button>)}</div>
+    <div className="sec"><span>Settings</span></div>
+    <div className="setg">{SET.map(([l, d, g, go]) => <button key={go} className="set1" onClick={() => app.nav(go)}><span className="seti" style={{ background: g }}><i /><Icon d={d} size={20} /></span><b>{l}</b></button>)}</div>
+    <div className="sec"><span>Appearance</span><button className="link" onClick={() => app.nav('avatar')}>Picture &amp; theme</button></div>
     <div className="card col gap12" style={{ padding: 14 }}>
       <Segs label="Appearance" items={[['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']]} value={p.theme || 'light'} onPick={(v: string) => app.patchProfile({ theme: v })} />
-      <ThemeSwatches />
-      <div className="lbl sm">The gradient colours cards, buttons and charts. Macro and warning colours stay fixed so their meaning never changes.</div>
+      <div><div className="lbl sm" style={{ marginBottom: 8 }}>App colour</div>
+        <div className="accrow" role="group" aria-label="App colour">{cols.map(([k, l, g]) => <button key={k} className={'accsw' + (cur === k ? ' on' : '')} aria-pressed={cur === k} aria-label={l + ' theme'} title={l} style={{ background: g }} onClick={() => app.patchProfile({ accent: k })}><i />{cur === k ? <Icon d={I.check} size={14} /> : null}</button>)}
+          {!allCol ? <button className="accsw more" onClick={() => setAllCol(true)} aria-label="Show all colours">+{GRADS.length - 7}</button> : null}</div></div>
+      <div><div className="lbl sm" style={{ marginBottom: 8 }}>Calorie card</div>
+        <div className="chipsrow">{CARD_STYLES.map(([k, l]) => <button key={k} className={(p.cal_card || 'accent') === k ? 'on' : ''} aria-pressed={(p.cal_card || 'accent') === k} onClick={() => app.patchProfile({ cal_card: k })}>{l}</button>)}</div></div>
+      <div><div className="lbl sm" style={{ marginBottom: 8 }}>Calorie arc</div>
+        <div className="arcrow" role="group" aria-label="Calorie arc colour">{ARCS.map(([k, l, stops, solid]) => <button key={k} className={'arcsw' + ((p.cal_arc || 'glow') === k ? ' on' : '')} aria-pressed={(p.cal_arc || 'glow') === k} aria-label={l + ' arc'} title={l} onClick={() => app.patchProfile({ cal_arc: k })}><span style={{ background: stops ? 'linear-gradient(90deg,' + stops.join(',') + ')' : solid }} /><em>{l}</em></button>)}</div></div>
+      <div className="lbl sm">The app colour tints buttons, charts and the calorie card. Macro and warning colours stay fixed so their meaning never changes.</div>
     </div>
-    <div className="lbl sm" style={{ textAlign: 'center' }}>For personal tracking and general wellness. Not for diagnosis or treatment.</div>
+    <button className="acts" style={{ color: 'var(--red)' }} onClick={app.signOut}><Icon d={I.close} size={16} />Sign out</button>
+    <div className="lbl xs" style={{ textAlign: 'center', lineHeight: 1.5 }}>Version {APP_VERSION} · For personal tracking and general wellness. Not for diagnosis or treatment.</div>
   </div>;
 }
 

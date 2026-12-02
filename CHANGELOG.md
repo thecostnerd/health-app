@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 — 2 Dec 2026 (redesign)
+- **Typing numbers works everywhere.** Targets can now be typed (tap the value), not only stepped with − / +. Every number box uses the decimal keypad and accepts "1,850", "1.5" or "1,5"; a water target typed as "2.5" means 2.5 L.
+- **Today redesign:** calorie card in your app colour with a glossy apple and a curved gauge; macro cards with small food illustrations; colourful illustrated tiles.
+- **Edit layout:** drag tiles to reorder, resize (Small 1×1, Wide 2×1 with a 7-day chart, Large 2×2 with chart and details), remove, and add from a gallery of 15 tiles (new: body water, muscle mass, visceral fat, exercise minutes, active energy, distance, BMI, logging streak). Tiles show only real readings.
+- **Charts:** touch and hold (or hover with a mouse) any bar or line chart to read the value, date and % of target; slide to move between days.
+- **+ sheet redesign:** meal bar always visible, search first, one row for Scan / Snap / Label / Quick / Recipe, Recent and Favourites, and Water / Weight / Waist.
+- **Log, Trends and Me redesigned.** Trends uses six metric tiles (Food, Steps, Sleep, Weight, Water, Body) and adds a waist view; Me has a profile card, target chips, a settings grid and appearance controls.
+- **20 app colours** (13 new), plus calorie card styles (Match app colour, Midnight, Peach) and 12 calorie arc colours.
+- **Sleep/steps double counting:** the Shortcut recipe now filters by Apple Watch; the backend merges overlapping sleep periods sent as `sleep_spans`, uses deep + REM + core when stages are sent, and refuses sleep totals over 20 hours. Redeploy `Code.gs` for this and for syncing the new appearance settings.
+
 ## 0.7.1 — 2 Dec 2026
 - **Renamed to Chichay**: the Home Screen name, the app title, the setup screen (now with the app icon), the Android app name, calendar exports and the privacy page. Internal IDs are unchanged, so backups and Android updates keep working.
 - **Fixed "Send a test" doing nothing.** Apps Script called the Worker while still holding its lock, and the Worker's immediate call back had to wait for that same lock. The test is now queued inside the lock and the Worker is called after it's released. The test harness's lock now behaves like the real one, and a new test covers this.

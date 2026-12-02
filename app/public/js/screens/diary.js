@@ -1,7 +1,7 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, targetsOn } from '../store.js';
-import { Icon, I, MEAL_IC, MEAL_COL, MEALS, Sheet, SrcTag, NumField, Chips } from '../ui.js';
-import { DateBar, Hero, MacroTiles } from './home.js';
+import { Icon, I, MEAL_IC, MEAL_COL, MEALS, Sheet, NumField, Chips } from '../ui.js';
+import { DateBar, MacroTiles, SmileArc } from './home.js';
 import * as C from '../calc.js';
 export function Diary() {
     const app = useApp(), u = app.units, pid = app.profileId, eu = u.en;
@@ -23,60 +23,84 @@ export function Diary() {
             await app.save('diary', { ...d, id: undefined, date: app.date, logged_at: new Date().toISOString() });
         app.toast(src.length + ' items copied from ' + C.fmtDate(prev));
     };
+    const SRC = { usda: ['Imported', I.imp], off: ['Imported', I.imp], imported: ['Imported', I.imp], recipe: ['Recipe', I.pot], ai: ['AI', I.spark], label: ['Label', I.label], quick: ['Quick', I.bolt], synced: ['Synced', I.sync], calculated: ['Calculated', I.sigma] };
+    const used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
     return h("div", { className: "col gap12" },
         h(DateBar, null),
-        h(Hero, { tot: tot, tg: tg, onClick: () => app.nav('targets') }),
+        h("button", { className: "logsum", onClick: () => app.nav('targets'), "aria-label": 'Eaten ' + C.fmtE(tot.kcal, u) + ' of ' + C.fmtE(tg.kcal, u) + ' ' + eu + '. Open targets' },
+            h("div", { className: "row between" },
+                h("div", null,
+                    h("div", { className: "lsk num" },
+                        C.fmtE(tot.kcal, u),
+                        " ",
+                        h("span", null,
+                            "of ",
+                            C.fmtE(tg.kcal, u),
+                            " ",
+                            eu)),
+                    h("div", { className: "lss" },
+                        remain >= 0 ? C.fmtE(remain, u) + ' left' : C.fmtE(-remain, u) + ' over',
+                        " \u00B7 tap for targets")),
+                h("div", { style: { width: 96 } },
+                    h(SmileArc, { pct: used * 100, w: 96, h: 14, sw: 9, arcKey: app.profile.cal_arc || 'glow', track: "var(--soft)" })))),
         h(MacroTiles, { tot: tot, tg: tg, onClick: () => app.nav('targets') }),
         Object.keys(tot.partial).some((k) => tot.partial[k]) ? h("div", { className: "warn" },
             "Some totals are partial: an item is missing ",
             Object.keys(tot.partial).filter((k) => tot.partial[k]).map((k) => ({ kcal: 'energy', p: 'protein', c: 'carbs', f: 'fat', fib: 'fiber' }[k])).join(', '),
             ".") : null,
-        h("div", { className: "grid2" },
-            h("button", { className: "btn2", style: { background: 'var(--accSoft)', color: 'var(--acc)', borderColor: 'transparent' }, onClick: () => app.openLog() },
+        h("div", { className: "row", style: { gap: 8 } },
+            h("button", { className: "actp f1", onClick: () => app.openLog() },
                 h(Icon, { d: I.plus, size: 18 }),
                 "Add food"),
-            h("button", { className: "btn2", onClick: copyPrev },
-                h(Icon, { d: I.copy, size: 18 }),
+            h("button", { className: "acts", onClick: copyPrev },
+                h(Icon, { d: I.copy, size: 17 }),
                 "Copy day before")),
         MEALS.map((m) => {
             const items = day.filter((d) => d.meal === m);
             const mt = C.sumNut(items);
-            return h("div", { key: m, className: "card", style: { padding: '12px 14px 4px 14px' } },
-                h("div", { className: "row between" },
-                    h("div", { className: "row", style: { gap: 10 } },
-                        h("span", { className: "av", style: { width: 34, height: 34, borderRadius: 11, background: MEAL_COL[m] + '1F', color: MEAL_COL[m] } },
-                            h(Icon, { d: MEAL_IC[m], size: 18 })),
-                        h("span", { className: "h2", style: { fontSize: 16 } }, m)),
-                    h("div", { className: "row", style: { gap: 8 } },
-                        h("span", { className: "num lbl sb" },
-                            C.fmtE(mt.kcal, u),
-                            " ",
-                            eu),
-                        h("button", { className: "ib2", "aria-label": 'Add to ' + m, style: { background: 'var(--accSoft)', borderColor: 'transparent', color: 'var(--acc)' }, onClick: () => app.openLog(m) },
-                            h(Icon, { d: I.plus, size: 18 })))),
-                h("div", { style: { marginTop: 6 } }, items.map((e) => h("button", { key: e.id, className: "li", onClick: () => setEdit(e) },
+            const en = (mt.p || 0) * 4 + (mt.c || 0) * 4 + (mt.f || 0) * 9 || 1;
+            return h("div", { key: m, className: "meal", style: { '--mc': MEAL_COL[m] } },
+                h("div", { className: "mealh" },
+                    h("span", { className: "mealic" },
+                        h(Icon, { d: MEAL_IC[m], size: 18 })),
                     h("div", { className: "f1" },
-                        h("div", { className: "sb", style: { fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, e.name),
-                        h("div", { className: "row wrap", style: { gap: 8, marginTop: 3 } },
-                            h("span", { className: "lbl sm" },
-                                C.fmtX(e.qty),
-                                " ",
-                                e.unit),
-                            h("span", { className: "sm sb", style: { color: 'var(--pro)' } },
-                                "P ",
-                                C.fmt0(e.p)),
-                            h("span", { className: "sm sb", style: { color: 'var(--carb)' } },
-                                "C ",
-                                C.fmt0(e.c)),
-                            h("span", { className: "sm sb", style: { color: 'var(--fat)' } },
-                                "F ",
-                                C.fmt0(e.f)),
-                            e.fib == null || e.fib === '' ? h("span", { className: "tag", style: { color: 'var(--amber)' } }, "fiber unknown") : null,
-                            h(SrcTag, { origin: e.origin }))),
-                    h("div", { className: "num b" }, C.fmtE(e.kcal, u))))),
-                !items.length ? h("div", { className: "lbl sm", style: { padding: '4px 0 10px 0' } }, "Nothing logged") : null);
+                        h("div", { className: "mealn" }, m),
+                        items.length ? h("div", { className: "mbar", "aria-hidden": "true" },
+                            h("i", { style: { width: ((mt.p || 0) * 4 / en) * 100 + '%', background: 'var(--pro)' } }),
+                            h("i", { style: { width: ((mt.c || 0) * 4 / en) * 100 + '%', background: 'var(--carb)' } }),
+                            h("i", { style: { width: ((mt.f || 0) * 9 / en) * 100 + '%', background: 'var(--fat)' } })) : h("div", { className: "mealsub" }, "Nothing logged yet")),
+                    items.length ? h("div", { className: "mealk" },
+                        h("b", { className: "num" }, C.fmtE(mt.kcal, u)),
+                        h("span", null, eu)) : null,
+                    h("button", { className: "mealadd", "aria-label": 'Add to ' + m, onClick: () => app.openLog(m) },
+                        h(Icon, { d: I.plus, size: 18 }))),
+                items.map((e) => {
+                    const sr = SRC[e.origin];
+                    return h("button", { key: e.id, className: "itm", onClick: () => setEdit(e) },
+                        h("div", { className: "f1" },
+                            h("div", { className: "itn" }, e.name),
+                            h("div", { className: "itm2" },
+                                h("span", null,
+                                    C.fmtX(e.qty),
+                                    " ",
+                                    e.unit),
+                                h("em", { style: { color: 'var(--pro)' } },
+                                    "P ",
+                                    C.fmt0(e.p)),
+                                h("em", { style: { color: 'var(--carb)' } },
+                                    "C ",
+                                    C.fmt0(e.c)),
+                                h("em", { style: { color: 'var(--fat)' } },
+                                    "F ",
+                                    C.fmt0(e.f)),
+                                e.fib == null || e.fib === '' ? h("em", { className: "warnt" }, "fiber ?") : null,
+                                sr ? h("span", { className: "srct" },
+                                    h(Icon, { d: sr[1], size: 11 }),
+                                    sr[0]) : null)),
+                        h("div", { className: "itk num" }, C.fmtE(e.kcal, u)));
+                }));
         }),
-        h("div", { className: "lbl sm", style: { textAlign: 'center' } }, "P = protein \u00B7 C = carbs \u00B7 F = fat, in grams"),
+        h("div", { className: "lbl sm", style: { textAlign: 'center', padding: '0 20px' } }, "Tap an item to change the amount or meal, duplicate or delete it. P = protein \u00B7 C = carbs \u00B7 F = fat, in grams."),
         h(EntrySheet, { entry: edit, foods: foods || [], onClose: () => setEdit(null) }));
 }
 function EntrySheet({ entry, foods, onClose }) {

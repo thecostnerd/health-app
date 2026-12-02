@@ -1,6 +1,6 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows } from '../store.js';
-import { Icon, I, MEALS, MEAL_IC, MEAL_COL } from '../ui.js';
+import { Icon, I, MEALS, MEAL_IC, MEAL_COL, NumInput } from '../ui.js';
 import { defaultMeal } from './food.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
@@ -113,7 +113,7 @@ export function Photo() {
           <div className="lbl sm num">{C.fmtE(v.kcal, u)} {u.en} · P {C.fmt1(v.p)} · C {C.fmt1(v.c)} · F {C.fmt1(v.f)}{v.fib == null ? ' · fiber unknown' : ''}</div>
           {it.match ? <label className="row" style={{ gap: 8, marginTop: 6, fontSize: 13 }}><input type="checkbox" checked={it.useLib} onChange={(e: any) => upd(i, { useLib: e.target.checked })} />Use values from your library: {it.match.name}</label> : null}
         </div>
-        <label className="f" style={{ width: 96 }}>Grams<input className="inp num" type="number" inputMode="decimal" min="0" aria-label={'Grams of ' + it.name} value={it.grams} onChange={(e: any) => upd(i, { grams: Math.max(0, Number(e.target.value) || 0) })} /></label>
+        <label className="f" style={{ width: 96 }}>Grams<NumInput label={'Grams of ' + it.name} value={it.grams} onChange={(n: any) => upd(i, { grams: Math.max(0, n || 0) })} /></label>
       </div>; })}</div> : <div className="card sm">Gemini didn't find any food in this photo.</div>}
       {notes ? <div className="lbl sm">Gemini's note: {notes}</div> : null}
       <div className="grid5" style={{ gap: 6 }}>{MEALS.map((m) => <button key={m} className="mini" aria-pressed={m === meal} style={m === meal ? { borderColor: MEAL_COL[m], color: MEAL_COL[m], background: MEAL_COL[m] + '14' } : undefined} onClick={() => setMeal(m)}><Icon d={MEAL_IC[m]} size={18} />{m}</button>)}</div>

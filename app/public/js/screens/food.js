@@ -1,6 +1,6 @@
 import { h, Fragment, useState, useMemo } from '../react.js';
 import { favList, toggleFav, useApp, useRows, parseJSON } from '../store.js';
-import { Icon, I, MEALS, MEAL_IC, Chips, Stepper, SrcTag, Empty, NumField, TextField, Sheet, Segs } from '../ui.js';
+import { Icon, I, MEALS, MEAL_IC, Chips, Stepper, SrcTag, Empty, NumField, TextField, Sheet, Segs, NumInput } from '../ui.js';
 import * as C from '../calc.js';
 import { searchOFF, searchUSDA, toFoodRow } from '../online.js';
 const UNIT_L = { g: 'g', ml: 'ml', kg: 'kg', oz: 'oz', piece: 'piece', tbsp: 'tbsp', tsp: 'tsp', cup: 'cup', custom: 'serving' };
@@ -175,7 +175,7 @@ export function AddFood() {
             h("div", { style: { marginTop: 16 } },
                 h(Stepper, { label: "amount", value: C.fmtX(q), sub: UNIT_L[un] === 'serving' ? food.custom_name || 'serving' : un + (un !== 'g' && un !== 'ml' ? ' = ' + C.fmtX(grams) + ' ' + food.ref_unit : ''), onMinus: () => setQty(Math.max(step, Math.round((q - step) * 100) / 100)), onPlus: () => setQty(Math.round((q + step) * 100) / 100) })),
             h("div", { className: "row", style: { marginTop: 10, gap: 8 } },
-                h("input", { className: "inp num", "aria-label": "Exact amount", type: "number", inputMode: "decimal", value: q, onChange: (e) => setQty(e.target.value === '' ? 0 : Number(e.target.value)), style: { maxWidth: 120 } }),
+                h(NumInput, { label: "Exact amount", value: q, onChange: (n) => setQty(n == null ? 0 : n), style: { maxWidth: 120 } }),
                 h("div", { className: "chips f1" }, units.map((x) => h("button", { key: x, className: 'chip s' + (un === x ? ' on' : ''), onClick: () => { setUnit(x); setQty(null); } }, UNIT_L[x] === 'serving' ? food.custom_name || 'serving' : x)))),
             units.length <= 3 ? h("div", { className: "lbl sm", style: { marginTop: 6 } },
                 "Spoons, cups or pieces need a gram weight saved for this food. ",
@@ -306,7 +306,7 @@ export function Recipe() {
                             C.fmtE(n.kcal, u),
                             " ",
                             u.en)),
-                    h("input", { className: "inp num f1", "aria-label": 'Amount of ' + f.name, type: "number", inputMode: "decimal", value: it.qty, onChange: (e) => updItem(i, { qty: Number(e.target.value) || 0 }) }),
+                    h(NumInput, { className: "inp num f1", label: 'Amount of ' + f.name, value: it.qty, onChange: (n) => updItem(i, { qty: n || 0 }) }),
                     h("select", { className: "inp", "aria-label": "Unit", value: it.unit, onChange: (e) => updItem(i, { unit: e.target.value }), style: { width: 110 } }, C.unitsFor(f).map((x) => h("option", { key: x, value: x }, UNIT_L[x] === 'serving' ? f.custom_name || 'serving' : x))),
                     h("button", { className: "ib", "aria-label": 'Remove ' + f.name, onClick: () => set({ items: cur.items.filter((_, j) => j !== i) }) },
                         h(Icon, { d: I.close, size: 18 })));

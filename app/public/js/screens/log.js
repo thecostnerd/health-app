@@ -1,73 +1,92 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, favList } from '../store.js';
-import { Icon, I, MEALS, MEAL_IC, MEAL_COL, Sheet, Segs, NumField, TextField } from '../ui.js';
+import { Icon, I, MEALS, MEAL_IC, MEAL_COL, Sheet, Segs, NumField, TextField, NumInput } from '../ui.js';
 import { defaultMeal } from './food.js';
 import * as C from '../calc.js';
 export function LogSheet({ open, meal: m0, onClose }) {
     const app = useApp(), u = app.units, diary = useRows('diary', app.profileId), foods = useRows('foods', app.profileId);
     const [meal, setMeal] = useState('');
-    const [pick, setPick] = useState(false);
+    const [tab, setTab] = useState('recent');
     const meal1 = meal || m0 || defaultMeal();
-    const go = (s, p = {}) => { setMeal(''); setPick(false); onClose(); app.nav(s, { meal: meal1, ...p }); };
+    const close = () => { setMeal(''); setTab('recent'); onClose(); };
+    const go = (s, p = {}) => { setMeal(''); setTab('recent'); onClose(); app.nav(s, { meal: meal1, ...p }); };
     const recents = [];
     const seen = {};
-    (diary || []).slice().sort((a, b) => String(b.logged_at).localeCompare(String(a.logged_at))).forEach((d) => { const k = d.food_id || 'q:' + d.name; if (seen[k] || recents.length >= 5)
+    (diary || []).slice().sort((a, b) => String(b.logged_at).localeCompare(String(a.logged_at))).forEach((d) => { const k = d.food_id || 'q:' + d.name; if (seen[k] || recents.length >= 3)
         return; seen[k] = 1; recents.push(d); });
+    const favIds = favList(app, foods), favs = (foods || []).filter((f) => favIds.includes(f.id)).slice(0, 3);
     const relog = async (d) => {
         await app.save('diary', { ...d, id: undefined, date: app.date, meal: meal1, logged_at: new Date().toISOString() });
         app.toast(d.name + ' added to ' + meal1);
     };
-    const tile = (icon, t, s, grad, onClick, tag = '', tagNew = false) => h("button", { className: "lt", onClick: onClick, disabled: !onClick, "aria-label": t + (tag && !tagNew ? ' (' + tag + ')' : '') },
-        h("span", { className: "lti", style: { background: grad } },
-            h(Icon, { d: icon, size: 22 })),
-        h("span", { className: "ltt" }, t),
-        h("span", { className: "lts" }, s),
-        tag ? h("span", { className: 'ltag' + (tagNew ? ' new' : '') }, tag) : null);
-    return h(Sheet, { open: open, onClose: () => { setPick(false); setMeal(''); onClose(); }, title: "" },
+    const WAYS = [
+        ['Scan', 'barcode', I.barcode, 'linear-gradient(145deg,#5EEAD4,#0EA5E9 60%,#2563EB)', () => go('scan')],
+        ['Snap', 'AI photo', I.camera, 'linear-gradient(145deg,#F9A8D4,#A855F7 60%,#6366F1)', () => go('photo')],
+        ['Label', 'pack values', I.label, 'linear-gradient(145deg,#FDBA74,#F43F5E 60%,#BE185D)', () => go('label')],
+        ['Quick', 'kcal only', I.bolt, 'linear-gradient(145deg,#FDE68A,#F59E0B 60%,#EA580C)', () => go('quick')],
+        ['Recipe', 'build one', I.pot, 'linear-gradient(145deg,#BBF7D0,#22C55E 60%,#0F766E)', () => go('recipe')],
+    ];
+    return h(Sheet, { open: open, onClose: close, title: "" },
         h("div", { className: "row between", style: { marginTop: -6 } },
-            h("button", { onClick: () => setPick(!pick), style: { border: 0, background: 'none', padding: 0, textAlign: 'left', color: 'var(--ink)', cursor: 'pointer', fontFamily: 'inherit' }, "aria-expanded": pick, "aria-label": 'Adding to ' + meal1 + '. Change meal' },
+            h("div", null,
                 h("div", { className: "lbl sm" },
                     "Add to \u00B7 ",
                     app.date === C.today() ? 'Today' : C.fmtDate(app.date)),
-                h("div", { className: "row h2", style: { gap: 4, fontSize: 21 } },
-                    meal1,
-                    h(Icon, { d: I.chevD, size: 16 }))),
-            h("button", { className: "ib2", "aria-label": "Close", onClick: () => { setPick(false); onClose(); } },
+                h("div", { className: "h2", style: { fontSize: 21 } }, "What did you eat?")),
+            h("button", { className: "ib2", "aria-label": "Close", onClick: close },
                 h(Icon, { d: I.close, size: 18 }))),
-        pick ? h("div", { className: "grid5", style: { marginTop: 10, gap: 6 } }, MEALS.map((m) => h("button", { key: m, className: "mini", "aria-pressed": m === meal1, style: m === meal1 ? { borderColor: MEAL_COL[m], color: MEAL_COL[m] } : undefined, onClick: () => { setMeal(m); setPick(false); } },
+        h("div", { className: "mseg", role: "radiogroup", "aria-label": "Meal" }, MEALS.map((m) => h("button", { key: m, role: "radio", "aria-checked": m === meal1, className: 'ms' + (m === meal1 ? ' on' : ''), style: { '--mc': MEAL_COL[m] }, onClick: () => setMeal(m) },
             h(Icon, { d: MEAL_IC[m], size: 18 }),
-            m))) : null,
-        h("div", { className: "tiles", style: { marginTop: 14 } },
-            tile(I.search, 'Search foods', 'Your library and recipes', 'linear-gradient(135deg,#6D28D9,#4F46E5 45%,#0EA5E9)', () => go('library')),
-            tile(I.label, 'Nutrition label', 'Type values from the pack', 'linear-gradient(135deg,#FB923C,#F43F5E 55%,#BE185D)', () => go('label'), 'New', true),
-            tile(I.barcode, 'Scan barcode', 'Your library, then Open Food Facts', 'linear-gradient(135deg,#14B8A6,#0EA5E9 55%,#2563EB)', () => go('scan')),
-            tile(I.camera, 'Snap a meal', 'AI estimate, you confirm', 'linear-gradient(135deg,#EC4899,#A855F7 55%,#6366F1)', () => go('photo'))),
-        h("button", { className: "quick", style: { marginTop: 10 }, onClick: () => go('quick') },
-            h("span", { className: "qi", style: { background: '#FEF3C7', color: '#D97706' } },
-                h(Icon, { d: I.bolt, size: 18 })),
-            h("span", { className: "f1" },
-                h("b", null, "Quick add"),
-                h("span", null, "Just calories and macros, no food item")),
-            h(Icon, { d: I.right, size: 18 })),
-        h("div", { className: "minis", style: { marginTop: 10 } }, [['Water', I.drop, () => go('water')], ['Weight', I.scale, () => go('weight', { add: 1 })], ['Waist', I.tape, () => go('body', { add: 'waist' })], ['Recipe', I.pot, () => go('recipe')]].map(([l, d, f]) => h("button", { key: l, className: "mini", onClick: f },
-            h(Icon, { d: d, size: 18 }),
-            l))),
-        recents.length ? h("div", { style: { marginTop: 12 } },
-            h("div", { className: "row between", style: { padding: '2px 2px 6px' } },
-                h("span", { className: "h2", style: { fontSize: 15 } }, "Recent"),
-                favList(app, foods).length ? h("button", { className: "link", onClick: () => go('library', { tab: 'fav' }) }, "Favourites") : null),
-            recents.map((d) => h("div", { key: d.id, className: "rc" },
-                h("span", { className: "rci", style: { background: MEAL_COL[d.meal] + '1F', color: MEAL_COL[d.meal] } },
-                    h(Icon, { d: MEAL_IC[d.meal] || I.apple, size: 16 })),
+            h("span", null, m)))),
+        h("button", { className: "sbar", onClick: () => go('library') },
+            h(Icon, { d: I.search, size: 20 }),
+            h("span", null, "Search foods & recipes")),
+        h("div", { className: "ways" }, WAYS.map(([t, sub, icon, grad, f]) => h("button", { key: t, className: "way", onClick: f, "aria-label": t + ': ' + sub },
+            h("span", { className: "wayi", style: { background: grad } },
+                h("i", null),
+                h(Icon, { d: icon, size: 24 })),
+            h("b", null, t),
+            h("span", null, sub)))),
+        h("div", { className: "seg2" },
+            h("button", { className: tab === 'recent' ? 'on' : '', "aria-pressed": tab === 'recent', onClick: () => setTab('recent') }, "Recent"),
+            h("button", { className: tab === 'fav' ? 'on' : '', "aria-pressed": tab === 'fav', onClick: () => setTab('fav') }, "Favourites"),
+            h("button", { className: "see", onClick: () => go('library', tab === 'fav' ? { tab: 'fav' } : {}) }, "See all")),
+        tab === 'recent' ? (recents.length ? h("div", { className: "reclist" }, recents.map((d) => h("div", { key: d.id, className: "rc" },
+            h("span", { className: "rci", style: { background: MEAL_COL[d.meal] + '1F', color: MEAL_COL[d.meal] } },
+                h(Icon, { d: MEAL_IC[d.meal] || I.apple, size: 16 })),
+            h("div", { className: "f1" },
+                h("div", { className: "rcn" }, d.name),
+                h("div", { className: "rcs" },
+                    C.fmtX(d.qty),
+                    " ",
+                    d.unit,
+                    " \u00B7 ",
+                    C.fmtE(d.kcal, u),
+                    " ",
+                    u.en)),
+            h("button", { className: "rca", "aria-label": 'Add ' + d.name + ' again to ' + meal1, onClick: () => relog(d) },
+                h(Icon, { d: I.plus, size: 18 }))))) : h("div", { className: "lbl sm recempty" }, "Foods you log show up here for one-tap re-adding."))
+            : (favs.length ? h("div", { className: "reclist" }, favs.map((f) => h("div", { key: f.id, className: "rc" },
+                h("span", { className: "rci", style: { background: 'var(--accSoft)', color: 'var(--acc)' } },
+                    h(Icon, { d: I.star, size: 16 })),
                 h("div", { className: "f1" },
-                    h("div", { className: "rcn" }, d.name),
+                    h("div", { className: "rcn" }, f.name),
                     h("div", { className: "rcs" },
-                        C.fmtX(d.qty),
+                        C.fmtE(f.kcal, u),
                         " ",
-                        d.unit)),
-                h("span", { className: "num b" }, C.fmtE(d.kcal, u)),
-                h("button", { className: "rca", "aria-label": 'Add ' + d.name + ' again to ' + meal1, onClick: () => relog(d) },
-                    h(Icon, { d: I.plus, size: 16 }))))) : null);
+                        u.en,
+                        " per ",
+                        f.ref_qty,
+                        " ",
+                        f.ref_unit)),
+                h("button", { className: "rca", "aria-label": 'Choose an amount of ' + f.name, onClick: () => go('add', { foodId: f.id }) },
+                    h(Icon, { d: I.plus, size: 18 }))))) : h("div", { className: "lbl sm recempty" }, "Star foods in your library to keep them here.")),
+        h("div", { className: "trk" },
+            h("span", null, "Also track"),
+            [['Water', I.drop, '#0EA5B7', () => go('water')], ['Weight', I.scale, '#1FA97A', () => go('weight', { add: 1 })], ['Waist', I.tape, '#E0679A', () => go('body', { add: 'waist' })]].map(([l, d, c, f]) => h("button", { key: l, className: "tp", onClick: f },
+                h("span", { style: { color: c, display: 'grid' } },
+                    h(Icon, { d: d, size: 17 })),
+                l))));
 }
 function MealPick({ meal, setMeal }) {
     return h("div", { className: "grid5", style: { gap: 6 } }, MEALS.map((m) => h("button", { key: m, className: "mini", "aria-pressed": m === meal, style: m === meal ? { borderColor: MEAL_COL[m], color: MEAL_COL[m], background: MEAL_COL[m] + '14' } : undefined, onClick: () => setMeal(m) },
@@ -134,7 +153,7 @@ export function Label() {
     const field = (key, l, unit, sub) => h("label", { key: key, className: 'nf' + (sub ? ' sub' : '') },
         h("span", null, l),
         h("span", { className: "nfin" },
-            h("input", { type: "number", inputMode: "decimal", min: "0", "aria-label": l + ' in ' + unit, placeholder: "\u2014", value: v[key] == null ? '' : v[key], onChange: (e) => set(key, e.target.value === '' ? null : Math.max(0, Number(e.target.value))) }),
+            h(NumInput, { className: "", label: l + ' in ' + unit, placeholder: "\u2014", value: v[key], onChange: (n) => set(key, n == null ? null : Math.max(0, n)) }),
             h("em", null, unit)));
     return h("div", { className: "col gap12" },
         app.params.barcode ? h("div", { className: "lbl sm" },
@@ -155,7 +174,7 @@ export function Label() {
             h("label", { className: "nf kcal" },
                 h("span", null, "Calories"),
                 h("span", { className: "nfin", style: { borderColor: 'var(--acc)' } },
-                    h("input", { id: "lb-kcal", type: "number", inputMode: "decimal", min: "0", "aria-label": 'Energy in ' + u.en, placeholder: "\u2014", value: v.e == null ? '' : v.e, onChange: (e) => set('e', e.target.value === '' ? null : Math.max(0, Number(e.target.value))) }),
+                    h(NumInput, { className: "", id: "lb-kcal", label: 'Energy in ' + u.en, placeholder: "\u2014", value: v.e, onChange: (n) => set('e', n == null ? null : Math.max(0, n)) }),
                     h("em", null, u.en))),
             h("div", { className: "ngrid" }, LF.map(([key, l, unit, sub]) => field(key, l, unit, sub))),
             h("div", { className: "lbl xs", style: { marginTop: 6 } }, "Leave a value blank if it isn't on the label. It's saved as unknown, not 0.")),
@@ -169,7 +188,7 @@ export function Label() {
                 h("div", { className: "stp" },
                     h("button", { "aria-label": "Less", onClick: () => setAmt(Math.max(0, Math.round(((amt || 0) - step) * 100) / 100)) },
                         h(Icon, { d: I.minus, size: 18 })),
-                    h("input", { id: "lb-amt", type: "number", inputMode: "decimal", "aria-label": mode === 'servings' ? 'Servings eaten' : 'Grams eaten', value: amt == null ? '' : amt, onChange: (e) => setAmt(e.target.value === '' ? null : Math.max(0, Number(e.target.value))) }),
+                    h(NumInput, { className: "", id: "lb-amt", label: mode === 'servings' ? 'Servings eaten' : 'Grams eaten', value: amt, onChange: (n) => setAmt(n == null ? null : Math.max(0, n)) }),
                     h("button", { "aria-label": "More", onClick: () => setAmt(Math.round(((amt || 0) + step) * 100) / 100) },
                         h(Icon, { d: I.plus, size: 18 }))),
                 h("span", { className: "h2", style: { color: 'var(--mut)' } }, mode === 'servings' ? (v.serving > 0 ? '= ' + C.fmtX(eaten) + ' g' : '') : v.serving > 0 ? '= ' + C.fmtX(eaten / v.serving) + ' servings' : '')),

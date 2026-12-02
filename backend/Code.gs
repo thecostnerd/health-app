@@ -12,7 +12,7 @@ var BACKUP_FOLDER = 'Health App Backups';
 var BACKUPS_KEPT = 14;
 
 var SCHEMA = {
-  profiles: ['id', 'profile_id', 'name', 'dob', 'sex', 'height_cm', 'activity', 'goal', 'units', 'theme', 'accent', 'dash', 'avatar', 'favs', 'created_at', 'updated_at', 'deleted', 'server_at'],
+  profiles: ['id', 'profile_id', 'name', 'dob', 'sex', 'height_cm', 'activity', 'goal', 'units', 'theme', 'accent', 'dash', 'avatar', 'favs', 'cal_card', 'cal_arc', 'created_at', 'updated_at', 'deleted', 'server_at'],
   targets: ['id', 'profile_id', 'effective_from', 'kcal', 'p', 'c', 'f', 'fib', 'steps', 'water_ml', 'sleep_min', 'goal_kg', 'src', 'updated_at', 'deleted', 'server_at'],
   foods: ['id', 'profile_id', 'name', 'kind', 'ref_qty', 'ref_unit', 'kcal', 'p', 'c', 'f', 'fib', 'sugar', 'satfat', 'sodium', 'piece_g', 'tbsp_g', 'tsp_g', 'cup_g', 'custom_name', 'custom_g', 'origin', 'barcode', 'fav', 'recipe_json', 'updated_at', 'deleted', 'server_at'],
   diary: ['id', 'profile_id', 'date', 'meal', 'food_id', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'origin', 'logged_at', 'updated_at', 'deleted', 'server_at'],
@@ -277,7 +277,14 @@ function ingest_(pid, req) {
   var act = { id: 'act-shortcut-' + pid + '-' + day, date: day, source: 'shortcut', steps: num(req.steps), distance_m: num(req.distance_m), active_kcal: num(req.active_kcal), exercise_min: num(req.exercise_min), synced_at: t, updated_at: t, deleted: false };
   if ([act.steps, act.distance_m, act.active_kcal, act.exercise_min].some(function (v) { return v !== null; })) changes.activity_daily = [act];
   var sd = /^\d{4}-\d{2}-\d{2}$/.test(String(req.sleep_date || '')) ? String(req.sleep_date) : day;
-  var sl = { id: 'slp-shortcut-' + pid + '-' + sd, date: sd, source: 'shortcut', asleep_min: num(req.asleep_min), synced_at: t, updated_at: t, deleted: false };
+  var sl = { id: 'slp-shortcut-' + pid + '-' + sd, date: sd, source: 'shortcut', asleep_min: num(req.asleep_min), deep_min: num(req.deep_min), rem_min: num(req.rem_min), light_min: num(req.core_min !== undefined ? req.core_min : req.light_min), awake_min: num(req.awake_min), synced_at: t, updated_at: t, deleted: false };
+  // Double-counting guards. 1) A list of sleep periods ("start/end" per line) is merged so overlapping records
+  // (Watch + iPhone, or a stage inside an "asleep" block) count once. 2) If stages are sent, asleep = deep + REM + core.
+  var spans = sleepSpans_(req.sleep_spans);
+  if (spans) { sl.asleep_min = spans.minutes; if (spans.bed) sl.bed_at = spans.bed; if (spans.wake) sl.wake_at = spans.wake; }
+  var stages = [sl.deep_min, sl.rem_min, sl.light_min].filter(function (v) { return v !== null && !isNaN(v); });
+  if (stages.length) { var st = stages.reduce(function (a, b) { return a + b; }, 0); if (st > 0 && (sl.asleep_min === null || isNaN(sl.asleep_min) || sl.asleep_min > st)) sl.asleep_min = st; }
+  if (sl.asleep_min !== null && !isNaN(sl.asleep_min) && sl.asleep_min > 1200) return { ok: false, error: 'sleep_too_long', field: 'sleep_daily', received: String(sl.asleep_min) + ' minutes. The Shortcut is probably adding up overlapping sleep records; see the setup steps in the app.' };
   if (sl.asleep_min !== null) changes.sleep_daily = [sl];
   if (!changes.activity_daily && !changes.sleep_daily) return { ok: false, error: 'nothing_to_save' };
   var r = push_(pid, changes);
@@ -286,6 +293,27 @@ function ingest_(pid, req) {
     return { ok: false, error: bad, field: r.rejected[0].table, received: key ? String(req[key] === undefined ? '' : req[key]).slice(0, 60) : '' };
   }
   return { ok: true, saved: r.accepted.length, date: day };
+}
+
+
+/** Parses "start/end" pairs (one per line or a list) and returns merged asleep minutes plus first bedtime and last wake time. */
+function sleepSpans_(v) {
+  if (v === undefined || v === null || v === '') return null;
+  var items = Array.isArray(v) ? v : String(v).split(/[\r\n;]+/), iv = [];
+  items.forEach(function (it) {
+    var parts = String(it).split(/\s*(?:\/|\s\u2013\s|\s-\s|\|)\s*/);
+    if (parts.length < 2) return;
+    var a = Date.parse(parts[0].trim()), b = Date.parse(parts[1].trim());
+    if (isNaN(a) || isNaN(b) || b <= a || b - a > 24 * 3600e3) return;
+    iv.push([a, b]);
+  });
+  if (!iv.length) return null;
+  iv.sort(function (x, y) { return x[0] - y[0]; });
+  var total = 0, cur = iv[0].slice();
+  for (var i = 1; i < iv.length; i++) { if (iv[i][0] <= cur[1]) cur[1] = Math.max(cur[1], iv[i][1]); else { total += cur[1] - cur[0]; cur = iv[i].slice(); } }
+  total += cur[1] - cur[0];
+  var iso = function (ms) { return new Date(ms).toISOString(); };
+  return { minutes: Math.round(total / 60000), bed: iso(iv[0][0]), wake: iso(Math.max.apply(null, iv.map(function (x) { return x[1]; }))) };
 }
 
 // ---------------- Food photo estimate (Gemini free tier) ----------------

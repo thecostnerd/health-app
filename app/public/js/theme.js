@@ -8,6 +8,19 @@ export const GRADS = [
     ['forest', 'Forest', 'linear-gradient(135deg,#22C55E 0%,#16A34A 45%,#0F766E 100%)'],
     ['berry', 'Berry', 'linear-gradient(135deg,#EC4899 0%,#A855F7 55%,#6366F1 100%)'],
     ['mono', 'Mono', 'linear-gradient(135deg,#475569 0%,#1E293B 100%)'],
+    ['peach', 'Peach', 'linear-gradient(135deg,#FDBA74 0%,#FB7185 60%,#E11D48 100%)'],
+    ['mint', 'Mint', 'linear-gradient(135deg,#86EFAC 0%,#2DD4BF 50%,#0D9488 100%)'],
+    ['ocean', 'Ocean', 'linear-gradient(135deg,#38BDF8 0%,#2563EB 55%,#1E3A8A 100%)'],
+    ['twilight', 'Twilight', 'linear-gradient(135deg,#F472B6 0%,#7C3AED 55%,#1E3A8A 100%)'],
+    ['coral', 'Coral', 'linear-gradient(135deg,#FDA4AF 0%,#FB7185 45%,#F97316 100%)'],
+    ['lavender', 'Lavender', 'linear-gradient(135deg,#DDD6FE 0%,#A78BFA 50%,#6366F1 100%)'],
+    ['rosegold', 'Rose gold', 'linear-gradient(135deg,#FBCFE8 0%,#E8A49C 50%,#B76E79 100%)'],
+    ['midnight', 'Midnight', 'linear-gradient(135deg,#4338CA 0%,#312E81 50%,#0F172A 100%)'],
+    ['candy', 'Candy', 'linear-gradient(135deg,#F9A8D4 0%,#C084FC 50%,#67E8F9 100%)'],
+    ['sorbet', 'Sorbet', 'linear-gradient(135deg,#FDE68A 0%,#F9A8D4 50%,#C4B5FD 100%)'],
+    ['lime', 'Lime', 'linear-gradient(135deg,#D9F99D 0%,#84CC16 50%,#15803D 100%)'],
+    ['ember', 'Ember', 'linear-gradient(135deg,#FCD34D 0%,#EF4444 55%,#7F1D1D 100%)'],
+    ['glacier', 'Glacier', 'linear-gradient(135deg,#E0F2FE 0%,#93C5FD 50%,#6366F1 100%)'],
 ];
 const LEGACY = { green: 'forest', blue: 'lagoon', teal: 'lagoon', purple: 'aurora', orange: 'sunset', rose: 'berry' };
 export const gradKey = (accent) => { const a = LEGACY[accent] || accent; return GRADS.some((g) => g[0] === a) ? a : 'aurora'; };
