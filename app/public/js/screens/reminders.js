@@ -1,4 +1,7 @@
-import { h, useState } from '../react.js';
+import { h, useState, useEffect } from '../react.js';
+import * as NT from '../notify.js';
+import * as HL from '../health.js';
+import * as db from '../db.js';
 import { useApp, useRows } from '../store.js';
 import { Icon, I, Switch, Sheet, TextField, Empty } from '../ui.js';
 import * as C from '../calc.js';
@@ -10,9 +13,7 @@ export function Reminders() {
     if (!rows)
         return null;
     return h("div", { className: "col gap12" },
-        h("div", { className: "card", style: { background: 'var(--soft)', borderColor: 'transparent' } },
-            h("div", { className: "sb sm" }, "Notifications arrive in Phase 6"),
-            h("div", { className: "sm", style: { lineHeight: 1.5, marginTop: 4 } }, "You can set up reminders now. Alerts that fire on time are added with the phone apps in Phase 6 (on-device alarms on both phones). Until then, nothing will ring.")),
+        h(Alerts, { count: rows.filter((r) => r.enabled).length }),
         rows.length ? h("div", { className: "card list" }, rows.sort((a, b) => String(a.time).localeCompare(String(b.time))).map((r) => {
             const cat = CATS.find((c) => c[0] === r.category) || CATS[8];
             const days = String(r.days || '1111111');
@@ -24,7 +25,7 @@ export function Reminders() {
                         h("span", { style: { fontWeight: 500 } }, r.title),
                         h("span", { className: "num sb sm" }, r.time)),
                     h("div", { className: "row", style: { gap: 3, marginTop: 5 } }, DL.map((l, i) => h("span", { key: i, style: { width: 18, height: 18, borderRadius: 9, fontSize: 10, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', background: days[i] === '1' ? 'var(--ink)' : 'transparent', color: days[i] === '1' ? 'var(--bg)' : 'var(--mut)' } }, l)))),
-                h(Switch, { on: !!r.enabled, label: r.title, onToggle: () => app.save('reminders', { ...r, enabled: !r.enabled }) }));
+                h(Switch, { on: !!r.enabled, label: r.title, onToggle: async () => { await app.save('reminders', { ...r, enabled: !r.enabled }); NT.refreshLocal(app.profileId); } }));
         })) : h(Empty, { title: "No reminders yet", text: "Medication, supplements, water, meals, weigh-ins, waist, exercise or anything else." }),
         h("button", { className: "btn", onClick: () => setEdit({}) },
             h(Icon, { d: I.plus, size: 20 }),
@@ -58,8 +59,74 @@ function RemSheet({ r, onClose }) {
                 h("input", { className: "inp", type: "date", value: cur.end, min: cur.start, onChange: (e) => set({ end: e.target.value }) })),
             h("div", { className: "lbl" }, "Days"),
             h("div", { className: "row between" }, DL.map((l, i) => h("button", { key: i, className: 'chip' + (cur.days[i] === '1' ? ' on' : ''), style: { padding: 0, width: 42, justifyContent: 'center' }, "aria-pressed": cur.days[i] === '1', onClick: () => set({ days: cur.days.slice(0, i) + (cur.days[i] === '1' ? '0' : '1') + cur.days.slice(i + 1) }) }, l))),
-            h("button", { className: "btn", disabled: !ok, onClick: async () => { await app.save('reminders', { ...r, ...cur }); app.toast('Reminder saved'); close(); } }, "Save reminder"),
-            r.id ? h("button", { className: "btn2", style: { color: 'var(--red)' }, onClick: async () => { await app.remove('reminders', r); close(); } },
+            h("button", { className: "btn", disabled: !ok, onClick: async () => { await app.save('reminders', { ...r, ...cur }); NT.refreshLocal(app.profileId); app.toast('Reminder saved'); close(); } }, "Save reminder"),
+            r.id ? h("button", { className: "btn2", style: { color: 'var(--red)' }, onClick: async () => { await app.remove('reminders', r); NT.refreshLocal(app.profileId); close(); } },
                 h(Icon, { d: I.trash, size: 18 }),
                 "Delete") : null));
+}
+function Alerts({ count }) {
+    const app = useApp(), pid = app.profileId, android = HL.platform() === 'android';
+    const [st, setSt] = useState(null), [busy, setBusy] = useState(''), [err, setErr] = useState('');
+    const load = async () => setSt(android ? { local: !!(await db.meta(NT.localKey(pid))) } : await NT.webPushState());
+    useEffect(() => { load(); }, [pid]);
+    const run = async (what, f) => { setBusy(what); setErr(''); try {
+        const r = await f();
+        return r;
+    }
+    catch (e) {
+        setErr(String(e && e.message || e));
+    }
+    finally {
+        setBusy('');
+        load();
+    } };
+    if (!st)
+        return null;
+    let body = null;
+    if (android)
+        body = st.local ? h("div", { className: "col gap8" },
+            h("div", { className: "sm" },
+                h("b", null, "Alerts are on"),
+                " for this phone. They ring even without internet."),
+            h("div", { className: "lbl xs", style: { lineHeight: 1.5 } },
+                "On Samsung, set Settings \u2192 Apps \u2192 Health \u2192 Battery \u2192 ",
+                h("b", null, "Unrestricted"),
+                ", or Android may hold alerts back."),
+            h("div", { className: "row", style: { gap: 8 } },
+                h("button", { className: "chip s", disabled: !!busy, onClick: () => run('re', async () => { const r = await NT.scheduleLocal(pid, true); app.toast(r.scheduled + ' alarm' + (r.scheduled === 1 ? '' : 's') + ' set'); }) }, "Re-set alarms"),
+                h("button", { className: "chip s", disabled: !!busy, onClick: () => run('off', () => NT.stopLocal(pid)) }, "Turn off")))
+            : h("button", { className: "btn2", disabled: !!busy, onClick: () => run('on', async () => { const r = await NT.scheduleLocal(pid, true); app.toast(r.scheduled + ' alarm' + (r.scheduled === 1 ? '' : 's') + ' set on this phone'); }) },
+                h(Icon, { d: I.bell, size: 18 }),
+                busy ? 'Setting alarms…' : 'Turn on alerts on this phone');
+    else if (!st.supported)
+        body = h("div", { className: "sm", style: { lineHeight: 1.5 } }, st.reason === 'homescreen' ? 'On iPhone, notifications only work in the Home Screen app: in Safari tap Share → Add to Home Screen, then open it from there (iOS 16.4 or later).' : 'This browser can\'t receive notifications. Use the calendar option below.');
+    else if (!st.configured)
+        body = h("div", { className: "sm", style: { lineHeight: 1.5 } }, "Phone notifications need a one-time setup: keys in your Apps Script and a free Cloudflare Worker that sends them (README, Phase 6). Until then, use the calendar option below.");
+    else if (st.subscribed && st.permission === 'granted')
+        body = h("div", { className: "col gap8" },
+            h("div", { className: "sm" },
+                h("b", null, "Notifications are on"),
+                " for this phone. They arrive within about 5 minutes of the reminder time, when the phone has internet."),
+            h("div", { className: "row", style: { gap: 8 } },
+                h("button", { className: "chip s", disabled: !!busy, onClick: () => run('test', async () => { const r = await NT.sendTest(); app.toast(r.queued ? 'Test queued: it arrives within 5 minutes' : 'Test sent'); }) }, busy === 'test' ? 'Sending…' : 'Send a test'),
+                h("button", { className: "chip s", disabled: !!busy, onClick: () => run('off', () => NT.turnOffWebPush()) }, "Turn off")));
+    else
+        body = h("button", { className: "btn2", id: "push-on", disabled: !!busy, onClick: () => run('on', async () => { await NT.turnOnWebPush(); app.toast('Notifications are on'); }) },
+            h(Icon, { d: I.bell, size: 18 }),
+            busy ? 'Turning on…' : 'Turn on notifications');
+    return h("div", { className: "card col gap12" },
+        h("div", { className: "row between" },
+            h("span", { className: "h2", style: { fontSize: 16 } }, "Alerts"),
+            h("span", { className: "lbl sm" },
+                count,
+                " active reminder",
+                count === 1 ? '' : 's')),
+        body,
+        h("div", { style: { borderTop: '1px solid var(--line)', paddingTop: 12 }, className: "col gap8" },
+            h("button", { className: "btn2", id: "ics", disabled: !count || !!busy, onClick: () => run('ics', async () => { const how = await NT.downloadCalendar(pid); if (how !== 'cancelled')
+                    app.toast(how === 'shared' ? 'Choose Calendar to add them' : 'Calendar file saved: open it to add the reminders'); }) },
+                h(Icon, { d: I.cal, size: 18 }),
+                "Add reminders to Calendar"),
+            h("div", { className: "lbl xs", style: { lineHeight: 1.5 } }, "Most dependable for medication: the phone's own calendar rings even offline. Add them again after you change reminders (remove the old ones first).")),
+        err ? h("div", { className: "err" }, err) : null);
 }

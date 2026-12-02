@@ -1,4 +1,4 @@
-# Health app — v0.6.2 (Phase 5: watch data), 1 Dec 2026
+# Health app — v0.7.0 (Phase 6: barcode, photo estimates, reminders), 2 Dec 2026
 
 A personal health and nutrition tracker for two profiles. It runs as a web app (PWA) and as installed apps: an iPhone app that reads Apple Health (Apple Watch) and an Android app that reads Health Connect (Garmin). The data lives in **your own Google Sheet**, reached through **your own Apps Script** backend. Everything here is free to run: no paid services, no API keys in the app.
 
@@ -6,6 +6,7 @@ A personal health and nutrition tracker for two profiles. It runs as a web app (
 app/public/   ← the app itself (published to GitHub Pages by a workflow)
 native/       ← iPhone + Android app shells (built on GitHub Actions, free on a public repo)
 .github/      ← the three build workflows: web app, Android app, iPhone app
+worker/       ← worker.js: the free Cloudflare Worker that sends reminder notifications
 backend/      ← Code.gs + appsscript.json (paste into Apps Script)
 app/src/      ← TypeScript source (only needed if you change the code)
 tests/        ← unit, backend and end-to-end tests
@@ -51,6 +52,56 @@ The repo holds the **whole project** (this folder), and GitHub builds everything
 2. Tap **New profile**, enter the name, a 4–8 digit PIN and the setup code.
 3. On the second phone, connect with the same URL and create the second profile. A phone that has already signed in stays signed in for 180 days.
 4. Under **Me**, fill in date of birth, sex and height, log a weight, then open **Targets → Use all recommended**.
+
+---
+
+## Phase 6 setup: barcode, photo estimates, reminders (v0.7.0)
+
+Copy the new files into your GitHub Desktop folder, then commit and push, as before. The web app and the Android app rebuild on their own. Then do these steps. Only step 1 is required; steps 2 and 3 switch on optional features, and you can do them any time.
+
+### 1. Update the backend (required)
+1. Paste the new `backend/Code.gs` into Apps Script and save.
+2. Run **`setup`** once. It adds the hidden `_push` tab and keeps your data. Approve the permission prompt if one appears.
+3. Go to **Deploy → Manage deployments → Edit → Version: New version → Deploy**.
+
+**Barcode scanning needs nothing else.** Open the **+** button and tap **Scan barcode**, then allow the camera. The app checks your shared library first, then Open Food Facts. If the product isn't listed there, enter it from the label once; it's saved with its barcode, so the next scan (by either of you) finds it.
+
+### 2. Photo estimates: a free Gemini key (5 minutes)
+1. Go to **aistudio.google.com**, sign in with your Google account, and choose **Get API key → Create API key**. It's free, with no card. Copy the key.
+2. In Apps Script, go to **Project Settings → Script Properties → Add script property**. Set the name to `GEMINI_API_KEY` and paste the key as the value. Click **Save**.
+3. In the app, open **+ → Snap a meal**. The first time, it explains what happens to the photo; tap **I understand**.
+
+Things to know:
+- **On the free tier, Google may use what you send to improve its products.** The app asks before every photo, and doesn't keep the photo itself.
+- Free requests are limited per day. When they run out, the app says so and offers to log by hand.
+- The app uses `gemini-3.5-flash` and falls back to `gemini-2.5-flash`, then `gemini-3.1-flash-lite`. To force one model, add a script property `GEMINI_MODEL`.
+
+### 3. Reminder notifications (optional; the calendar option works without this)
+**Android app (Samsung):** no setup needed. Go to **Me → Reminders → Turn on alerts on this phone**. The alerts ring even offline. Also set **Settings → Apps → Health → Battery → Unrestricted**, or Samsung may delay them.
+
+**iPhone web app:** a free Cloudflare Worker sends the notifications.
+1. **Make keys:** on your PC, open `https://<your-username>.github.io/<repo>/push-setup.html` and click **Make keys**. Keep that tab open.
+2. **Apps Script → Project Settings → Script Properties:** add `VAPID_PUBLIC` and `PUSH_SECRET`, copied from that page.
+3. **Cloudflare** (the same account you use for Dayframe):
+   - Go to **Workers & Pages → Create → Create Worker**. Name it `health-reminders` and click **Deploy**.
+   - Click **Edit code**, replace everything with `worker/worker.js` from this project, and click **Deploy**.
+   - Under **Settings → Variables and Secrets**, add four variables:
+
+     | Name | Value | Type |
+     |---|---|---|
+     | `APPS_SCRIPT_URL` | your `/exec` address | Text |
+     | `VAPID_SUBJECT` | `mailto:` followed by your email | Text |
+     | `PUSH_SECRET` | from the keys page | Secret |
+     | `VAPID_PRIVATE_JWK` | from the keys page | Secret |
+
+   - Under **Settings → Trigger Events → Add → Cron Triggers**, enter `*/5 * * * *` (every 5 minutes).
+   - Copy the Worker's address (it looks like `https://health-reminders.<something>.workers.dev`).
+4. **Apps Script → Script Properties:** add `WORKER_URL` with that address. This makes **Send a test** arrive straight away.
+5. **On the iPhone:** open the Home Screen app, then go to **Me → Reminders → Turn on notifications → Allow**, and tap **Send a test**.
+
+Notifications arrive within about 5 minutes of the reminder time, as long as the phone has internet. The Cloudflare free plan covers this many times over.
+
+**Calendar (either phone):** go to **Me → Reminders → Add reminders to Calendar** and choose Calendar. The events repeat on the same days, with an alert at the reminder time. This is the most dependable option for medication. After changing reminders, delete the old events and add them again.
 
 ---
 
@@ -140,15 +191,20 @@ Then go to **Automation → + → App → Health (or any app you open daily) →
 | **Profile picture** (camera, gallery or gradient style) | ✅ New, tested | Photos are cropped and shrunk on the phone to about 10–20 KB |
 | **Gradient themes** (7) and Light / Auto / Dark | ✅ New, tested | Each profile keeps its own |
 | Units (kcal/kJ, kg/lb, cm/in, ml/fl oz, g/oz) | ✅ Built, tested | |
-| Reminders list | ✅ Built | Notifications themselves come in Phase 6 |
+| Reminders list | ✅ Built, tested | Alerts: see "Reminder alerts" |
 | Trends (food, steps, sleep, weight, water) and CSV export; JSON backup and restore | ✅ Built, tested | |
 | **Garmin → Health Connect → Android app** | ✅ New in 0.6: code tested, **device not tested yet** | Steps, distance, active calories by day; sleep with stages, Garmin preferred over other sources. Tested with a stand-in plugin. The APK is built on GitHub; the first real test is on the Samsung |
 | **Apple Watch → Apple Health → iPhone app** | ⚠️ New in 0.6: code tested, **depends on the Phase 5 check** | Same reading code plus exercise minutes. Works if iPASide keeps the HealthKit entitlement on a free Apple ID (step C) |
 | **Shortcut backup** for iPhone | ✅ Backend tested | The code can only add steps and sleep. The Shortcut itself is built by hand (step D) and wasn't testable here |
 | Steps and sleep screens, Today cards, Trends | ✅ Built, tested | Show synced watch data; manual entry is still there and labelled. Nothing is ever made up |
-| Barcode scan, photo AI (Gemini free tier), notifications | ⏳ Phase 6 | The tiles are already in the log sheet, marked "Phase 6" |
+| **Barcode scanning** | ✅ New in 0.7, tested | Camera → your library → Open Food Facts → or enter from the label (barcode saved). Our own EAN-13/UPC-A/EAN-8 reader runs on iPhone; Android Chrome uses its built-in one. Tested through a fake camera video in Chrome |
+| **Photo estimates** (Gemini free tier) | ✅ New in 0.7: tested with sample Gemini answers | Consent before every photo; review and edit grams; items that match your library use your library's numbers; saved as "AI estimate". Needs the free key (Phase 6, step 2) |
+| **Reminder alerts** | ✅ New in 0.7 | Calendar file: tested. iPhone web app: Web Push through your Cloudflare Worker (encryption checked against the RFC 8291 example; real delivery needs the step 3 setup). Android app: on-phone alarms (tested with a stand-in plugin) |
 
 ## Known limitations
+- **Photo estimates are estimates.** Gemini guesses portion size from a picture. Check the grams, and prefer your library's numbers when the app offers them. On the free tier, Google may use the photos you send.
+- **iPhone notifications depend on internet and on Apple's push service.** They usually arrive within 5 minutes, but delivery isn't guaranteed. For medication, use the calendar option.
+- If you delete the Home Screen app or clear Safari's website data, turn notifications on again in Reminders.
 - The **food library is shared**. Either of you can add or correct a food, and the change shows for both. "Delete all my data" keeps the shared foods, because the other profile may be using them.
 - Online data comes from the sources as listed, and coverage of Philippine brands on Open Food Facts is patchy. If something is missing, use **Nutrition label**; it then goes into the shared library for next time.
 - Apps Script free quotas are far above two people's daily use. A sync takes about 1–3 s because Apps Script is slow to start.
@@ -161,9 +217,13 @@ Then go to **Automation → + → App → Health (or any app you open daily) →
 
 ## Tests (run in this build)
 - `node --test --experimental-strip-types tests/calc.test.ts`: 15 pass (portion maths, recipes, Mifflin-St Jeor, floors, unit conversion)
-- `node --test tests/backend.test.js`: 16 pass (Shortcut code: adds a day, replaces on re-run, can do nothing else; setup, PIN hashing and lockout, profile isolation, shared food library, validation, avatar and saturated-fat checks, column migration, USDA proxy with hidden key and caching)
+- `node --test tests/backend.test.js`: 20 pass (photo estimate with hidden key, checked JSON and model fallback; barcode lookup; reminder notifications due in Manila time across midnight, weekdays, start and end dates, tests, dead subscriptions; Shortcut code: adds a day, replaces on re-run, can do nothing else; setup, PIN hashing and lockout, profile isolation, shared food library, validation, avatar and saturated-fat checks, column migration, USDA proxy with hidden key and caching)
 - `node --test tests/online.test.mjs`: Open Food Facts parsing (kcal or kJ, salt → sodium, unknowns kept unknown)
 - `TZ=Asia/Manila node --test tests/healthcore.test.mjs`: 4 pass (local-day buckets; Apple Watch night with stages, ignoring in-bed time and iPhone in-bed records; Garmin preferred over Samsung without double counting; naps)
+- `node --test tests/barcode.test.mjs`: 3 pass. Reads EAN-13, UPC-A and EAN-8 from noisy, blurred, unevenly lit and upside-down images; never invents a code from noise or a damaged barcode.
+- `node --test tests/worker.test.mjs`: 4 pass. Encryption matches RFC 8291's example byte for byte; a phone-side decrypt works; the VAPID token verifies; the run sends what's due and removes dead subscriptions.
+- `node --test tests/ics.test.mjs tests/notify.test.mjs`: 3 pass. Calendar events with the right days, first date, end date and alert, with long lines folded; Android alarms on the right weekdays.
+- `node tests/e2e-phase6.js`: 9 steps pass. A real camera scan from a fake video; library hit on the second scan; unknown barcode → label → found next time; photo estimate with consent, edited grams and a library match; calendar download; the Android alarms.
 - `node --test tests/native.test.mjs`: 4 pass (the Android and iOS project patches, a loud failure if the Capacitor template changes, the HealthKit-only entitlement)
 - `node tests/e2e.js`: 24 steps pass in headless Chrome against the real `Code.gs`, including:
   - Phase 5: a Garmin/Health Connect stand-in plugin. 30 days of steps; last night's sleep taken from Garmin, not Samsung; re-sync adds no duplicates; private to that profile

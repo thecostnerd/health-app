@@ -26,7 +26,8 @@ var SCHEMA = {
 var PRIVATE = {
   _auth: ['profile_id', 'salt', 'pin_hash', 'failed', 'locked_until', 'updated_at'],
   _sessions: ['token_hash', 'profile_id', 'created', 'expires', 'device'],
-  _log: ['at', 'profile_id', 'action', 'detail']
+  _log: ['at', 'profile_id', 'action', 'detail'],
+  _push: ['endpoint', 'profile_id', 'p256dh', 'auth', 'device', 'created_at', 'last_ok']
 };
 
 // Validation: numeric fields with allowed ranges. Anything else is a string (max 500 chars; recipe_json/dash/units 50,000; avatar 45,000).
@@ -57,6 +58,11 @@ var SHORTCUT_DEVICE = 'iPhone Shortcut (steps and sleep only)';
 function handle_(req) {
   var a = req.action;
   if (a === 'status') return { ok: true, api: API_VERSION, profiles: listProfiles_(), serverTime: now_() };
+  // Called by the notification Worker on a schedule, with the shared PUSH_SECRET instead of a profile session.
+  if (a === 'pushDue' || a === 'pushResult') {
+    if (!pushSecretOk_(req.secret)) return { ok: false, error: 'forbidden' };
+    return withLock_(function () { return a === 'pushDue' ? pushDue_(new Date()) : pushResult_(req); });
+  }
   if (a === 'createProfile') return withLock_(function () { return createProfile_(req); });
   if (a === 'login') return withLock_(function () { return login_(req); });
   var s = session_(req.token);
@@ -73,6 +79,11 @@ function handle_(req) {
   if (a === 'changePin') return withLock_(function () { return changePin_(s.profile_id, req.oldPin, req.newPin); });
   if (a === 'deleteMyData') return withLock_(function () { return deleteMyData_(s.profile_id, req.pin); });
   if (a === 'foodSearch') return foodSearch_(req.q, req.source);
+  if (a === 'photoEstimate') return photoEstimate_(req.image, req.hint);
+  if (a === 'pushConfig') { var pp = PropertiesService.getScriptProperties(); return { ok: true, publicKey: pp.getProperty('VAPID_PUBLIC') || '', worker: !!pp.getProperty('WORKER_URL') }; }
+  if (a === 'pushSubscribe') return withLock_(function () { return pushSubscribe_(s.profile_id, req.sub, req.device); });
+  if (a === 'pushUnsubscribe') return withLock_(function () { return { ok: true, removed: deleteWhere_('_push', 'endpoint', String(req.endpoint || '')) }; });
+  if (a === 'pushTest') return withLock_(function () { return pushTest_(s.profile_id); });
   throw new Error('unknown_action');
 }
 
@@ -275,6 +286,110 @@ function ingest_(pid, req) {
   return { ok: true, saved: r.accepted.length, date: day };
 }
 
+// ---------------- Food photo estimate (Gemini free tier) ----------------
+// The key lives in Script Properties (GEMINI_API_KEY); the app never sees it. GEMINI_MODEL can override the model.
+// Free-tier requests may be used by Google to improve its products; the app asks for consent before each photo.
+var GEMINI_MODELS_ = ['gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-3.1-flash-lite'];
+var PHOTO_PROMPT_ = 'You estimate nutrition from a photo of a meal for a personal food diary in the Philippines. ' +
+  'List each distinct food or drink you can see. For each, estimate the edible amount as served in grams (ml for drinks counts as grams), ' +
+  'and the energy and macronutrients for THAT amount, using typical recipes (Filipino home cooking is common). ' +
+  'Do not include plates, packaging or garnish too small to matter. If there is no food, return an empty list. ' +
+  'Answer with JSON only, exactly this shape: {"items":[{"name":string,"grams":number,"kcal":number,"protein_g":number,"carbs_g":number,"fat_g":number,"fiber_g":number|null,"confidence":"low"|"medium"|"high"}],"notes":string}';
+function photoEstimate_(image, hint) {
+  var props = PropertiesService.getScriptProperties(), key = props.getProperty('GEMINI_API_KEY');
+  if (!key) return { ok: false, error: 'no_key' };
+  image = String(image || '').replace(/^data:image\/[a-z]+;base64,/, '');
+  if (!/^[A-Za-z0-9+\/=]+$/.test(image) || image.length < 1000) return { ok: false, error: 'image' };
+  if (image.length > 4000000) return { ok: false, error: 'image_too_big' };
+  var text = PHOTO_PROMPT_ + (hint ? ' The person adds this note about the meal: ' + String(hint).slice(0, 300) : '');
+  var body = JSON.stringify({ contents: [{ parts: [{ text: text }, { inline_data: { mime_type: 'image/jpeg', data: image } }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.2 } });
+  var models = props.getProperty('GEMINI_MODEL') ? [props.getProperty('GEMINI_MODEL')].concat(GEMINI_MODELS_) : GEMINI_MODELS_, last = '';
+  for (var i = 0; i < models.length; i++) {
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', { method: 'post', contentType: 'application/json', payload: body, headers: { 'x-goog-api-key': key }, muteHttpExceptions: true });
+    var code = r.getResponseCode();
+    if (code === 200) {
+      var res = JSON.parse(r.getContentText()), cand = (res.candidates || [])[0];
+      if (!cand || !cand.content) return { ok: false, error: 'blocked', detail: (res.promptFeedback && res.promptFeedback.blockReason) || (cand && cand.finishReason) || '' };
+      var raw = (cand.content.parts || []).map(function (p) { return p.text || ''; }).join('');
+      var parsed = parsePhotoJson_(raw);
+      if (!parsed) return { ok: false, error: 'unreadable', model: models[i] };
+      return { ok: true, model: models[i], items: parsed.items, notes: parsed.notes };
+    }
+    last = 'http_' + code;
+    if (code === 400 || code === 401 || code === 403) { if (/API key/i.test(r.getContentText())) return { ok: false, error: 'bad_key' }; }
+    if (code !== 404 && code !== 429 && code !== 503 && code !== 500) break;   // only these mean "try the next model"
+    if (code === 429) last = 'quota';
+  }
+  return { ok: false, error: last || 'failed' };
+}
+function parsePhotoJson_(raw) {
+  var t = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  var o; try { o = JSON.parse(t); } catch (e) { var m = t.match(/\{[\s\S]*\}/); if (!m) return null; try { o = JSON.parse(m[0]); } catch (e2) { return null; } }
+  var list = Array.isArray(o) ? o : o && Array.isArray(o.items) ? o.items : null; if (!list) return null;
+  var n = function (v, max) { if (v === null || v === undefined || v === '') return null; var x = Number(v); return isFinite(x) && x >= 0 && x <= max ? Math.round(x * 10) / 10 : null; };
+  var items = list.slice(0, 15).map(function (it) {
+    return { name: String(it.name || '').slice(0, 80), grams: n(it.grams, 5000), kcal: n(it.kcal, 10000), p: n(it.protein_g, 1000), c: n(it.carbs_g, 1000), f: n(it.fat_g, 1000), fib: n(it.fiber_g, 500),
+      confidence: ['low', 'medium', 'high'].indexOf(String(it.confidence)) >= 0 ? String(it.confidence) : 'low' };
+  }).filter(function (it) { return it.name && it.grams && it.kcal !== null; });
+  return { items: items, notes: String((o && o.notes) || '').slice(0, 300) };
+}
+
+// ---------------- Reminder notifications (Web Push via the Cloudflare Worker) ----------------
+var CATEGORY_NAMES_ = { medication: 'Medication', supplements: 'Supplements', water: 'Water', meals: 'Meals', weight: 'Weight', waist: 'Waist', exercise: 'Exercise', walk: 'Walk', other: 'Reminder' };
+function pushSecretOk_(given) {
+  var want = PropertiesService.getScriptProperties().getProperty('PUSH_SECRET');
+  if (!want || !given || String(given).length !== want.length) return false;
+  var d = 0; for (var i = 0; i < want.length; i++) d |= want.charCodeAt(i) ^ String(given).charCodeAt(i);
+  return d === 0;
+}
+function pushSheet_() { return ss_().getSheetByName('_push') || ensureSheet_(ss_(), '_push', PRIVATE._push); }
+function pushSubscribe_(pid, sub, device) {
+  if (!sub || !/^https:\/\//.test(String(sub.endpoint || '')) || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return { ok: false, error: 'subscription' };
+  var sh = pushSheet_(); deleteWhere_('_push', 'endpoint', sub.endpoint);
+  sh.appendRow([String(sub.endpoint), pid, String(sub.keys.p256dh), String(sub.keys.auth), String(device || '').slice(0, 80), now_(), '']);
+  return { ok: true };
+}
+function pushTest_(pid) {
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('VAPID_PUBLIC')) return { ok: false, error: 'not_configured' };
+  var tests = JSON.parse(props.getProperty('PUSH_TESTS') || '[]'); if (tests.indexOf(pid) < 0) tests.push(pid);
+  props.setProperty('PUSH_TESTS', JSON.stringify(tests));
+  var url = props.getProperty('WORKER_URL');
+  if (!url) return { ok: true, queued: true };
+  var r = UrlFetchApp.fetch(String(url).replace(/\/+$/, '') + '/run', { method: 'post', headers: { 'x-push-secret': props.getProperty('PUSH_SECRET') || '' }, muteHttpExceptions: true });
+  return { ok: r.getResponseCode() === 200, queued: r.getResponseCode() !== 200, worker: r.getResponseCode() };
+}
+/** Reminders whose time fell in (last run, now], at most 15 minutes back, plus any test requests. */
+function pushDue_(now) {
+  var props = PropertiesService.getScriptProperties(), tz = Session.getScriptTimeZone();
+  var last = props.getProperty('PUSH_LAST') ? new Date(props.getProperty('PUSH_LAST')) : new Date(now.getTime() - 5 * 60000);
+  if (now.getTime() - last.getTime() > 15 * 60000) last = new Date(now.getTime() - 15 * 60000);
+  props.setProperty('PUSH_LAST', now.toISOString());
+  var subs = {}; rows_('_push').forEach(function (r) { (subs[r.profile_id] = subs[r.profile_id] || []).push(r); });
+  var items = [], add = function (pid, payload) { (subs[pid] || []).forEach(function (sb) { items.push({ endpoint: sb.endpoint, p256dh: sb.p256dh, auth: sb.auth, payload: payload }); }); };
+  JSON.parse(props.getProperty('PUSH_TESTS') || '[]').forEach(function (pid) { add(pid, { title: 'Notifications are on', body: 'Your reminders will arrive like this.', tag: 'test', url: './' }); });
+  props.deleteProperty('PUSH_TESTS');
+  var rems = rows_('reminders').filter(function (r) { return truthy_(r.enabled) && !truthy_(r.deleted) && subs[r.profile_id]; });
+  if (rems.length) {
+    for (var t = Math.floor(last.getTime() / 60000) + 1; t <= Math.floor(now.getTime() / 60000); t++) {
+      var at = new Date(t * 60000), day = Utilities.formatDate(at, tz, 'yyyy-MM-dd'), hm = Utilities.formatDate(at, tz, 'HH:mm'), dow = Number(Utilities.formatDate(at, tz, 'u')) - 1;
+      rems.forEach(function (r) {
+        var time = r.time instanceof Date ? Utilities.formatDate(r.time, tz, 'HH:mm') : String(r.time || '').slice(0, 5);
+        var days = String(r.days || '1111111'); if (days.length < 7) days = ('0000000' + days).slice(-7);
+        var start = r.start instanceof Date ? Utilities.formatDate(r.start, tz, 'yyyy-MM-dd') : String(r.start || ''), end = r.end instanceof Date ? Utilities.formatDate(r.end, tz, 'yyyy-MM-dd') : String(r.end || '');
+        if (time !== hm || days.charAt(dow) !== '1' || (start && day < start) || (end && day > end)) return;
+        add(r.profile_id, { title: String(r.title || 'Reminder'), body: (CATEGORY_NAMES_[r.category] || 'Reminder') + ' · ' + hm, tag: 'rem-' + r.id + '-' + day, url: './' });
+      });
+    }
+  }
+  return { ok: true, items: items, at: now.toISOString() };
+}
+function pushResult_(req) {
+  var gone = (req.gone || []).map(String), n = 0;
+  gone.forEach(function (e) { n += deleteWhere_('_push', 'endpoint', e); });
+  return { ok: true, removed: n };
+}
+
 // ---------------- Online food search (proxy) ----------------
 // USDA FoodData Central needs a free key from api.data.gov. It is kept in Script Properties (FDC_API_KEY),
 // never in the app. Open Food Facts needs no key; the app calls it directly and only falls back to this proxy.
@@ -296,6 +411,12 @@ function foodSearch_(q, source) {
     var r2 = UrlFetchApp.fetch(u2, { muteHttpExceptions: true, headers: { 'User-Agent': 'PersonalHealthApp/0.5 (Apps Script)' } });
     if (r2.getResponseCode() !== 200) return { ok: false, error: 'off_' + r2.getResponseCode() };
     out = { ok: true, source: 'off', raw: JSON.parse(r2.getContentText()).products || [] };
+  } else if (source === 'off_product') {
+    if (!/^\d{8,14}$/.test(q)) return { ok: false, error: 'query' };
+    var r3 = UrlFetchApp.fetch('https://world.openfoodfacts.org/api/v2/product/' + q + '.json?fields=code,product_name,product_name_en,brands,nutriments,serving_quantity,serving_size', { muteHttpExceptions: true, headers: { 'User-Agent': 'PersonalHealthApp/0.7 (Apps Script)' } });
+    if (r3.getResponseCode() === 404) out = { ok: true, source: 'off_product', product: null };
+    else if (r3.getResponseCode() !== 200) return { ok: false, error: 'off_' + r3.getResponseCode() };
+    else { var pj = JSON.parse(r3.getContentText()); out = { ok: true, source: 'off_product', product: pj.status === 1 ? pj.product : null }; }
   } else return { ok: false, error: 'source' };
   try { cache.put(ck, JSON.stringify(out), 21600); } catch (e) {}
   return out;

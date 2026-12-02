@@ -8,6 +8,12 @@ const must = (s, needle, file) => { if (!s.includes(needle)) throw new Error(fil
 if (which === 'android') {
   // Health Connect needs Android 8.0 (API 26) or newer.
   edit('android/variables.gradle', (s) => { const m = s.match(/minSdkVersion\s*=\s*(\d+)/); if (!m) throw new Error('minSdkVersion not found'); return Number(m[1]) >= 26 ? s + '\n// minSdk already >= 26\n' : s.replace(m[0], 'minSdkVersion = 26'); });
+  // Camera for the barcode scanner, notifications for reminders (Android 13+ asks the user).
+  edit('android/app/src/main/AndroidManifest.xml', (s) => {
+    must(s, '<uses-permission android:name="android.permission.INTERNET" />', 'AndroidManifest.xml');
+    if (s.includes('android.permission.CAMERA')) return s + '\n';
+    return s.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />');
+  });
   // Release signing from the CI keystore (only when KS_FILE is set; otherwise a debug build is made).
   edit('android/app/build.gradle', (s) => s + `
 // --- added by native/scripts/patch-native.js ---

@@ -1,0 +1,95 @@
+// Reminder alerts.
+//  • Web app (iPhone Home Screen, Android Chrome): Web Push, sent by your Cloudflare Worker at the reminder time.
+//  • Android app: alarms scheduled on the phone itself (Capacitor Local Notifications), no internet needed.
+//  • Anywhere: a calendar file (.ics), the most dependable option for medication.
+import * as db from './db.js';
+import * as sync from './sync.js';
+import * as HL from './health.js';
+import { buildICS } from './ics.js';
+import * as C from './calc.js';
+
+export type WebPushState = { supported: boolean; reason?: string; permission?: string; subscribed?: boolean; configured?: boolean };
+
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && (navigator as any).maxTouchPoints > 1);
+const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || (navigator as any).standalone === true;
+const b64u = (s: string) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+async function api(body: any) { const s = await db.meta<sync.Session>('session'); return sync.call({ ...body, token: s && s.token }); }
+
+export async function webPushState(): Promise<WebPushState> {
+  if (HL.isNative()) return { supported: false, reason: 'native' };
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return { supported: false, reason: isIOS() && !standalone() ? 'homescreen' : 'browser' };
+  if (isIOS() && !standalone()) return { supported: false, reason: 'homescreen' };
+  let configured = false;
+  try { const c = await api({ action: 'pushConfig' }); configured = !!(c.ok && c.publicKey); } catch (e) { configured = false; }
+  let subscribed = false;
+  try { const reg = await navigator.serviceWorker.getRegistration(); subscribed = !!(reg && (await reg.pushManager.getSubscription())); } catch (e) {}
+  return { supported: true, permission: Notification.permission, subscribed, configured };
+}
+
+export async function turnOnWebPush() {
+  const c = await api({ action: 'pushConfig' });
+  if (!c.ok || !c.publicKey) throw new Error('Notifications aren\'t set up on your Apps Script yet (README, Phase 6).');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Notifications are blocked for this app. Turn them on in the phone\'s Settings → Notifications.' : 'Notifications weren\'t allowed.');
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && (sub as any).options && (sub as any).options.applicationServerKey) {
+    const have = new Uint8Array((sub as any).options.applicationServerKey), want = b64u(c.publicKey);
+    if (have.length !== want.length || have.some((b, i) => b !== want[i])) { await sub.unsubscribe(); sub = null; }   // keys were remade
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(c.publicKey) });
+  const r = await api({ action: 'pushSubscribe', sub: sub.toJSON(), device: (isIOS() ? 'iPhone' : 'Android') + ' web app' });
+  if (!r.ok) throw new Error(r.error);
+}
+export async function turnOffWebPush() {
+  const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && (await reg.pushManager.getSubscription());
+  if (sub) { await api({ action: 'pushUnsubscribe', endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+}
+export async function sendTest() { const r = await api({ action: 'pushTest' }); if (!r.ok) throw new Error(r.error === 'not_configured' ? 'Notifications aren\'t set up on your Apps Script yet.' : r.error); return r; }
+
+// ---------- Android app: alarms on the phone ----------
+const LN = () => { const cap = (window as any).Capacitor; return cap && (typeof cap.registerPlugin === 'function' ? cap.registerPlugin('LocalNotifications') : cap.Plugins && cap.Plugins.LocalNotifications); };
+const CAT: Record<string, string> = { medication: 'Medication', supplements: 'Supplements', water: 'Water', meals: 'Meals', weight: 'Weight', waist: 'Waist', exercise: 'Exercise', walk: 'Walk', other: 'Reminder' };
+function idFor(id: string, day: number) { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) | 0; return (Math.abs(h) % 100000000) * 10 + day; }
+/** What gets scheduled on the Android app: one weekly alarm per reminder per chosen day. Pure, for tests. */
+export function localSchedule(rows: any[], today: string) {
+  const out: any[] = [];
+  for (const r of rows) {
+    if (!r || r.deleted || !r.enabled || !/^\d\d:\d\d/.test(String(r.time))) continue;
+    if (r.end && String(r.end) < today) continue;
+    const [hh, mm] = String(r.time).split(':').map(Number), days = String(r.days || '1111111').padStart(7, '0');
+    for (let i = 0; i < 7; i++) if (days[i] === '1')
+      out.push({ id: idFor(r.id, i), title: String(r.title || 'Reminder'), body: (CAT[r.category] || 'Reminder') + ' · ' + String(r.time).slice(0, 5), schedule: { on: { weekday: ((i + 1) % 7) + 1, hour: hh, minute: mm }, allowWhileIdle: true }, extra: { reminder: r.id } });
+  }
+  return out;
+}
+export const localKey = (pid: string) => 'notify:local:' + pid;
+export async function scheduleLocal(pid: string, ask = false) {
+  const ln = LN(); if (!ln) throw new Error('not_native');
+  let p = await ln.checkPermissions();
+  if (p.display !== 'granted') { if (!ask) return { scheduled: 0, permission: p.display }; p = await ln.requestPermissions(); if (p.display !== 'granted') throw new Error('Notifications are blocked for this app. Allow them in Android Settings → Apps → Health → Notifications.'); }
+  const pending = await ln.getPending();
+  if (pending && pending.notifications && pending.notifications.length) await ln.cancel({ notifications: pending.notifications.map((n: any) => ({ id: n.id })) });
+  const list = localSchedule(await db.all('reminders', pid), C.today());
+  if (list.length) await ln.schedule({ notifications: list });
+  await db.setMeta(localKey(pid), true);
+  return { scheduled: list.length, permission: 'granted' };
+}
+export async function stopLocal(pid: string) {
+  const ln = LN(); if (ln) { const pending = await ln.getPending(); if (pending && pending.notifications && pending.notifications.length) await ln.cancel({ notifications: pending.notifications.map((n: any) => ({ id: n.id })) }); }
+  await db.setMeta(localKey(pid), false);
+}
+/** Keep the phone's alarms in step with the reminders (called on open and after edits). */
+export async function refreshLocal(pid: string) { if (HL.platform() === 'android' && (await db.meta(localKey(pid)))) { try { await scheduleLocal(pid, false); } catch (e) {} } }
+
+// ---------- Calendar ----------
+export async function downloadCalendar(pid: string) {
+  const text = buildICS(await db.all('reminders', pid), C.today());
+  const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });
+  const file = new File([blob], 'health-reminders.ics', { type: 'text/calendar' });
+  const nav: any = navigator;
+  if (nav.canShare && nav.canShare({ files: [file] }) && isIOS()) { try { await nav.share({ files: [file], title: 'Health reminders' }); return 'shared'; } catch (e: any) { if (e && e.name === 'AbortError') return 'cancelled'; } }
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = 'health-reminders.ics'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+  return 'downloaded';
+}

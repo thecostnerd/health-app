@@ -63,3 +63,20 @@ export async function searchUSDA(q) {
 export function toFoodRow(x) {
     return { name: (x.brand && !x.name.toLowerCase().includes(x.brand.toLowerCase()) ? x.brand + ' ' : '') + x.name, kind: 'prepared', ref_qty: 100, ref_unit: 'g', kcal: x.kcal, p: x.p, c: x.c, f: x.f, fib: x.fib, sugar: x.sugar, satfat: x.satfat, sodium: x.sodium, custom_name: x.serving_g ? 'serving' : '', custom_g: x.serving_g || null, origin: x.source, barcode: x.id, fav: false };
 }
+export async function lookupBarcode(code) {
+    try {
+        const r = await getJSON('https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=' + FIELDS);
+        return r && r.status === 1 && r.product ? offItem({ ...r.product, code }) : null;
+    }
+    catch (e) {
+        if (e && /HTTP 404/.test(e.message))
+            return null;
+        const s = await db.meta('session');
+        const r = await sync.call({ action: 'foodSearch', token: s && s.token, q: code, source: 'off_product' });
+        if (!r.ok)
+            throw new Error(r.error);
+        return r.product ? offItem({ ...r.product, code }) : null;
+    }
+}
+export function barcodeKeys(code) { const k = [code, 'off:' + code, 'ean:' + code]; if (code.length === 13 && code[0] === '0')
+    k.push(code.slice(1), 'off:' + code.slice(1), 'ean:' + code.slice(1)); return k; }

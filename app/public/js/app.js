@@ -6,7 +6,10 @@ import { Icon, I, useToast } from './ui.js';
 import { Avatar, themeClass } from './theme.js';
 import { LogSheet, QuickAdd, Label } from './screens/log.js';
 import { HealthSettings } from './screens/health.js';
+import { Scan } from './screens/scan.js';
+import { Photo } from './screens/photo.js';
 import * as HL from './health.js';
+import * as NT from './notify.js';
 import { today } from './calc.js';
 import { Setup } from './screens/setup.js';
 import { Home } from './screens/home.js';
@@ -21,7 +24,7 @@ import { Analytics } from './screens/analytics.js';
 import { Activity, Sleep } from './screens/activity.js';
 const SCREENS = {
     home: [Home, 'Today', 'home'], diary: [Diary, 'Diary', 'diary'], library: [Library, 'Food library', 'diary'], add: [AddFood, 'Add food', 'diary'], food: [FoodEditor, 'Food', 'diary'], recipe: [Recipe, 'Recipe calculator', 'diary'],
-    label: [Label, 'Nutrition label', 'diary'], quick: [QuickAdd, 'Quick add', 'diary'],
+    label: [Label, 'Nutrition label', 'diary'], quick: [QuickAdd, 'Quick add', 'diary'], scan: [Scan, 'Scan barcode', 'diary'], photo: [Photo, 'Photo estimate', 'diary'],
     activity: [Activity, 'Steps', 'trends'], sleep: [Sleep, 'Sleep', 'trends'], weight: [Weight, 'Weight', 'trends'], body: [Body, 'Body', 'trends'], analytics: [Analytics, 'Trends', 'trends'],
     water: [Water, 'Water', 'home'], profile: [Profile, 'Me', 'profile'], profileEdit: [ProfileEdit, 'Personal details', 'profile'], targets: [Targets, 'Daily targets', 'profile'], calc: [Calculator, 'Calorie calculator', 'profile'],
     units: [Units, 'Units', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'],
@@ -56,6 +59,7 @@ function Shell({ session, onSignOut }) {
         return; const mq = matchMedia('(prefers-color-scheme: dark)'); const f = () => { document.body.className = themeClass(profile); setTick((t) => t + 1); }; mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f); return () => (mq.removeEventListener ? mq.removeEventListener('change', f) : mq.removeListener(f)); }, [profile.theme, profile.accent]);
     useEffect(() => { const m = document.querySelector('.main'); if (m)
         m.scrollTop = 0; }, [cur.screen]);
+    useEffect(() => { NT.refreshLocal(session.profileId); }, [session.profileId]);
     useEffect(() => { if (!HL.isNative())
         return; HL.autoSync(session.profileId); const f = () => { if (document.visibilityState === 'visible')
         HL.autoSync(session.profileId); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [session.profileId]);

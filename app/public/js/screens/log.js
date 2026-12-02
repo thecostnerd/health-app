@@ -40,8 +40,8 @@ export function LogSheet({ open, meal: m0, onClose }) {
         h("div", { className: "tiles", style: { marginTop: 14 } },
             tile(I.search, 'Search foods', 'Your library and recipes', 'linear-gradient(135deg,#6D28D9,#4F46E5 45%,#0EA5E9)', () => go('library')),
             tile(I.label, 'Nutrition label', 'Type values from the pack', 'linear-gradient(135deg,#FB923C,#F43F5E 55%,#BE185D)', () => go('label'), 'New', true),
-            tile(I.barcode, 'Scan barcode', 'Open Food Facts lookup', 'linear-gradient(135deg,#14B8A6,#0EA5E9 55%,#2563EB)', null, 'Phase 6'),
-            tile(I.camera, 'Snap a meal', 'AI estimate, you confirm', 'linear-gradient(135deg,#EC4899,#A855F7 55%,#6366F1)', null, 'Phase 6')),
+            tile(I.barcode, 'Scan barcode', 'Your library, then Open Food Facts', 'linear-gradient(135deg,#14B8A6,#0EA5E9 55%,#2563EB)', () => go('scan')),
+            tile(I.camera, 'Snap a meal', 'AI estimate, you confirm', 'linear-gradient(135deg,#EC4899,#A855F7 55%,#6366F1)', () => go('photo'))),
         h("button", { className: "quick", style: { marginTop: 10 }, onClick: () => go('quick') },
             h("span", { className: "qi", style: { background: '#FEF3C7', color: '#D97706' } },
                 h(Icon, { d: I.bolt, size: 18 })),
@@ -120,7 +120,7 @@ export function Label() {
             const name = (v.brand.trim() ? v.brand.trim() + ' ' : '') + v.name.trim();
             let food_id = '';
             if (keep) {
-                const food = await app.save('foods', { name, kind: 'prepared', ref_qty: 100, ref_unit: 'g', kcal: v.e == null ? null : Math.round((C.fromEnergy(v.e, u) / perG) * 100 * 10) / 10, p: per100('p'), c: per100('c'), f: per100('f'), fib: per100('fib'), sugar: per100('sugar'), satfat: per100('satfat'), sodium: per100('sodium'), custom_name: v.serving > 0 ? 'serving' : '', custom_g: v.serving > 0 ? v.serving : null, origin: 'label', fav: false });
+                const food = await app.save('foods', { name, kind: 'prepared', ref_qty: 100, ref_unit: 'g', kcal: v.e == null ? null : Math.round((C.fromEnergy(v.e, u) / perG) * 100 * 10) / 10, p: per100('p'), c: per100('c'), f: per100('f'), fib: per100('fib'), sugar: per100('sugar'), satfat: per100('satfat'), sodium: per100('sodium'), custom_name: v.serving > 0 ? 'serving' : '', custom_g: v.serving > 0 ? v.serving : null, origin: 'label', barcode: app.params.barcode ? 'ean:' + app.params.barcode : '', fav: false });
                 food_id = food && food.id ? food.id : '';
             }
             await app.save('diary', { date: app.date, meal, food_id, name, qty: mode === 'servings' ? amt : eaten, unit: mode === 'servings' ? 'serving' : 'g', grams: r1(eaten), kcal: r1(kcalEaten), p: r1(nut('p')), c: r1(nut('c')), f: r1(nut('f')), fib: r1(nut('fib')), origin: 'label', logged_at: new Date().toISOString() });
@@ -137,6 +137,10 @@ export function Label() {
             h("input", { type: "number", inputMode: "decimal", min: "0", "aria-label": l + ' in ' + unit, placeholder: "\u2014", value: v[key] == null ? '' : v[key], onChange: (e) => set(key, e.target.value === '' ? null : Math.max(0, Number(e.target.value))) }),
             h("em", null, unit)));
     return h("div", { className: "col gap12" },
+        app.params.barcode ? h("div", { className: "lbl sm" },
+            "Barcode ",
+            h("span", { className: "num b" }, app.params.barcode),
+            " will be saved with this food, so the next scan finds it.") : null,
         h("div", { className: "card col gap8", style: { padding: 12 } },
             h(TextField, { label: "Product name", id: "lb-name", value: v.name, onChange: (x) => set('name', x), placeholder: "e.g. Crackers, original" }),
             h(TextField, { label: "Brand (optional)", id: "lb-brand", value: v.brand, onChange: (x) => set('brand', x), placeholder: "e.g. Rebisco" }),

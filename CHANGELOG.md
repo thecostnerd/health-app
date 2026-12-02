@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.0 — 2 Dec 2026 (Phase 6)
+- **Barcode scanning** (+ → Scan barcode):
+  - Live camera, with the app's own EAN-13/UPC-A/EAN-8 reader (iPhone Safari has none built in); Android uses its built-in reader when there is one.
+  - Looks in the shared library first, then Open Food Facts, through your Apps Script if the direct lookup fails.
+  - Unknown codes go to Nutrition label with the barcode attached, so the next scan finds the food.
+  - You can also type the number.
+- **Photo estimates** (+ → Snap a meal):
+  - Gemini free tier, through Apps Script; the key never reaches the phone.
+  - Consent screen first, and a confirm step for every photo. The photo is shrunk to 1024 px on the phone and not stored.
+  - Review step: tick items, edit grams, and use your library's values when a food matches.
+  - Saved as "AI estimate". Clear messages for no key, quota used up or a blocked photo.
+- **Reminder alerts:**
+  - Calendar file (.ics) with repeating events and alerts.
+  - Web Push for the iPhone Home Screen app, sent by a free Cloudflare Worker (`worker/worker.js`) with RFC 8291 encryption and VAPID. Keys come from `push-setup.html`, made in your own browser.
+  - On-phone alarms in the Android app (Capacitor Local Notifications). The camera and notification permissions were added to the Android app.
+- **Fix:** the scanner now reads the library at the moment it finds a code, so a pack added a moment earlier is recognised.
+
 ## 0.6.2 — 1 Dec 2026
 - **Fixed the page wiggling sideways on iPhone.** Several text boxes had tiny 13 px text, because a style rule was written in a form browsers ignore. iPhone zooms in on small text boxes when you tap them, and the page then drifted sideways. Every text box is now 16 px or larger, and the app never scrolls sideways. Checked on every screen at 375, 393 and 430 px wide.
 - Buttons, chips and tabs now use the sizes they were designed with (they had fallen back to the browser default).

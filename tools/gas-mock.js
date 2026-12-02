@@ -9,6 +9,7 @@ function makeSheet(name) {
   sh.hideSheet = () => { sh.hidden = true; };
   sh.setFrozenRows = () => {};
   sh.deleteRow = (r) => { sh.data.splice(r - 1, 1); };
+  sh.appendRow = (row) => { sh.data.push(row.slice()); };
   sh.getDataRange = () => ({ getValues: () => sh.data.map((r) => r.slice()) });
   sh.getRange = (r, c, nr = 1, nc = 1) => ({
     setValues: (vals) => { ensure(r + nr - 1, c + nc - 1); for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) sh.data[r - 1 + i][c - 1 + j] = vals[i][j]; },
@@ -23,13 +24,18 @@ function createGas(codePath) {
   const ctx = {
     console, Date, JSON, Math, String, Number, Array, Object, Error, isFinite, isNaN, RegExp,
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: (k) => { delete props[k]; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (alg, s) => Array.from(crypto.createHash('sha256').update(s, 'utf8').digest()).map((b) => (b > 127 ? b - 256 : b)),
-      formatDate: (d) => d.toISOString().slice(0, 10),
+      // Like Apps Script: formats in the given time zone; supports yyyy MM dd HH mm ss u (1 = Monday).
+      formatDate: (d, tz, pat) => {
+        const parts = {}; new Intl.DateTimeFormat('en-GB', { timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'short', hourCycle: 'h23' }).formatToParts(d).forEach((x) => { parts[x.type] = x.value; });
+        const u = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }[parts.weekday];
+        return String(pat || 'yyyy-MM-dd').replace(/yyyy|MM|dd|HH|mm|ss|u/g, (t) => ({ yyyy: parts.year, MM: parts.month, dd: parts.day, HH: parts.hour, mm: parts.minute, ss: parts.second, u: String(u) })[t]);
+      },
     },
     Session: { getScriptTimeZone: () => 'Asia/Manila' },
     Logger: { log: (m) => logs.push(m) },

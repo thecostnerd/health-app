@@ -192,3 +192,76 @@ test('Shortcut numbers: units, thousands separators, lists and line breaks are u
   const bad = send('lots', '');
   assert.equal(bad.error, 'number:steps'); assert.equal(bad.received, 'lots');
 });
+
+test('photo estimate: key stays in the script, JSON is checked, quota falls back to the next model', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  const img = 'A'.repeat(4000);
+  assert.equal(g.call({ action: 'photoEstimate', token: a.token, image: img }).error, 'no_key');
+  g.props.GEMINI_API_KEY = 'GKEY';
+  const seen = [];
+  g.setFetch((url, opt) => {
+    seen.push([url, opt.headers['x-goog-api-key'], JSON.parse(opt.payload).contents[0].parts[1].inline_data.mime_type]);
+    if (url.includes('gemini-3.5-flash')) return { code: 429, body: '{"error":{"status":"RESOURCE_EXHAUSTED"}}' };
+    return { code: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: '```json\n{"items":[{"name":"Chicken adobo","grams":180,"kcal":390,"protein_g":32,"carbs_g":6,"fat_g":26,"fiber_g":null,"confidence":"medium"},{"name":"Steamed rice","grams":160,"kcal":208,"protein_g":4.3,"carbs_g":45,"fat_g":0.4,"fiber_g":0.6,"confidence":"high"},{"name":"Fork","grams":0,"kcal":0}],"notes":"Sauce amount guessed"}\n```' }] } }] }) };
+  });
+  const r = g.call({ action: 'photoEstimate', token: a.token, image: 'data:image/jpeg;base64,' + img, hint: '1 cup rice' });
+  assert.equal(r.ok, true); assert.equal(r.model, 'gemini-2.5-flash');
+  assert.deepEqual(r.items.map((i) => [i.name, i.grams, i.kcal, i.p, i.fib, i.confidence]), [['Chicken adobo', 180, 390, 32, null, 'medium'], ['Steamed rice', 160, 208, 4.3, 0.6, 'high']]);
+  assert.equal(seen[0][1], 'GKEY'); assert.ok(!JSON.stringify(r).includes('GKEY')); assert.equal(seen[1][2], 'image/jpeg');
+  g.setFetch(() => ({ code: 429, body: '{}' }));
+  assert.equal(g.call({ action: 'photoEstimate', token: a.token, image: img }).error, 'quota');
+  g.setFetch(() => ({ code: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'I think this is pasta.' }] } }] }) }));
+  assert.equal(g.call({ action: 'photoEstimate', token: a.token, image: img }).error, 'unreadable');
+  assert.equal(g.call({ action: 'photoEstimate', image: img }).error, 'auth');
+});
+
+test('barcode lookup through the script: found, not found', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  g.setFetch((url) => (url.includes('/4800016644504.json') ? { code: 200, body: JSON.stringify({ status: 1, product: { code: '4800016644504', product_name: 'SkyFlakes', nutriments: { 'energy-kcal_100g': 452 } } }) } : { code: 404, body: '{"status":0}' }));
+  assert.equal(g.call({ action: 'foodSearch', token: a.token, q: '4800016644504', source: 'off_product' }).product.product_name, 'SkyFlakes');
+  assert.equal(g.call({ action: 'foodSearch', token: a.token, q: '4800000000000', source: 'off_product' }).product, null);
+  assert.equal(g.call({ action: 'foodSearch', token: a.token, q: 'abc', source: 'off_product' }).error, 'query');
+});
+
+test('reminder notifications: due in Manila time, right weekdays and dates, tests, gone subscriptions removed', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  const b = g.call({ action: 'createProfile', setupCode: code, name: 'B', pin: '2222' });
+  assert.equal(g.call({ action: 'pushTest', token: a.token }).error, 'not_configured');
+  g.props.VAPID_PUBLIC = 'BPUB'; g.props.PUSH_SECRET = 's3cret-s3cret-s3cret';
+  assert.equal(g.call({ action: 'pushConfig', token: a.token }).publicKey, 'BPUB');
+  const sub = (n) => ({ endpoint: 'https://web.push.apple.com/' + n, keys: { p256dh: 'P' + n, auth: 'A' + n } });
+  assert.equal(g.call({ action: 'pushSubscribe', token: a.token, sub: sub(1), device: 'iPhone' }).ok, true);
+  g.call({ action: 'pushSubscribe', token: a.token, sub: sub(1), device: 'iPhone' });          // same phone again: still one row
+  g.call({ action: 'pushSubscribe', token: b.token, sub: sub(2) });
+  assert.equal(g.sheets._push.data.length, 3);
+  const t = () => new Date().toISOString();
+  g.call({ action: 'push', token: a.token, changes: { reminders: [
+    { id: 'r-weekday-0800', title: 'Vitamin D', category: 'supplements', time: '08:00', days: '1111100', start: '2026-11-01', end: '', enabled: true, updated_at: t() },
+    { id: 'r-off-0800', title: 'Switched off', category: 'other', time: '08:00', days: '1111111', start: '2026-11-01', end: '', enabled: false, updated_at: t() },
+    { id: 'r-ended-0800', title: 'Ended', category: 'other', time: '08:00', days: '1111111', start: '2026-11-01', end: '2026-11-30', enabled: true, updated_at: t() },
+    { id: 'r-midnight', title: 'Late pill', category: 'medication', time: '00:00', days: '0001000', start: '', end: '', enabled: true, updated_at: t() }] } });
+  assert.equal(g.call({ action: 'pushDue', secret: 'wrong' }).error, 'forbidden');
+  const due = (iso, last) => { if (last) g.props.PUSH_LAST = last; return JSON.parse(JSON.stringify(g.ctx.pushDue_(new Date(iso)))); };
+  // Wed 2 Dec 2026, 08:00 Manila = 00:00 UTC
+  let r = due('2026-12-02T00:00:30Z', '2026-12-01T23:55:00Z');
+  assert.deepEqual(r.items.map((i) => [i.endpoint, i.payload.title, i.payload.body]), [['https://web.push.apple.com/1', 'Vitamin D', 'Supplements · 08:00']]);
+  assert.equal(due('2026-12-02T00:05:00Z').items.length, 0);                                // already sent: not repeated
+  assert.equal(due('2026-12-06T00:00:10Z', '2026-12-05T23:58:00Z').items.length, 0);         // Sunday: weekdays only
+  // Thursday 00:00 Manila (Wed 16:00 UTC), across midnight
+  assert.deepEqual(due('2026-12-02T16:01:00Z', '2026-12-02T15:57:00Z').items.map((i) => i.payload.title), ['Late pill']);
+  // long gap: only the last 15 minutes are caught up, no flood
+  assert.equal(due('2026-12-09T03:00:00Z', '2026-12-01T00:00:00Z').items.length, 0);
+  // test notification for profile B only
+  g.props.WORKER_URL = '';
+  assert.equal(g.call({ action: 'pushTest', token: b.token }).queued, true);
+  r = g.call({ action: 'pushDue', secret: 's3cret-s3cret-s3cret' });
+  assert.deepEqual(r.items.map((i) => [i.endpoint, i.payload.tag]), [['https://web.push.apple.com/2', 'test']]);
+  assert.equal(g.call({ action: 'pushDue', secret: 's3cret-s3cret-s3cret' }).items.length, 0);
+  // the Worker reports a dead subscription
+  assert.equal(g.call({ action: 'pushResult', secret: 's3cret-s3cret-s3cret', gone: ['https://web.push.apple.com/2'] }).removed, 1);
+  assert.equal(g.sheets._push.data.length, 2);
+  assert.equal(g.call({ action: 'pushUnsubscribe', token: a.token, endpoint: 'https://web.push.apple.com/1' }).removed, 1);
+});

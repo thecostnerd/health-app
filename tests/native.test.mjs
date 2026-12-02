@@ -8,6 +8,8 @@ function project() {
   fs.mkdirSync(path.join(d, 'android/app'), { recursive: true }); fs.mkdirSync(path.join(d, 'ios/App/App'), { recursive: true });
   fs.writeFileSync(path.join(d, 'android/variables.gradle'), 'ext {\n    minSdkVersion = 24\n    compileSdkVersion = 36\n    targetSdkVersion = 36\n}\n');
   fs.writeFileSync(path.join(d, 'android/app/build.gradle'), "apply plugin: 'com.android.application'\nandroid {\n    namespace = 'ph.personal.healthapp'\n}\n");
+  fs.mkdirSync(path.join(d, 'android/app/src/main'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'android/app/src/main/AndroidManifest.xml'), '<manifest>\n    <application></application>\n    <!-- Permissions -->\n    <uses-permission android:name="android.permission.INTERNET" />\n</manifest>\n');
   fs.writeFileSync(path.join(d, 'ios/App/App/Info.plist'), '<?xml version="1.0"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleName</key>\n\t<string>Health</string>\n</dict>\n</plist>\n');
   return d;
 }
@@ -17,6 +19,8 @@ test('Android patch: minSdk 26 and env-based release signing', () => {
   assert.match(fs.readFileSync(path.join(d, 'android/variables.gradle'), 'utf8'), /minSdkVersion = 26/);
   const g = fs.readFileSync(path.join(d, 'android/app/build.gradle'), 'utf8');
   assert.match(g, /if \(System.getenv\("KS_FILE"\)\)/); assert.match(g, /keyAlias "healthapp"/);
+  const m = fs.readFileSync(path.join(d, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+  assert.match(m, /android.permission.CAMERA/); assert.match(m, /android.permission.POST_NOTIFICATIONS/);
 });
 test('iOS patch: Health usage text added inside the plist dict', () => {
   const d = project(); run(d, 'ios');

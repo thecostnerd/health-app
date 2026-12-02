@@ -14,6 +14,7 @@ http.createServer((req, res) => {
   const hdr = { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' };
   if (req.method === 'OPTIONS') { res.writeHead(400, hdr); return res.end(); } // Apps Script does not answer preflights; the app must not need one.
   if (req.url === '/__setupcode') { res.writeHead(200, hdr); return res.end(JSON.stringify({ code })); }
+  if (req.url.startsWith('/__prop?')) { const q = new URL(req.url, 'http://x').searchParams; gas.props[q.get('k')] = q.get('v'); res.writeHead(200, hdr); return res.end('{"ok":true}'); }
   if (req.url === '/__sheets') { res.writeHead(200, hdr); return res.end(JSON.stringify(Object.fromEntries(Object.entries(gas.sheets).map(([k, v]) => [k, v.data])))); }
   let body = ''; req.on('data', (c) => (body += c)); req.on('end', () => {
     if (req.method === 'GET') { res.writeHead(200, hdr); return res.end(gas.ctx.doGet().text); }
