@@ -5,7 +5,7 @@ import { defaultMeal } from './food.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import * as C from '../calc.js';
-export function shrinkPhoto(file, max = 1024) {
+export function shrinkPhoto(file, max = 896) {
     return new Promise((resolve, reject) => {
         const url = URL.createObjectURL(file), img = new Image();
         img.onload = () => {
@@ -71,7 +71,7 @@ export function Photo() {
         setErr('');
         try {
             const s = await db.meta('session');
-            const r = await sync.call({ action: 'photoEstimate', token: s && s.token, image: img.split(',')[1], hint: hint.trim() });
+            const r = await sync.call({ action: 'photoEstimate', token: s && s.token, image: img.split(',')[1], hint: hint.trim() }, 120000);
             if (!r.ok) {
                 setErr(ERR[r.error] || 'Couldn\'t get an estimate (' + r.error + '). Try again, or log it by hand.');
                 return;
@@ -81,7 +81,8 @@ export function Photo() {
             setItems(r.items.map((it) => { const m = matchFood(it.name, foods || []); return { ...it, on: true, g0: it.grams, match: m, useLib: !!m }; }));
         }
         catch (e) {
-            setErr('Couldn\'t reach your Sheet: ' + String(e && e.message || e));
+            const m = String((e && e.message) || e);
+            setErr(/abort/i.test(m) || (e && e.name === 'AbortError') ? 'Gemini took more than 2 minutes to answer. Try again; it\'s usually faster the second time. If it keeps happening, set GEMINI_MODEL to gemini-2.5-flash in Apps Script.' : navigator.onLine === false ? 'You\'re offline. Connect to the internet and try again.' : 'Couldn\'t reach your Sheet: ' + m);
         }
         finally {
             setBusy(false);
