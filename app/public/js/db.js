@@ -48,6 +48,20 @@ export async function save(table, profileId, row) {
     emit(table);
     return r;
 }
+export async function saveMany(table, profileId, rows) {
+    if (!rows.length)
+        return 0;
+    const db = await open(), now = new Date().toISOString();
+    const tx = db.transaction([table, 'outbox'], 'readwrite');
+    for (const row of rows) {
+        const r = { ...row, id: row.id || uid(), profile_id: profileId, updated_at: now, deleted: false };
+        tx.objectStore(table).put(r);
+        tx.objectStore('outbox').put({ key: table + ':' + r.id, table, row: r });
+    }
+    await done(tx);
+    emit(table);
+    return rows.length;
+}
 export async function remove(table, profileId, row) { return save(table, profileId, { ...row, deleted: true }); }
 export async function applyRemote(rows) {
     const db = await open();

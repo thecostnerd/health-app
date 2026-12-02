@@ -318,6 +318,7 @@ test('Shortcut raw records: iPhone + Watch steps counted once, sleep merged per 
   const sc = g.call({ action: 'shortcutToken', token: a.token });
   const W = "J's Apple Watch", P = "J's iPhone";
   const steps = [
+    `2026-11-30T21:00:00+08:00|2026-11-30T21:05:00+08:00|200|${W}`,   // oldest, partly covered day: skipped
     // yesterday: watch 3,000; iPhone recorded the same walk (1,400, fully overlapping) + 500 while the watch was off
     `2026-12-01T08:00:00+08:00|2026-12-01T08:30:00+08:00|3000|${W}`,
     `2026-12-01T08:05:00+08:00|2026-12-01T08:25:00+08:00|1400|${P}`,
@@ -341,7 +342,7 @@ test('Shortcut raw records: iPhone + Watch steps counted once, sleep merged per 
   g.call({ action: 'ingest', token: sc.token, date: '2026-12-01', steps: '4056', active_kcal: '410' });
   const r = g.call({ action: 'ingest', token: sc.token, steps_samples: steps, sleep_samples: sleep });
   assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.date, '2026-12-02');
-  assert.match(r.summary, /2026-12-02: 3338 steps \(Watch 2619 \+ iPhone-only 719\)/);
+  assert.match(r.summary, /2026-12-02: 2619 steps saved \(Watch first\) · Watch 2619 \+ other 0 · split method 3338 · iPhone first 3056/);
   assert.match(r.summary, /slept 7 h 01 m from Apple Watch/);
   const rows = g.call({ action: 'pull', token: a.token }).rows;
   const act = Object.fromEntries(rows.activity_daily.map((x) => [x.date, x]));
@@ -352,4 +353,62 @@ test('Shortcut raw records: iPhone + Watch steps counted once, sleep merged per 
   // bad line → clear error
   const bad = g.call({ action: 'ingest', token: sc.token, steps_samples: 'Dec 2, 2026 at 7:00 AM|Dec 2|100|x' });
   assert.equal(bad.ok, false); assert.equal(bad.error, 'steps_samples_format');
+});
+
+test('Shortcut raw records: partly covered oldest day is not overwritten; sleep diagnostics reported', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  const sc = g.call({ action: 'shortcutToken', token: a.token });
+  g.call({ action: 'ingest', token: sc.token, date: '2026-11-30', steps: '9000' });
+  const W = 'Apple Watch';
+  const steps = [`2026-11-30T21:00:00+08:00|2026-11-30T21:10:00+08:00|500|${W}`, `2026-12-01T09:00:00+08:00|2026-12-01T09:10:00+08:00|1800|${W}`, `2026-12-02T09:00:00+08:00|2026-12-02T09:10:00+08:00|2600|${W}`].join('\n');
+  const r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', steps_samples: steps, sleep_samples: '' });
+  assert.equal(r.ok, true);
+  assert.ok(!/2026-11-30/.test(r.summary)); assert.match(r.summary, /SleepLines was empty/);
+  const act = Object.fromEntries(g.call({ action: 'pull', token: a.token }).rows.activity_daily.map((x) => [x.date, x.steps]));
+  assert.equal(act['2026-11-30'], 9000); assert.equal(act['2026-12-01'], 1800); assert.equal(act['2026-12-02'], 2600);
+});
+
+test('Shortcut steps: one record per day is kept as-is', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  const sc = g.call({ action: 'shortcutToken', token: a.token });
+  const lines = ['2026-11-30T00:00:00+08:00|2026-12-01T00:00:00+08:00|5611|', '2026-12-01T00:00:00+08:00|2026-12-02T00:00:00+08:00|1885|', '2026-12-02T00:00:00+08:00|2026-12-03T00:00:00+08:00|2670|'].join('\n');
+  const r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', steps_samples: lines });
+  assert.equal(r.ok, true); assert.match(r.summary, /2026-12-02: 2670 steps saved/); assert.match(r.summary, /2026-12-01: 1885 steps saved/);
+  const act = Object.fromEntries(g.call({ action: 'pull', token: a.token }).rows.activity_daily.map((x) => [x.date, x.steps]));
+  assert.equal(act['2026-12-01'], 1885); assert.equal(act['2026-12-02'], 2670);
+});
+
+test('Shortcut steps: iPhone-first ranking, and a record crossing midnight is split between the two days', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  const sc = g.call({ action: 'shortcutToken', token: a.token });
+  const lines = [
+    '2026-11-30T10:00:00+08:00|2026-11-30T10:10:00+08:00|10|Apple Watch',              // oldest day, skipped
+    '2026-12-01T23:50:00+08:00|2026-12-02T00:10:00+08:00|200|Apple Watch',             // 100 to Dec 1, 100 to Dec 2
+    '2026-12-02T09:00:00+08:00|2026-12-02T09:10:00+08:00|1000|Apple Watch',
+    '2026-12-02T09:00:00+08:00|2026-12-02T09:10:00+08:00|900|iPhone',                  // same walk, iPhone counted 900
+  ].join('\n');
+  let r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', steps_samples: lines });
+  assert.match(r.summary, /2026-12-01: 100 steps saved \(Watch first\)/); assert.match(r.summary, /2026-12-02: 1100 steps saved \(Watch first\) · Watch 1100 \+ other 0 · split method 1100 · iPhone first 1000/);
+  r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', steps_samples: lines, steps_priority: 'iPhone' });
+  assert.match(r.summary, /2026-12-02: 1000 steps saved \(iPhone first\)/);
+  const act = Object.fromEntries(g.call({ action: 'pull', token: a.token }).rows.activity_daily.map((x) => [x.date, x.steps]));
+  assert.equal(act['2026-12-02'], 1000); assert.equal(act['2026-12-01'], 100);
+});
+
+test('Shortcut steps: an iPhone and a third-party app recording the same walk count once', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  const sc = g.call({ action: 'shortcutToken', token: a.token });
+  const lines = [
+    '2026-12-01T06:00:00+08:00|2026-12-01T06:10:00+08:00|5|Jinky\'s iPhone',
+    '2026-12-02T07:00:00+08:00|2026-12-02T07:10:00+08:00|1000|Jinky\'s Apple Watch',
+    '2026-12-02T18:00:00+08:00|2026-12-02T18:20:00+08:00|600|Jinky\'s iPhone',     // Watch off; phone + band app both counted this walk
+    '2026-12-02T18:00:00+08:00|2026-12-02T18:20:00+08:00|640|Hebeanx',
+  ].join('\n');
+  const r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', steps_samples: lines });
+  assert.match(r.summary, /2026-12-02: 1600 steps saved \(Watch first\)/);
+  assert.match(r.summary, /raw by source: .*Hebeanx 640/);
 });

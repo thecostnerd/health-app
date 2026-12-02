@@ -152,13 +152,16 @@ Get a code first: in the web app or iPhone app, go to **Me → Watch and health 
 
 In the **Shortcuts** app, tap **+** and add these actions in order:
 > **Recommended (v0.8.1): send raw records.** Summing in the Shortcut double-counts records that the iPhone and the Watch both wrote, and a Shortcut that sends no `date` is filed under the Apps Script project's time zone. Instead, send the records and let the backend rebuild each day:
-> 1. **Find Health Samples**: Type **Steps**, Start Date **is in the last 2 days** (no Group By, no Source filter).
+> 0. iPhone Settings → Apps → Shortcuts → Advanced → **Allow Sharing Large Amounts of Data** (otherwise iOS refuses to send a few hundred records).
+> 1. **Find Health Samples**: Type **Steps**, Start Date **is in the last 2 days**, Group By **None**, no Source filter. (Grouped totals from Shortcuts still add iPhone + Watch together.)
 > 2. **Repeat with Each** → **Text** `[Start Date]|[End Date]|[Value]|[Source]` (Repeat Item details; both dates **ISO 8601** with **Include ISO 8601 Time**) → **Add to Variable** `StepLines`.
 > 3. Same for **Sleep**, last **7 days**, into `SleepLines`.
 > 4. **Get Contents of URL** (POST, JSON): `action` = ingest, `token`, `steps_samples` = StepLines, `sleep_samples` = SleepLines, `date` = Current Date formatted `yyyy-MM-dd`, plus `active_kcal` etc. as before.
 > 5. **Get Dictionary Value** `summary` → **Show Result**.
 >
-> Steps: Watch records count in full; iPhone records count only for time the Watch didn't cover. Sleep: In Bed and Awake are ignored, Watch records win for a night the Watch tracked, overlaps are merged, and the night belongs to the day you woke up. Each listed day is rebuilt, so earlier wrong days are repaired.
+> Steps: every source is ranked (Watch, then iPhones, then other apps); a lower-ranked record that overlaps a higher-ranked one is dropped whole, so phone steps count only when the Watch recorded nothing then (tested: 1,888 vs 1,885 in Health). Add `steps_priority` = `iPhone` if your Health Data Sources list puts the iPhone first. The `summary` shows the totals both ways and the raw total per source. The oldest day in the records is skipped because "last N days" only covers part of it. Sleep: In Bed and Awake are ignored, Watch records win for a night the Watch tracked, overlaps are merged, and the night belongs to the day you woke up. Each listed day is rebuilt, so earlier wrong days are repaired.
+
+**Past data:** Health app → your picture → *Export All Health Data* → *Save to Files*, then in Chichay: Me → Watch & health → *Import Apple Health history* → pick `export.zip`. Optional "Import from" date. Nothing but the daily totals leaves the phone.
 
 Older single-number method:
 
