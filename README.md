@@ -151,6 +151,17 @@ Each later update is the same: copy the new files in, commit and push. The apps 
 Get a code first: in the web app or iPhone app, go to **Me → Watch and health data → Create a Shortcut code**. Copy the **address** and the **code**. The code can only add steps and sleep for that profile; it can't read anything.
 
 In the **Shortcuts** app, tap **+** and add these actions in order:
+> **Recommended (v0.8.1): send raw records.** Summing in the Shortcut double-counts records that the iPhone and the Watch both wrote, and a Shortcut that sends no `date` is filed under the Apps Script project's time zone. Instead, send the records and let the backend rebuild each day:
+> 1. **Find Health Samples**: Type **Steps**, Start Date **is in the last 2 days** (no Group By, no Source filter).
+> 2. **Repeat with Each** → **Text** `[Start Date]|[End Date]|[Value]|[Source]` (Repeat Item details; both dates **ISO 8601** with **Include ISO 8601 Time**) → **Add to Variable** `StepLines`.
+> 3. Same for **Sleep**, last **7 days**, into `SleepLines`.
+> 4. **Get Contents of URL** (POST, JSON): `action` = ingest, `token`, `steps_samples` = StepLines, `sleep_samples` = SleepLines, `date` = Current Date formatted `yyyy-MM-dd`, plus `active_kcal` etc. as before.
+> 5. **Get Dictionary Value** `summary` → **Show Result**.
+>
+> Steps: Watch records count in full; iPhone records count only for time the Watch didn't cover. Sleep: In Bed and Awake are ignored, Watch records win for a night the Watch tracked, overlaps are merged, and the night belongs to the day you woke up. Each listed day is rebuilt, so earlier wrong days are repaired.
+
+Older single-number method:
+
 1. **Find Health Samples**: Type **Steps**, Start Date **is today**, **Source is** *your Apple Watch*, **Group By: Day**. Without the Source filter, steps recorded by both the iPhone and the Watch can be added together (seen in testing: 4,056 in the app vs 2,619 in Health). If you sometimes leave the Watch off, remove the Source filter on those days.
 2. **Get Details of Health Samples**: **Value**. Then **Set Variable** `steps`.
 3. Repeat 1–2 for **Active Energy** → variable `kcal`.

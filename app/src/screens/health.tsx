@@ -64,13 +64,16 @@ export function HealthSettings() {
     {plat !== 'android' ? <div className="card col gap8">
       <div className="h2" style={{ fontSize: 16 }}>iPhone: Shortcut</div>
       <div className="sm" style={{ lineHeight: 1.55 }}>An iPhone Shortcut can send today's steps, active energy and last night's sleep straight to your Sheet. It only works while the iPhone is unlocked, so run it from an automation like "when I open the Health app". The README (Phase 5 setup, step D) has the step-by-step recipe.</div>
-      <details className="tipbox"><summary>Numbers higher than the Health app?</summary>
-        <div className="sm" style={{ lineHeight: 1.55 }}>The Health app merges records from your iPhone and Apple Watch so the same steps or sleep count once. A Shortcut that adds up every record counts them twice. In the Shortcut:</div>
-        <ul className="sm" style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.55 }}>
-          <li><b>Steps:</b> in "Find Health Samples" (Type: Steps, Start Date is today), set <b>Group By → Day</b>. Grouped totals use the Health app's own merging. If it's still higher, add the filter <b>Source is</b> your Apple Watch.</li>
-          <li><b>Sleep:</b> in "Find Health Samples" (Type: Sleep), add <b>Source is</b> your Apple Watch and <b>Value is not In Bed</b> (also not Awake). Or send each sample's Start and End as <code>sleep_spans</code>, one "start/end" per line; the app merges overlaps itself.</li>
-        </ul>
-        <div className="lbl xs" style={{ marginTop: 6 }}>Sleep totals over 20 hours are refused, and if stages (deep, REM, core) are sent, asleep time is their sum.</div>
+      <details className="tipbox"><summary>Numbers different from the Health app?</summary>
+        <div className="sm" style={{ lineHeight: 1.55 }}>The Health app merges iPhone and Apple Watch records so nothing counts twice. Let Chichay do the same: send the raw records and it rebuilds each day itself (this also repairs earlier days).</div>
+        <ol className="sm" style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.55 }}>
+          <li><b>Find Health Samples</b>: Type <b>Steps</b>, Start Date <b>is in the last 2 days</b>. No Group By, no Source filter.</li>
+          <li><b>Repeat with Each</b> sample → <b>Text</b>: <code>Start Date|End Date|Value|Source</code> using the Repeat Item's details, with both dates set to <b>ISO 8601</b> and <b>Include ISO 8601 Time</b> on → <b>Add to Variable</b> <i>StepLines</i>.</li>
+          <li>Do the same for <b>Sleep</b> (last 7 days) into <i>SleepLines</i>.</li>
+          <li>In <b>Get Contents of URL</b>, add <code>steps_samples</code> = StepLines and <code>sleep_samples</code> = SleepLines (remove the old <code>steps</code> and <code>asleep_min</code> fields), and <code>date</code> = Current Date in format <code>yyyy-MM-dd</code>.</li>
+          <li>Add <b>Get Dictionary Value</b> <code>summary</code> → <b>Show Result</b>. It lists each day, for example "2026-12-02: 2619 steps (Watch 2619 + iPhone-only 0)".</li>
+        </ol>
+        <div className="lbl xs" style={{ marginTop: 6 }}>If the summary says "Watch 0", the Source detail isn't reaching Chichay. Check step 2.</div>
       </details>
       {!tok ? <button className="btn2" onClick={makeToken}><Icon d={I.bolt} size={18} />Create a Shortcut code</button> : <div className="col gap8">
         <label className="f">Address (paste into the Shortcut)<input className="inp" readOnly value={sync.getApiUrl()} onFocus={(e: any) => e.target.select()} /></label>

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1 — 2 Dec 2026
+- **Steps and sleep rebuilt from raw Health records.** The Shortcut can send `steps_samples` and `sleep_samples` (one `start|end|value|source` line per record). The backend counts Watch steps in full, adds iPhone steps only for time the Watch didn't cover, ignores In Bed/Awake, prefers Watch sleep, merges overlaps, and files each night under the wake-up day.
+- **Dates come from the records**, not the Apps Script project's time zone, which could file a morning run under the previous day.
+- **Past days are repaired**: every day in the records (e.g. the last 7 nights) is rewritten, keeping other values such as active energy.
+- The reply includes a `summary` per day so the Shortcut can show what was saved.
+
 ## 0.8.0 — 2 Dec 2026 (redesign)
 - **Typing numbers works everywhere.** Targets can now be typed (tap the value), not only stepped with − / +. Every number box uses the decimal keypad and accepts "1,850", "1.5" or "1,5"; a water target typed as "2.5" means 2.5 L.
 - **Today redesign:** calorie card in your app colour with a glossy apple and a curved gauge; macro cards with small food illustrations; colourful illustrated tiles.

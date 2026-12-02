@@ -311,3 +311,45 @@ test('Shortcut sleep: overlapping Watch + iPhone records count once; stages win 
   r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', asleep_min: '1500' });
   assert.equal(r.ok, false); assert.equal(r.error, 'sleep_too_long');
 });
+
+test('Shortcut raw records: iPhone + Watch steps counted once, sleep merged per night, past days repaired, time zone independent', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  const sc = g.call({ action: 'shortcutToken', token: a.token });
+  const W = "J's Apple Watch", P = "J's iPhone";
+  const steps = [
+    // yesterday: watch 3,000; iPhone recorded the same walk (1,400, fully overlapping) + 500 while the watch was off
+    `2026-12-01T08:00:00+08:00|2026-12-01T08:30:00+08:00|3000|${W}`,
+    `2026-12-01T08:05:00+08:00|2026-12-01T08:25:00+08:00|1400|${P}`,
+    `2026-12-01T20:00:00+08:00|2026-12-01T20:10:00+08:00|500|${P}`,
+    // today: watch 2,619 in two records; iPhone 1,437 half covered (10 of 20 min)
+    `2026-12-02T07:00:00+08:00|2026-12-02T07:20:00+08:00|1619|${W}`,
+    `2026-12-02T12:00:00+08:00|2026-12-02T12:10:00+08:00|1000|${W}`,
+    `2026-12-02T12:00:00+08:00|2026-12-02T12:20:00+08:00|1437|${P}`,
+  ].join('\n');
+  const sleep = [
+    // last night: Watch stages 23:10–06:11 (7 h 01 m) incl. 10 min awake; iPhone "Asleep" 23:00–06:30; In Bed 22:50–06:40
+    `2026-12-01T22:50:00+08:00|2026-12-02T06:40:00+08:00|In Bed|${P}`,
+    `2026-12-01T23:00:00+08:00|2026-12-02T06:30:00+08:00|Asleep|${P}`,
+    `2026-12-01T23:10:00+08:00|2026-12-02T01:00:00+08:00|Core|${W}`,
+    `2026-12-02T01:00:00+08:00|2026-12-02T02:00:00+08:00|Deep|${W}`,
+    `2026-12-02T02:00:00+08:00|2026-12-02T02:10:00+08:00|Awake|${W}`,
+    `2026-12-02T02:10:00+08:00|2026-12-02T03:40:00+08:00|REM|${W}`,
+    `2026-12-02T03:40:00+08:00|2026-12-02T06:21:00+08:00|Core|${W}`,
+  ].join('\n');
+  // An earlier wrong row for yesterday (as if the old Shortcut had sent today's steps under yesterday's date)
+  g.call({ action: 'ingest', token: sc.token, date: '2026-12-01', steps: '4056', active_kcal: '410' });
+  const r = g.call({ action: 'ingest', token: sc.token, steps_samples: steps, sleep_samples: sleep });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.date, '2026-12-02');
+  assert.match(r.summary, /2026-12-02: 3338 steps \(Watch 2619 \+ iPhone-only 719\)/);
+  assert.match(r.summary, /slept 7 h 01 m from Apple Watch/);
+  const rows = g.call({ action: 'pull', token: a.token }).rows;
+  const act = Object.fromEntries(rows.activity_daily.map((x) => [x.date, x]));
+  assert.equal(act['2026-12-01'].steps, 3500);        // repaired: 3,000 + the 500 the watch missed
+  assert.equal(act['2026-12-01'].active_kcal, 410);   // other values for that day kept
+  const sl = rows.sleep_daily.find((x) => x.date === '2026-12-02');
+  assert.equal(sl.asleep_min, 421); assert.equal(sl.deep_min, 60); assert.equal(sl.rem_min, 90); assert.equal(sl.light_min, 271); assert.equal(sl.awake_min, 10);
+  // bad line → clear error
+  const bad = g.call({ action: 'ingest', token: sc.token, steps_samples: 'Dec 2, 2026 at 7:00 AM|Dec 2|100|x' });
+  assert.equal(bad.ok, false); assert.equal(bad.error, 'steps_samples_format');
+});

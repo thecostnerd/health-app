@@ -273,7 +273,12 @@ function ingest_(pid, req) {
     if (blank) return null;
     return found ? Math.round(total) : NaN;
   };
-  var t = now_(), changes = {};
+  var t = now_(), changes = {}, report = [];
+  // Days rebuilt from raw Health records (steps_samples / sleep_samples). Each record carries its own local time, so
+  // the result never depends on the Apps Script project's time zone, and past days are repaired when re-sent.
+  var fromSamples = healthSamples_(req.steps_samples, req.sleep_samples);
+  if (fromSamples.error) return { ok: false, error: fromSamples.error, received: fromSamples.received || '' };
+  if (!req.date && fromSamples.today) day = fromSamples.today;
   var act = { id: 'act-shortcut-' + pid + '-' + day, date: day, source: 'shortcut', steps: num(req.steps), distance_m: num(req.distance_m), active_kcal: num(req.active_kcal), exercise_min: num(req.exercise_min), synced_at: t, updated_at: t, deleted: false };
   if ([act.steps, act.distance_m, act.active_kcal, act.exercise_min].some(function (v) { return v !== null; })) changes.activity_daily = [act];
   var sd = /^\d{4}-\d{2}-\d{2}$/.test(String(req.sleep_date || '')) ? String(req.sleep_date) : day;
@@ -286,15 +291,115 @@ function ingest_(pid, req) {
   if (stages.length) { var st = stages.reduce(function (a, b) { return a + b; }, 0); if (st > 0 && (sl.asleep_min === null || isNaN(sl.asleep_min) || sl.asleep_min > st)) sl.asleep_min = st; }
   if (sl.asleep_min !== null && !isNaN(sl.asleep_min) && sl.asleep_min > 1200) return { ok: false, error: 'sleep_too_long', field: 'sleep_daily', received: String(sl.asleep_min) + ' minutes. The Shortcut is probably adding up overlapping sleep records; see the setup steps in the app.' };
   if (sl.asleep_min !== null) changes.sleep_daily = [sl];
+  // Merge the rebuilt days in, keeping any other values already saved for those days (active energy etc.).
+  Object.keys(fromSamples.steps).forEach(function (d) {
+    var id = 'act-shortcut-' + pid + '-' + d, cur = (changes.activity_daily || []).filter(function (x) { return x.id === id; })[0];
+    if (!cur) { var ex = existingRow_('activity_daily', id, pid) || {}; var keep = function (k) { var v = ex[k]; return v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v); };
+      cur = { id: id, date: d, source: 'shortcut', steps: null, distance_m: keep('distance_m'), active_kcal: keep('active_kcal'), exercise_min: keep('exercise_min') }; changes.activity_daily = (changes.activity_daily || []).concat([cur]); }
+    cur.steps = fromSamples.steps[d].total; cur.synced_at = t; cur.updated_at = t; cur.deleted = false;
+    report.push(d + ': ' + fromSamples.steps[d].total + ' steps (Watch ' + fromSamples.steps[d].watch + ' + iPhone-only ' + fromSamples.steps[d].phone + ')');
+  });
+  Object.keys(fromSamples.sleep).forEach(function (d) {
+    var n = fromSamples.sleep[d], id = 'slp-shortcut-' + pid + '-' + d;
+    var row = { id: id, date: d, source: 'shortcut', asleep_min: n.asleep, deep_min: n.deep, rem_min: n.rem, light_min: n.core, awake_min: n.awake, bed_at: n.bed, wake_at: n.wake, synced_at: t, updated_at: t, deleted: false };
+    changes.sleep_daily = (changes.sleep_daily || []).filter(function (x) { return x.id !== id; }).concat([row]);
+    report.push(d + ': slept ' + Math.floor(n.asleep / 60) + ' h ' + ('0' + (n.asleep % 60)).slice(-2) + ' m from ' + n.from);
+  });
   if (!changes.activity_daily && !changes.sleep_daily) return { ok: false, error: 'nothing_to_save' };
   var r = push_(pid, changes);
   if (r.rejected.length) {
     var bad = String(r.rejected[0].reason || ''), key = bad.split(':')[1] || '';
     return { ok: false, error: bad, field: r.rejected[0].table, received: key ? String(req[key] === undefined ? '' : req[key]).slice(0, 60) : '' };
   }
-  return { ok: true, saved: r.accepted.length, date: day };
+  return { ok: true, saved: r.accepted.length, date: day, summary: report.length ? report.join('\n') : undefined };
 }
 
+
+/** Reads one existing row (as an object) so a partial update can keep the other fields. */
+function existingRow_(table, id, pid) {
+  var sh = sheet_(table), cols = SCHEMA[table], data = sh.getDataRange().getValues();
+  for (var i = 1; i < data.length; i++) if (String(data[i][0]) === id && String(data[i][1]) === pid) {
+    var o = {}; cols.forEach(function (c, j) { o[c] = data[i][j] === '' ? null : data[i][j]; }); return o;
+  }
+  return null;
+}
+
+/**
+ * Rebuilds daily steps and nightly sleep from raw Health records the way the Health app does, so records written by
+ * both the iPhone and the Apple Watch are counted once.
+ * Each record is one line: start | end | value | source   (start/end in ISO 8601 with time, e.g. 2026-12-02T07:15:00+08:00)
+ * Steps: Watch records count in full; iPhone (or other app) records only count for the part of their time not covered
+ * by any Watch record. Sleep: "In Bed" and "Awake" are ignored; if the Watch recorded that night, only Watch records
+ * are used; overlapping periods are merged; the night belongs to the day you woke up (cut-off 6 pm).
+ */
+function healthSamples_(stepsRaw, sleepRaw) {
+  var out = { steps: {}, sleep: {}, today: null };
+  var parseLines = function (raw, kind) {
+    if (raw === undefined || raw === null || raw === '') return [];
+    var items = Array.isArray(raw) ? raw : String(raw).split(/[\r\n]+/), recs = [];
+    for (var i = 0; i < items.length; i++) {
+      var line = String(items[i] || '').trim(); if (!line) continue;
+      var f = line.split('|').map(function (x) { return x.trim(); });
+      if (f.length < 3) return { bad: line };
+      var a = parseIso_(f[0]), b = parseIso_(f[1]);
+      if (!a || !b) return { bad: line };
+      recs.push({ a: a.ms, b: Math.max(b.ms, a.ms), day: a.day, endDay: b.day, endHour: b.hour, value: f[2], src: f.slice(3).join('|'), watch: /watch/i.test(f.slice(3).join('|')) });
+    }
+    return recs;
+  };
+  var st = parseLines(stepsRaw), sl = parseLines(sleepRaw);
+  if (st.bad) return { error: 'steps_samples_format', received: String(st.bad).slice(0, 80) };
+  if (sl.bad) return { error: 'sleep_samples_format', received: String(sl.bad).slice(0, 80) };
+  var union = function (iv) {
+    iv = iv.slice().sort(function (x, y) { return x[0] - y[0]; }); var m = [];
+    iv.forEach(function (x) { if (m.length && x[0] <= m[m.length - 1][1]) m[m.length - 1][1] = Math.max(m[m.length - 1][1], x[1]); else m.push([x[0], x[1]]); });
+    return m;
+  };
+  var covered = function (merged, a, b) { var c = 0; merged.forEach(function (x) { c += Math.max(0, Math.min(b, x[1]) - Math.max(a, x[0])); }); return c; };
+  var byDay = {};
+  st.forEach(function (r) { var n = Number(String(r.value).replace(/[^\d.\-]/g, '')); if (!isFinite(n)) return; r.n = n; (byDay[r.day] = byDay[r.day] || []).push(r); if (!out.today || r.day > out.today) out.today = r.day; });
+  Object.keys(byDay).forEach(function (d) {
+    var list = byDay[d], w = list.filter(function (r) { return r.watch; }), wm = union(w.map(function (r) { return [r.a, r.b]; }));
+    var ws = 0, ps = 0;
+    w.forEach(function (r) { ws += r.n; });
+    list.filter(function (r) { return !r.watch; }).forEach(function (r) {
+      var dur = r.b - r.a;
+      if (dur <= 0) { if (covered(wm, r.a - 1, r.a + 1) === 0) ps += r.n; return; }
+      ps += r.n * (1 - covered(wm, r.a, r.b) / dur);
+    });
+    out.steps[d] = { total: Math.round(ws + ps), watch: Math.round(ws), phone: Math.round(ps) };
+  });
+  // sleep: keep asleep records, group into nights by wake-up day (records ending after 6 pm belong to the next day)
+  var nights = {};
+  sl.forEach(function (r) {
+    var v = String(r.value).toLowerCase();
+    if (/in ?bed|inbed|awake/.test(v) && !/asleep/.test(v)) { if (/awake/.test(v)) r.awake = true; else return; }
+    var key = r.endHour >= 18 ? nextDay_(r.endDay) : r.endDay;
+    (nights[key] = nights[key] || []).push(r);
+  });
+  Object.keys(nights).forEach(function (d) {
+    var all = nights[d], hasWatch = all.some(function (r) { return r.watch && !r.awake; });
+    var use = all.filter(function (r) { return !hasWatch || r.watch; });
+    var asleep = use.filter(function (r) { return !r.awake; });
+    if (!asleep.length) return;
+    var mins = function (list) { return Math.round(union(list.map(function (r) { return [r.a, r.b]; })).reduce(function (a, x) { return a + x[1] - x[0]; }, 0) / 60000); };
+    var stage = function (re) { var l = asleep.filter(function (r) { return re.test(String(r.value).toLowerCase()); }); return l.length ? mins(l) : null; };
+    var n = { asleep: mins(asleep), deep: stage(/deep/), rem: stage(/rem/), core: stage(/core|light/), awake: use.some(function (r) { return r.awake; }) ? mins(use.filter(function (r) { return r.awake; })) : null,
+      bed: new Date(Math.min.apply(null, asleep.map(function (r) { return r.a; }))).toISOString(), wake: new Date(Math.max.apply(null, asleep.map(function (r) { return r.b; }))).toISOString(), from: hasWatch ? 'Apple Watch' : 'iPhone/other' };
+    if (n.asleep > 1200) return;
+    out.sleep[d] = n;
+  });
+  return out;
+}
+/** "2026-12-02T07:15:00+08:00" → ms plus the local day/hour as written (the phone's own time zone). */
+function parseIso_(s) {
+  var m = String(s).match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?\s*(Z|[+\-]\d{2}:?\d{2})?$/);
+  if (!m) return null;
+  var tz = m[5] || 'Z'; if (/^[+\-]\d{4}$/.test(tz)) tz = tz.slice(0, 3) + ':' + tz.slice(3);
+  var ms = Date.parse(m[1] + 'T' + m[2] + ':' + m[3] + ':' + (m[4] || '00') + (tz === 'Z' ? 'Z' : tz));
+  return isNaN(ms) ? null : { ms: ms, day: m[1], hour: Number(m[2]) };
+}
+function nextDay_(d) { var x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); }
 
 /** Parses "start/end" pairs (one per line or a list) and returns merged asleep minutes plus first bedtime and last wake time. */
 function sleepSpans_(v) {
