@@ -1,4 +1,4 @@
-# Health app — v0.7.0 (Phase 6: barcode, photo estimates, reminders), 2 Dec 2026
+# Chichay — v0.7.1 (Phase 6: barcode, photo estimates, reminders), 2 Dec 2026
 
 A personal health and nutrition tracker for two profiles. It runs as a web app (PWA) and as installed apps: an iPhone app that reads Apple Health (Apple Watch) and an Android app that reads Health Connect (Garmin). The data lives in **your own Google Sheet**, reached through **your own Apps Script** backend. Everything here is free to run: no paid services, no API keys in the app.
 
@@ -77,7 +77,7 @@ Things to know:
 - The app uses `gemini-3.5-flash` and falls back to `gemini-2.5-flash`, then `gemini-3.1-flash-lite`. To force one model, add a script property `GEMINI_MODEL`.
 
 ### 3. Reminder notifications (optional; the calendar option works without this)
-**Android app (Samsung):** no setup needed. Go to **Me → Reminders → Turn on alerts on this phone**. The alerts ring even offline. Also set **Settings → Apps → Health → Battery → Unrestricted**, or Samsung may delay them.
+**Android app (Samsung):** no setup needed. Go to **Me → Reminders → Turn on alerts on this phone**. The alerts ring even offline. Also set **Settings → Apps → Chichay → Battery → Unrestricted**, or Samsung may delay them.
 
 **iPhone web app:** a free Cloudflare Worker sends the notifications.
 1. **Make keys:** on your PC, open `https://<your-username>.github.io/<repo>/push-setup.html` and click **Make keys**. Keep that tab open.
@@ -97,7 +97,9 @@ Things to know:
    - Under **Settings → Trigger Events → Add → Cron Triggers**, enter `*/5 * * * *` (every 5 minutes).
    - Copy the Worker's address (it looks like `https://health-reminders.<something>.workers.dev`).
 4. **Apps Script → Script Properties:** add `WORKER_URL` with that address. This makes **Send a test** arrive straight away.
-5. **On the iPhone:** open the Home Screen app, then go to **Me → Reminders → Turn on notifications → Allow**, and tap **Send a test**.
+5. **On the iPhone:** open the Home Screen app, then go to **Me → Reminders → Turn on notifications → Allow**, and tap **Send a test**. The app shows what happened:
+   - "Test sent" means the notification left. If it doesn't appear, check iPhone **Settings → Notifications → Chichay**.
+   - Otherwise it says which setting to fix: a missing Worker setting, a different `PUSH_SECRET`, or mismatched keys.
 
 Notifications arrive within about 5 minutes of the reminder time, as long as the phone has internet. The Cloudflare free plan covers this many times over.
 
@@ -132,7 +134,7 @@ Each later update is the same: copy the new files in, commit and push. The apps 
 ### B. Samsung + Garmin (Android app)
 1. In **Garmin Connect**, turn on **Health Connect** sharing (in its settings, under connected apps). Allow at least Steps, Distance, Calories and Sleep.
 2. On the Samsung, open `https://github.com/<your-username>/<repo>/releases/tag/android-latest` and tap **health-app.apk**. If asked, allow your browser to "install unknown apps".
-3. Open **Health**, paste your `/exec` address, and sign in to the profile with its usual PIN.
+3. Open **Chichay**, paste your `/exec` address, and sign in to the profile with its usual PIN.
 4. Go to **Me → Watch and health data → Connect**, allow everything Health Connect shows, then **Sync now**.
 5. In **Health Connect → Data and access → Steps → Data sources and priority**, move **Garmin Connect to the top**. Do the same for **Sleep**. This makes the phone's own step counter stop competing with the watch. For sleep, the app already prefers Garmin.
 6. The app reads Health Connect when it opens, and again after 10 minutes in use. To update later, open the same release page and install again; you stay signed in.
@@ -140,7 +142,7 @@ Each later update is the same: copy the new files in, commit and push. The apps 
 ### C. iPhone + Apple Watch (iPhone app): **the Phase 5 check**
 1. On your PC, open `https://github.com/<your-username>/<repo>/releases/tag/ios-latest` and download **HealthApp.ipa**.
 2. Install it with **iPASide** using your Apple ID, as you did for Dayframe. On the iPhone, trust it under **Settings → General → VPN & Device Management**. Turn on **Developer Mode** if iOS asks (**Settings → Privacy & Security**).
-3. Open **Health**, connect with your `/exec` address and sign in.
+3. Open **Chichay**, connect with your `/exec` address and sign in.
 4. Go to **Me → Watch and health data**:
    - **If it says "Apple Health · Not connected yet"**, tap **Connect**, turn on all categories, then **Sync now**. ✅ The native route works. Re-install with iPASide every 7 days, before the free signing expires; your data is in the Sheet either way.
    - **If it says "not available", or Connect fails with a message about a missing HealthKit entitlement**, iPASide didn't keep Apple Health access when it signed with your free Apple ID. Use the Shortcut backup below and send me the exact message.

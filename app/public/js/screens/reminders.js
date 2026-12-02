@@ -66,10 +66,10 @@ function RemSheet({ r, onClose }) {
 }
 function Alerts({ count }) {
     const app = useApp(), pid = app.profileId, android = HL.platform() === 'android';
-    const [st, setSt] = useState(null), [busy, setBusy] = useState(''), [err, setErr] = useState('');
+    const [st, setSt] = useState(null), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [msg, setMsg] = useState('');
     const load = async () => setSt(android ? { local: !!(await db.meta(NT.localKey(pid))) } : await NT.webPushState());
     useEffect(() => { load(); }, [pid]);
-    const run = async (what, f) => { setBusy(what); setErr(''); try {
+    const run = async (what, f) => { setBusy(what); setErr(''); setMsg(''); try {
         const r = await f();
         return r;
     }
@@ -89,7 +89,7 @@ function Alerts({ count }) {
                 h("b", null, "Alerts are on"),
                 " for this phone. They ring even without internet."),
             h("div", { className: "lbl xs", style: { lineHeight: 1.5 } },
-                "On Samsung, set Settings \u2192 Apps \u2192 Health \u2192 Battery \u2192 ",
+                "On Samsung, set Settings \u2192 Apps \u2192 Chichay \u2192 Battery \u2192 ",
                 h("b", null, "Unrestricted"),
                 ", or Android may hold alerts back."),
             h("div", { className: "row", style: { gap: 8 } },
@@ -108,7 +108,7 @@ function Alerts({ count }) {
                 h("b", null, "Notifications are on"),
                 " for this phone. They arrive within about 5 minutes of the reminder time, when the phone has internet."),
             h("div", { className: "row", style: { gap: 8 } },
-                h("button", { className: "chip s", disabled: !!busy, onClick: () => run('test', async () => { const r = await NT.sendTest(); app.toast(r.queued ? 'Test queued: it arrives within 5 minutes' : 'Test sent'); }) }, busy === 'test' ? 'Sending…' : 'Send a test'),
+                h("button", { className: "chip s", disabled: !!busy, onClick: () => run('test', async () => { setMsg(await NT.sendTest()); }) }, busy === 'test' ? 'Sending…' : 'Send a test'),
                 h("button", { className: "chip s", disabled: !!busy, onClick: () => run('off', () => NT.turnOffWebPush()) }, "Turn off")));
     else
         body = h("button", { className: "btn2", id: "push-on", disabled: !!busy, onClick: () => run('on', async () => { await NT.turnOnWebPush(); app.toast('Notifications are on'); }) },
@@ -128,5 +128,6 @@ function Alerts({ count }) {
                 h(Icon, { d: I.cal, size: 18 }),
                 "Add reminders to Calendar"),
             h("div", { className: "lbl xs", style: { lineHeight: 1.5 } }, "Most dependable for medication: the phone's own calendar rings even offline. Add them again after you change reminders (remove the old ones first).")),
-        err ? h("div", { className: "err" }, err) : null);
+        msg ? h("div", { className: "sm", style: { lineHeight: 1.5 }, "aria-live": "polite" }, msg) : null,
+        err ? h("div", { className: "err", style: { lineHeight: 1.5 } }, err) : null);
 }

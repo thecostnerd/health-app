@@ -49,7 +49,7 @@ export function Setup({ onSignedIn }: any) {
 
   return <div className="shell"><div className="main" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 32px)' }}>
     <div className="col gap12" style={{ maxWidth: 420, margin: '0 auto' }}>
-      <div className="row" style={{ gap: 10 }}><span className="av" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.fork} /></span><div className="big">Health</div></div>
+      <div className="row" style={{ gap: 10 }}><img src="icons/icon-192.png" alt="" width="44" height="44" style={{ borderRadius: 13 }} /><div className="big">Chichay</div></div>
       {mode === 'connect' ? <div className="card col gap12">
         <div className="sb">Connect to your backend</div>
         <div className="lbl sm">Paste the web app address from Apps Script (Deploy → Manage deployments). It ends in /exec.</div>

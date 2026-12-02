@@ -1,4 +1,4 @@
-// Reminder notifications for the health app — a free Cloudflare Worker.
+// Reminder notifications for Chichay — a free Cloudflare Worker.
 //
 // Every few minutes (Cron Trigger) it asks your Apps Script which reminders are due, then sends each one as a
 // Web Push message to the phones that turned notifications on. Messages are encrypted for each phone
@@ -18,21 +18,23 @@ export default {
       if (!env.PUSH_SECRET || req.headers.get('x-push-secret') !== env.PUSH_SECRET) return new Response('forbidden', { status: 403 });
       return Response.json(await run(env));
     }
-    return new Response('Health app notifications: running.', { headers: { 'content-type': 'text/plain' } });
+    return new Response('Chichay notifications: running.', { headers: { 'content-type': 'text/plain' } });
   },
 };
 
 export async function run(env, fetcher = fetch) {
+  for (const k of ['APPS_SCRIPT_URL', 'PUSH_SECRET', 'VAPID_PRIVATE_JWK']) if (!env[k]) return { ok: false, error: 'missing_setting', detail: k + ' is not set on the Worker' };
+  try { const j = JSON.parse(env.VAPID_PRIVATE_JWK); if (!j.d || !j.x || !j.y) throw new Error(); } catch (e) { return { ok: false, error: 'bad_key', detail: 'VAPID_PRIVATE_JWK is not the {"kty":"EC",...} text from push-setup.html' }; }
   const due = await callScript(env, { action: 'pushDue', secret: env.PUSH_SECRET }, fetcher);
-  if (!due || !due.ok) return { ok: false, error: (due && due.error) || 'apps_script' };
+  if (!due || !due.ok) return { ok: false, error: (due && due.error) || 'apps_script', detail: due && due.detail };
   const gone = [], failed = []; let sent = 0;
   for (const it of due.items || []) {
     try {
       const r = await sendPush(it, JSON.stringify(it.payload), env, fetcher);
       if (r.status === 404 || r.status === 410) gone.push(it.endpoint);
       else if (r.status >= 200 && r.status < 300) sent++;
-      else failed.push(it.endpoint.slice(0, 40) + ' ' + r.status);
-    } catch (e) { failed.push(String(e && e.message || e)); }
+      else failed.push({ to: new URL(it.endpoint).host, status: r.status, reply: (await r.text().catch(() => '')).slice(0, 160) });
+    } catch (e) { failed.push({ to: '', status: 0, reply: String(e && e.message || e).slice(0, 160) }); }
   }
   if (gone.length) await callScript(env, { action: 'pushResult', secret: env.PUSH_SECRET, gone }, fetcher);
   return { ok: true, due: (due.items || []).length, sent, gone: gone.length, failed };
@@ -40,7 +42,8 @@ export async function run(env, fetcher = fetch) {
 
 async function callScript(env, body, fetcher) {
   const r = await fetcher(env.APPS_SCRIPT_URL, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
-  try { return await r.json(); } catch (e) { return { ok: false, error: 'apps_script_http_' + r.status }; }
+  const text = await r.text();
+  try { return JSON.parse(text); } catch (e) { return { ok: false, error: 'apps_script_reply', detail: 'HTTP ' + r.status + ': ' + text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 160) }; }
 }
 
 // ---------- Web Push ----------

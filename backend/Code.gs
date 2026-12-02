@@ -83,7 +83,9 @@ function handle_(req) {
   if (a === 'pushConfig') { var pp = PropertiesService.getScriptProperties(); return { ok: true, publicKey: pp.getProperty('VAPID_PUBLIC') || '', worker: !!pp.getProperty('WORKER_URL') }; }
   if (a === 'pushSubscribe') return withLock_(function () { return pushSubscribe_(s.profile_id, req.sub, req.device); });
   if (a === 'pushUnsubscribe') return withLock_(function () { return { ok: true, removed: deleteWhere_('_push', 'endpoint', String(req.endpoint || '')) }; });
-  if (a === 'pushTest') return withLock_(function () { return pushTest_(s.profile_id); });
+  // Queue the test inside the lock, but call the Worker after releasing it: the Worker immediately calls back
+  // (pushDue), which needs the same lock.
+  if (a === 'pushTest') { var qt = withLock_(function () { return pushQueueTest_(s.profile_id); }); return qt.ok ? pushKickWorker_() : qt; }
   throw new Error('unknown_action');
 }
 
@@ -349,15 +351,26 @@ function pushSubscribe_(pid, sub, device) {
   sh.appendRow([String(sub.endpoint), pid, String(sub.keys.p256dh), String(sub.keys.auth), String(device || '').slice(0, 80), now_(), '']);
   return { ok: true };
 }
-function pushTest_(pid) {
+function pushQueueTest_(pid) {
   var props = PropertiesService.getScriptProperties();
   if (!props.getProperty('VAPID_PUBLIC')) return { ok: false, error: 'not_configured' };
+  if (!rows_('_push').some(function (r) { return r.profile_id === pid; })) return { ok: false, error: 'no_subscription' };
   var tests = JSON.parse(props.getProperty('PUSH_TESTS') || '[]'); if (tests.indexOf(pid) < 0) tests.push(pid);
   props.setProperty('PUSH_TESTS', JSON.stringify(tests));
-  var url = props.getProperty('WORKER_URL');
+  return { ok: true };
+}
+/** Ask the Worker to send now, and pass its answer back so the app can show what happened. */
+function pushKickWorker_() {
+  var props = PropertiesService.getScriptProperties(), url = props.getProperty('WORKER_URL');
   if (!url) return { ok: true, queued: true };
-  var r = UrlFetchApp.fetch(String(url).replace(/\/+$/, '') + '/run', { method: 'post', headers: { 'x-push-secret': props.getProperty('PUSH_SECRET') || '' }, muteHttpExceptions: true });
-  return { ok: r.getResponseCode() === 200, queued: r.getResponseCode() !== 200, worker: r.getResponseCode() };
+  var r;
+  try { r = UrlFetchApp.fetch(String(url).replace(/\/+$/, '') + '/run', { method: 'post', headers: { 'x-push-secret': props.getProperty('PUSH_SECRET') || '' }, muteHttpExceptions: true }); }
+  catch (e) { return { ok: false, error: 'worker_unreachable', detail: String(e && e.message || e).slice(0, 200) }; }
+  var code = r.getResponseCode(), text = r.getContentText(), body = null;
+  try { body = JSON.parse(text); } catch (e) { body = null; }
+  if (code === 403) return { ok: false, error: 'worker_secret' };
+  if (code !== 200 || !body) return { ok: false, error: 'worker_http_' + code, detail: String(text).slice(0, 200) };
+  return { ok: !!body.ok, worker: code, result: body, error: body.ok ? undefined : 'worker_' + (body.error || 'failed'), detail: body.detail };
 }
 /** Reminders whose time fell in (last run, now], at most 15 minutes back, plus any test requests. */
 function pushDue_(now) {

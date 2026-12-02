@@ -265,3 +265,29 @@ test('reminder notifications: due in Manila time, right weekdays and dates, test
   assert.equal(g.sheets._push.data.length, 2);
   assert.equal(g.call({ action: 'pushUnsubscribe', token: a.token, endpoint: 'https://web.push.apple.com/1' }).removed, 1);
 });
+
+test('Send a test: the Worker can call back into the script (no lock held), and its answer reaches the app', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  Object.assign(g.props, { VAPID_PUBLIC: 'BPUB', PUSH_SECRET: 'sec-sec-sec-sec', WORKER_URL: 'https://health-reminders.me.workers.dev/' });
+  assert.equal(g.call({ action: 'pushTest', token: a.token }).error, 'no_subscription');
+  g.call({ action: 'pushSubscribe', token: a.token, sub: { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: 'P', auth: 'A' } } });
+  let seen = null;
+  // stand-in Worker: on /run it immediately asks the script what's due, like worker.js does
+  g.setFetch((url, opt) => {
+    assert.equal(url, 'https://health-reminders.me.workers.dev/run'); assert.equal(opt.headers['x-push-secret'], 'sec-sec-sec-sec');
+    const due = g.call({ action: 'pushDue', secret: 'sec-sec-sec-sec' });
+    seen = due;
+    return { code: 200, body: JSON.stringify({ ok: true, due: due.items.length, sent: due.items.length, gone: 0, failed: [] }) };
+  });
+  const r = g.call({ action: 'pushTest', token: a.token });
+  assert.equal(seen.ok, true, 'the callback must not hit the lock: ' + JSON.stringify(seen));
+  assert.equal(seen.items[0].payload.tag, 'test');
+  assert.equal(r.ok, true); assert.equal(r.result.sent, 1);
+  // Worker reports Apple's refusal → passed through
+  g.setFetch(() => ({ code: 200, body: JSON.stringify({ ok: true, due: 1, sent: 0, gone: 0, failed: [{ to: 'web.push.apple.com', status: 403, reply: '{"reason":"BadJwtToken"}' }] }) }));
+  assert.equal(g.call({ action: 'pushTest', token: a.token }).result.failed[0].reply, '{"reason":"BadJwtToken"}');
+  // wrong secret on the Worker side
+  g.setFetch(() => ({ code: 403, body: 'forbidden' }));
+  assert.equal(g.call({ action: 'pushTest', token: a.token }).error, 'worker_secret');
+});

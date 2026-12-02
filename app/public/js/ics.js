@@ -25,7 +25,7 @@ function addDays(d, n) { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.ge
 const dow = (d) => (new Date(d + 'T12:00:00Z').getUTCDay() + 6) % 7;
 export function buildICS(rows, today, now = new Date()) {
     const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Personal health app//Reminders//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Health reminders'];
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Chichay//Reminders//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Chichay reminders'];
     for (const r of rows) {
         if (!r || r.deleted || !r.enabled || !/^\d\d:\d\d/.test(String(r.time)))
             continue;
@@ -44,7 +44,7 @@ export function buildICS(rows, today, now = new Date()) {
         const hm = String(r.time).slice(0, 5).replace(':', '');
         const by = DAYS.filter((_, i) => days[i] === '1');
         const rule = by.length === 7 ? 'FREQ=DAILY' : 'FREQ=WEEKLY;BYDAY=' + by.join(',');
-        lines.push('BEGIN:VEVENT', 'UID:' + esc(r.id) + '@health-app', 'DTSTAMP:' + stamp, 'DTSTART:' + ymd(start) + 'T' + hm + '00', 'DURATION:PT5M', 'RRULE:' + rule + (r.end ? ';UNTIL=' + ymd(String(r.end)) + 'T235959' : ''), 'SUMMARY:' + esc(r.title), 'DESCRIPTION:' + esc('Reminder from your health app'), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(r.title), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
+        lines.push('BEGIN:VEVENT', 'UID:' + esc(r.id) + '@health-app', 'DTSTAMP:' + stamp, 'DTSTART:' + ymd(start) + 'T' + hm + '00', 'DURATION:PT5M', 'RRULE:' + rule + (r.end ? ';UNTIL=' + ymd(String(r.end)) + 'T235959' : ''), 'SUMMARY:' + esc(r.title), 'DESCRIPTION:' + esc('Reminder from Chichay'), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(r.title), 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
     }
     lines.push('END:VCALENDAR');
     return lines.map(fold).join('\r\n') + '\r\n';

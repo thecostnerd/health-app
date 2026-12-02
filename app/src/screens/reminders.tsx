@@ -49,20 +49,20 @@ function RemSheet({ r, onClose }: any) {
 /** How reminders reach you on this phone. */
 function Alerts({ count }: any) {
   const app = useApp(), pid = app.profileId, android = HL.platform() === 'android';
-  const [st, setSt] = useState<any>(null), [busy, setBusy] = useState(''), [err, setErr] = useState('');
+  const [st, setSt] = useState<any>(null), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [msg, setMsg] = useState('');
   const load = async () => setSt(android ? { local: !!(await db.meta(NT.localKey(pid))) } : await NT.webPushState());
   useEffect(() => { load(); }, [pid]);
-  const run = async (what: string, f: () => Promise<any>) => { setBusy(what); setErr(''); try { const r = await f(); return r; } catch (e: any) { setErr(String(e && e.message || e)); } finally { setBusy(''); load(); } };
+  const run = async (what: string, f: () => Promise<any>) => { setBusy(what); setErr(''); setMsg(''); try { const r = await f(); return r; } catch (e: any) { setErr(String(e && e.message || e)); } finally { setBusy(''); load(); } };
   if (!st) return null;
   let body: any = null;
   if (android) body = st.local ? <div className="col gap8"><div className="sm"><b>Alerts are on</b> for this phone. They ring even without internet.</div>
-      <div className="lbl xs" style={{ lineHeight: 1.5 }}>On Samsung, set Settings → Apps → Health → Battery → <b>Unrestricted</b>, or Android may hold alerts back.</div>
+      <div className="lbl xs" style={{ lineHeight: 1.5 }}>On Samsung, set Settings → Apps → Chichay → Battery → <b>Unrestricted</b>, or Android may hold alerts back.</div>
       <div className="row" style={{ gap: 8 }}><button className="chip s" disabled={!!busy} onClick={() => run('re', async () => { const r = await NT.scheduleLocal(pid, true); app.toast(r.scheduled + ' alarm' + (r.scheduled === 1 ? '' : 's') + ' set'); })}>Re-set alarms</button><button className="chip s" disabled={!!busy} onClick={() => run('off', () => NT.stopLocal(pid))}>Turn off</button></div></div>
     : <button className="btn2" disabled={!!busy} onClick={() => run('on', async () => { const r = await NT.scheduleLocal(pid, true); app.toast(r.scheduled + ' alarm' + (r.scheduled === 1 ? '' : 's') + ' set on this phone'); })}><Icon d={I.bell} size={18} />{busy ? 'Setting alarms…' : 'Turn on alerts on this phone'}</button>;
   else if (!st.supported) body = <div className="sm" style={{ lineHeight: 1.5 }}>{st.reason === 'homescreen' ? 'On iPhone, notifications only work in the Home Screen app: in Safari tap Share → Add to Home Screen, then open it from there (iOS 16.4 or later).' : 'This browser can\'t receive notifications. Use the calendar option below.'}</div>;
   else if (!st.configured) body = <div className="sm" style={{ lineHeight: 1.5 }}>Phone notifications need a one-time setup: keys in your Apps Script and a free Cloudflare Worker that sends them (README, Phase 6). Until then, use the calendar option below.</div>;
   else if (st.subscribed && st.permission === 'granted') body = <div className="col gap8"><div className="sm"><b>Notifications are on</b> for this phone. They arrive within about 5 minutes of the reminder time, when the phone has internet.</div>
-      <div className="row" style={{ gap: 8 }}><button className="chip s" disabled={!!busy} onClick={() => run('test', async () => { const r = await NT.sendTest(); app.toast(r.queued ? 'Test queued: it arrives within 5 minutes' : 'Test sent'); })}>{busy === 'test' ? 'Sending…' : 'Send a test'}</button><button className="chip s" disabled={!!busy} onClick={() => run('off', () => NT.turnOffWebPush())}>Turn off</button></div></div>;
+      <div className="row" style={{ gap: 8 }}><button className="chip s" disabled={!!busy} onClick={() => run('test', async () => { setMsg(await NT.sendTest()); })}>{busy === 'test' ? 'Sending…' : 'Send a test'}</button><button className="chip s" disabled={!!busy} onClick={() => run('off', () => NT.turnOffWebPush())}>Turn off</button></div></div>;
   else body = <button className="btn2" id="push-on" disabled={!!busy} onClick={() => run('on', async () => { await NT.turnOnWebPush(); app.toast('Notifications are on'); })}><Icon d={I.bell} size={18} />{busy ? 'Turning on…' : 'Turn on notifications'}</button>;
   return <div className="card col gap12">
     <div className="row between"><span className="h2" style={{ fontSize: 16 }}>Alerts</span><span className="lbl sm">{count} active reminder{count === 1 ? '' : 's'}</span></div>
@@ -71,6 +71,7 @@ function Alerts({ count }: any) {
       <button className="btn2" id="ics" disabled={!count || !!busy} onClick={() => run('ics', async () => { const how = await NT.downloadCalendar(pid); if (how !== 'cancelled') app.toast(how === 'shared' ? 'Choose Calendar to add them' : 'Calendar file saved: open it to add the reminders'); })}><Icon d={I.cal} size={18} />Add reminders to Calendar</button>
       <div className="lbl xs" style={{ lineHeight: 1.5 }}>Most dependable for medication: the phone's own calendar rings even offline. Add them again after you change reminders (remove the old ones first).</div>
     </div>
-    {err ? <div className="err">{err}</div> : null}
+    {msg ? <div className="sm" style={{ lineHeight: 1.5 }} aria-live="polite">{msg}</div> : null}
+    {err ? <div className="err" style={{ lineHeight: 1.5 }}>{err}</div> : null}
   </div>;
 }

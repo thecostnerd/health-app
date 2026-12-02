@@ -16,10 +16,10 @@ jobs:
     timeout-minutes: 45
     defaults: { run: { working-directory: native } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: 21 }
       - run: npm install --no-audit --no-fund
       - run: bash scripts/prepare-web.sh
@@ -63,7 +63,7 @@ jobs:
             ./gradlew --no-daemon assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk ../health-app.apk
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with: { name: health-app-android, path: native/health-app.apk, retention-days: 30 }
       - name: Publish (release "android-latest")
         env: { GH_TOKEN: '${{ github.token }}' }

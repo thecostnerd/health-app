@@ -1,8 +1,8 @@
 {
   "appId": "ph.personal.healthapp",
-  "appName": "Health",
+  "appName": "Chichay",
   "webDir": "www",
-  "ios": { "contentInset": "never", "scheme": "Health" },
+  "ios": { "contentInset": "never", "scheme": "Chichay" },
   "android": { "allowMixedContent": false },
   "plugins": { "SystemBars": { "insetsHandling": "css" } }
 }

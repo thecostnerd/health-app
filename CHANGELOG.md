@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 — 2 Dec 2026
+- **Renamed to Chichay**: the Home Screen name, the app title, the setup screen (now with the app icon), the Android app name, calendar exports and the privacy page. Internal IDs are unchanged, so backups and Android updates keep working.
+- **Fixed "Send a test" doing nothing.** Apps Script called the Worker while still holding its lock, and the Worker's immediate call back had to wait for that same lock. The test is now queued inside the lock and the Worker is called after it's released. The test harness's lock now behaves like the real one, and a new test covers this.
+- **The test result says what happened**: sent to N phones; no phone signed up; the push service refused (with Apple's reason, e.g. mismatched keys); a missing or wrong Worker setting; a `PUSH_SECRET` mismatch; or Apps Script can't reach the Worker.
+- The Worker checks its own settings first and passes Apple's reply back.
+
 ## 0.7.0 — 2 Dec 2026 (Phase 6)
 - **Barcode scanning** (+ → Scan barcode):
   - Live camera, with the app's own EAN-13/UPC-A/EAN-8 reader (iPhone Safari has none built in); Android uses its built-in reader when there is one.

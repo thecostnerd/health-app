@@ -62,8 +62,39 @@ export async function turnOffWebPush() {
         await sub.unsubscribe();
     }
 }
-export async function sendTest() { const r = await api({ action: 'pushTest' }); if (!r.ok)
-    throw new Error(r.error === 'not_configured' ? 'Notifications aren\'t set up on your Apps Script yet.' : r.error); return r; }
+export async function sendTest() {
+    const r = await api({ action: 'pushTest' });
+    return explainTest(r);
+}
+export function explainTest(r) {
+    const why = {
+        not_configured: 'Notifications aren\'t set up on your Apps Script yet: VAPID_PUBLIC is missing from Script Properties.',
+        no_subscription: 'This profile has no phone signed up. Tap "Turn off", then "Turn on notifications" again.',
+        worker_secret: 'The Worker refused the request: PUSH_SECRET is different in Apps Script and in Cloudflare. Copy the same value into both.',
+        worker_unreachable: 'Apps Script couldn\'t reach the Worker. Check WORKER_URL in Script Properties (the https://….workers.dev address).',
+        worker_forbidden: 'The Worker\'s PUSH_SECRET doesn\'t match the one in Apps Script. Copy the same value into both.',
+        worker_missing_setting: 'A Worker setting is missing',
+        worker_bad_key: 'The Worker\'s VAPID_PRIVATE_JWK isn\'t right',
+        worker_apps_script_reply: 'The Worker couldn\'t read Apps Script\'s answer. Check APPS_SCRIPT_URL on the Worker (your /exec address, deployed for "Anyone")',
+    };
+    if (!r.ok) {
+        const base = why[r.error] || (r.error && /^worker_http_/.test(r.error) ? 'The Worker answered with an error (' + r.error.slice(12) + '). Check WORKER_URL and that the Worker is deployed.' : 'Test failed: ' + (r.error || 'unknown'));
+        throw new Error(base + (r.detail ? ': ' + r.detail : r.error && why[r.error] && /missing_setting|bad_key|apps_script_reply/.test(r.error) ? '.' : ''));
+    }
+    if (r.queued)
+        return 'Test queued: it arrives within 5 minutes (add WORKER_URL in Apps Script to send it straight away).';
+    const res = r.result || {};
+    if (res.failed && res.failed.length) {
+        const f = res.failed[0], reply = String(f.reply || '');
+        const hint = /BadJwtToken|VapidPkHashMismatch|UnauthorizedRegistration/i.test(reply) || f.status === 403
+            ? ' The keys don\'t match: VAPID_PUBLIC in Apps Script and VAPID_PRIVATE_JWK in Cloudflare must come from the same "Make keys" click. Fix them, then Turn off and Turn on notifications again.'
+            : /BadSubject|subject/i.test(reply) ? ' Set VAPID_SUBJECT on the Worker to mailto: plus your email.' : '';
+        throw new Error((f.to || 'The push service') + ' refused the test (' + f.status + (reply ? ': ' + reply : '') + ').' + hint);
+    }
+    if (!res.due)
+        return 'No phone was due a test. Tap "Turn off", then "Turn on notifications" again, and send another test.';
+    return 'Test sent to ' + res.sent + ' phone' + (res.sent === 1 ? '' : 's') + '. If nothing appears within a minute, check iPhone Settings → Notifications → Chichay.';
+}
 const LN = () => { const cap = window.Capacitor; return cap && (typeof cap.registerPlugin === 'function' ? cap.registerPlugin('LocalNotifications') : cap.Plugins && cap.Plugins.LocalNotifications); };
 const CAT = { medication: 'Medication', supplements: 'Supplements', water: 'Water', meals: 'Meals', weight: 'Weight', waist: 'Waist', exercise: 'Exercise', walk: 'Walk', other: 'Reminder' };
 function idFor(id, day) { let h = 0; for (const ch of String(id))
@@ -122,11 +153,11 @@ export async function refreshLocal(pid) { if (HL.platform() === 'android' && (aw
 export async function downloadCalendar(pid) {
     const text = buildICS(await db.all('reminders', pid), C.today());
     const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });
-    const file = new File([blob], 'health-reminders.ics', { type: 'text/calendar' });
+    const file = new File([blob], 'chichay-reminders.ics', { type: 'text/calendar' });
     const nav = navigator;
     if (nav.canShare && nav.canShare({ files: [file] }) && isIOS()) {
         try {
-            await nav.share({ files: [file], title: 'Health reminders' });
+            await nav.share({ files: [file], title: 'Chichay reminders' });
             return 'shared';
         }
         catch (e) {
@@ -136,7 +167,7 @@ export async function downloadCalendar(pid) {
     }
     const url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url;
-    a.download = 'health-reminders.ics';
+    a.download = 'chichay-reminders.ics';
     document.body.appendChild(a);
     a.click();
     a.remove();

@@ -18,14 +18,16 @@ function makeSheet(name) {
   return sh;
 }
 function createGas(codePath) {
-  const sheets = {}, props = {}, logs = [], cache = {}, fetches = [];
+  const sheets = {}, props = {}, logs = [], cache = {}, fetches = [], lockState = { held: false };
   let fetchImpl = () => ({ code: 404, body: '' });
   const ss = { getId: () => 'SHEET', getName: () => 'Health App', getSheetByName: (n) => sheets[n] || null, insertSheet: (n) => (sheets[n] = makeSheet(n)) };
   const ctx = {
     console, Date, JSON, Math, String, Number, Array, Object, Error, isFinite, isNaN, RegExp,
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: (k) => { delete props[k]; } }) },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    // One script-wide lock, like Apps Script. Asking for it while it's held fails (in real Apps Script the second
+    // request waits until it times out), which is how a request that calls back into the script would stall.
+    LockService: { getScriptLock: () => ({ waitLock() { if (lockState.held) throw new Error('Lock timeout: another request holds the lock'); lockState.held = true; }, releaseLock() { lockState.held = false; } }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },

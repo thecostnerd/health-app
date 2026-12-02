@@ -13,3 +13,11 @@ test('Android app alarms: one weekly alarm per chosen day, Sunday = 1 as Android
   assert.ok(s.every((x) => Number.isInteger(x.id) && x.id > 0 && x.id < 2 ** 31 && x.schedule.allowWhileIdle));
   assert.notEqual(s[0].id, s[1].id);
 });
+test('test-notification results are explained in plain language', () => {
+  assert.match(N.explainTest({ ok: true, result: { ok: true, due: 1, sent: 1, failed: [] } }), /Test sent to 1 phone\./);
+  assert.match(N.explainTest({ ok: true, result: { ok: true, due: 0, sent: 0, failed: [] } }), /Turn on notifications" again/);
+  assert.throws(() => N.explainTest({ ok: true, result: { ok: true, due: 1, sent: 0, failed: [{ to: 'web.push.apple.com', status: 403, reply: '{"reason":"BadJwtToken"}' }] } }), /web\.push\.apple\.com refused the test \(403.*same "Make keys" click/);
+  assert.throws(() => N.explainTest({ ok: false, error: 'worker_secret' }), /PUSH_SECRET is different/);
+  assert.throws(() => N.explainTest({ ok: false, error: 'worker_missing_setting', detail: 'VAPID_PRIVATE_JWK is not set on the Worker' }), /A Worker setting is missing: VAPID_PRIVATE_JWK/);
+  assert.match(N.explainTest({ ok: true, queued: true }), /within 5 minutes/);
+});

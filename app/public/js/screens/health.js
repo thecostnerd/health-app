@@ -129,7 +129,7 @@ export function HealthSettings() {
                     " in the Garmin Connect app, turn on Health Connect sharing (Settings \u2192 Connected apps \u2192 Health Connect). Then, in Health Connect, put ",
                     h("b", null, "Garmin Connect first"),
                     " under Data and access \u2192 Steps (and Sleep) \u2192 Data sources and priority, so the phone's own step counter isn't counted instead."),
-                h("button", { className: "btn2", onClick: () => HL.plug().openHealthConnectSettings() }, "Open Health Connect settings")) : h("div", { className: "lbl sm", style: { lineHeight: 1.5 } }, "Apple Watch data comes through the Health app. To change what this app may read: Health app \u2192 your picture \u2192 Apps \u2192 Health app (this app). The app reads when you open it, and again after 10 minutes in use."),
+                h("button", { className: "btn2", onClick: () => HL.plug().openHealthConnectSettings() }, "Open Health Connect settings")) : h("div", { className: "lbl sm", style: { lineHeight: 1.5 } }, "Apple Watch data comes through the Health app. To change what this app may read: Health app \u2192 your picture \u2192 Apps \u2192 Chichay. The app reads when you open it, and again after 10 minutes in use."),
             st.on ? h("button", { className: "link", style: { alignSelf: 'flex-start' }, onClick: async () => { await HL.disconnect(pid); load(); } }, "Stop syncing on this phone") : null) : h("div", { className: "card col gap8" },
             h("div", { className: "h2", style: { fontSize: 16 } }, "Getting watch data into the web app"),
             h("div", { className: "sm", style: { lineHeight: 1.55 } },
