@@ -277,13 +277,8 @@ function ingest_(pid, req) {
   // Days rebuilt from raw Health records (steps_samples / sleep_samples). Each record carries its own local time, so
   // the result never depends on the Apps Script project's time zone, and past days are repaired when re-sent.
   var fromSamples = healthSamples_(req.steps_samples, req.sleep_samples);
-  var phoneFirst = /iphone|phone/i.test(String(req.steps_priority || ''));
   if (fromSamples.error) return { ok: false, error: fromSamples.error, received: fromSamples.received || '' };
   if (!req.date && fromSamples.today) day = fromSamples.today;
-  // "In the last N days" starts at this time N days ago, so the oldest day in the records is only partly covered:
-  // skip it (when more than one day was sent). Days after the phone's "today" are ignored.
-  var trim = function (o) { var ks = Object.keys(o).sort(); if (ks.length > 1) delete o[ks[0]]; Object.keys(o).forEach(function (d) { if (d > day) delete o[d]; }); };
-  trim(fromSamples.steps); trim(fromSamples.sleep);
   var act = { id: 'act-shortcut-' + pid + '-' + day, date: day, source: 'shortcut', steps: num(req.steps), distance_m: num(req.distance_m), active_kcal: num(req.active_kcal), exercise_min: num(req.exercise_min), synced_at: t, updated_at: t, deleted: false };
   if ([act.steps, act.distance_m, act.active_kcal, act.exercise_min].some(function (v) { return v !== null; })) changes.activity_daily = [act];
   var sd = /^\d{4}-\d{2}-\d{2}$/.test(String(req.sleep_date || '')) ? String(req.sleep_date) : day;
@@ -301,10 +296,8 @@ function ingest_(pid, req) {
     var id = 'act-shortcut-' + pid + '-' + d, cur = (changes.activity_daily || []).filter(function (x) { return x.id === id; })[0];
     if (!cur) { var ex = existingRow_('activity_daily', id, pid) || {}; var keep = function (k) { var v = ex[k]; return v === null || v === undefined || v === '' || isNaN(Number(v)) ? null : Number(v); };
       cur = { id: id, date: d, source: 'shortcut', steps: null, distance_m: keep('distance_m'), active_kcal: keep('active_kcal'), exercise_min: keep('exercise_min') }; changes.activity_daily = (changes.activity_daily || []).concat([cur]); }
-    var sx = fromSamples.steps[d], used = phoneFirst ? sx.alt : sx.total;
-    cur.steps = used; cur.synced_at = t; cur.updated_at = t; cur.deleted = false;
-    var bySrc = (fromSamples.stepSources || {})[d] || {};
-    report.push(d + ': ' + used + ' steps saved (' + (phoneFirst ? 'iPhone first' : 'Watch first') + ') · Watch ' + sx.watch + ' + other ' + sx.phone + ' · split method ' + sx.split + ' · iPhone first ' + sx.alt + ' · raw by source: ' + Object.keys(bySrc).map(function (k) { return k + ' ' + Math.round(bySrc[k]); }).join(', '));
+    cur.steps = fromSamples.steps[d].total; cur.synced_at = t; cur.updated_at = t; cur.deleted = false;
+    report.push(d + ': ' + fromSamples.steps[d].total + ' steps (Watch ' + fromSamples.steps[d].watch + ' + iPhone-only ' + fromSamples.steps[d].phone + ')');
   });
   Object.keys(fromSamples.sleep).forEach(function (d) {
     var n = fromSamples.sleep[d], id = 'slp-shortcut-' + pid + '-' + d;
@@ -312,8 +305,7 @@ function ingest_(pid, req) {
     changes.sleep_daily = (changes.sleep_daily || []).filter(function (x) { return x.id !== id; }).concat([row]);
     report.push(d + ': slept ' + Math.floor(n.asleep / 60) + ' h ' + ('0' + (n.asleep % 60)).slice(-2) + ' m from ' + n.from);
   });
-  if (fromSamples.sleepInfo) report.push(fromSamples.sleepInfo);
-  if (!changes.activity_daily && !changes.sleep_daily) return { ok: false, error: 'nothing_to_save', summary: report.join('\n') };
+  if (!changes.activity_daily && !changes.sleep_daily) return { ok: false, error: 'nothing_to_save' };
   var r = push_(pid, changes);
   if (r.rejected.length) {
     var bad = String(r.rejected[0].reason || ''), key = bad.split(':')[1] || '';
@@ -351,7 +343,7 @@ function healthSamples_(stepsRaw, sleepRaw) {
       if (f.length < 3) return { bad: line };
       var a = parseIso_(f[0]), b = parseIso_(f[1]);
       if (!a || !b) return { bad: line };
-      recs.push({ a: a.ms, b: Math.max(b.ms, a.ms), off: a.off, day: a.day, endDay: b.day, endHour: b.hour, value: f[2], src: f.slice(3).join('|'), watch: /watch/i.test(f.slice(3).join('|')) });
+      recs.push({ a: a.ms, b: Math.max(b.ms, a.ms), day: a.day, endDay: b.day, endHour: b.hour, value: f[2], src: f.slice(3).join('|'), watch: /watch/i.test(f.slice(3).join('|')) });
     }
     return recs;
   };
@@ -364,58 +356,21 @@ function healthSamples_(stepsRaw, sleepRaw) {
     return m;
   };
   var covered = function (merged, a, b) { var c = 0; merged.forEach(function (x) { c += Math.max(0, Math.min(b, x[1]) - Math.max(a, x[0])); }); return c; };
-  // Health-style merge: cut time into slices at every record edge and at local midnight; in each slice use only the
-  // top-ranked device that recorded steps then (its records prorated to the slice). Done both ways (Watch first,
-  // iPhone first) because the Health app follows your own Data Sources order.
-  var recs = [];
-  st.forEach(function (r) { var n = Number(String(r.value).replace(/[^\d.\-]/g, '')); if (!isFinite(n)) return; r.n = n; recs.push(r); if (!out.today || r.day > out.today) out.today = r.day; });
-  var dayOf = function (ms, off) { return new Date(ms + off * 60000).toISOString().slice(0, 10); };
-  // Every source gets its own rank (Watch, then iPhones, then other apps; ties by name), so in any moment only ONE
-  // source counts, like the Health app, even when an iPhone and a third-party app both recorded the same walk.
-  var tier = function (src, watchFirst) { var w = /watch/i.test(src), ph = /iphone|\bip ?\d|ipad/i.test(src); return w ? (watchFirst ? 0 : 1) : ph ? (watchFirst ? 1 : 0) : 2; };
-  var srcNames = {}; recs.forEach(function (r) { srcNames[r.src || '(no source)'] = 1; });
-  var srcList = Object.keys(srcNames).sort();
-  out.stepSources = {};
-  recs.forEach(function (r) { var d = r.day, k = r.src || '(no source)'; out.stepSources[d] = out.stepSources[d] || {}; out.stepSources[d][k] = (out.stepSources[d][k] || 0) + r.n; });
-  // strict: a record that overlaps a higher-ranked source's record at all is dropped whole (its steps were most likely
-  // taken during that overlap, which the higher-ranked source already counted).
-  var merge = function (watchFirst, strict) {
-    var rank = function (r) { var k = r.src || '(no source)'; return tier(k, watchFirst) * 1000 + srcList.indexOf(k); };
-    var cuts = {}, res = {};
-    var use = strict ? recs.filter(function (r) { return !recs.some(function (q) { return rank(q) < rank(r) && q.a < r.b && q.b > r.a; }); }) : recs;
-    use.forEach(function (r) {
-      cuts[r.a] = 1; cuts[r.b] = 1;
-      for (var d = dayOf(r.a, r.off); ; ) { var mid = Date.parse(d + 'T00:00:00Z') + 864e5 - r.off * 60000; if (mid >= r.b) break; if (mid > r.a) cuts[mid] = 1; d = dayOf(mid, r.off); }
+  var byDay = {};
+  st.forEach(function (r) { var n = Number(String(r.value).replace(/[^\d.\-]/g, '')); if (!isFinite(n)) return; r.n = n; (byDay[r.day] = byDay[r.day] || []).push(r); if (!out.today || r.day > out.today) out.today = r.day; });
+  Object.keys(byDay).forEach(function (d) {
+    var list = byDay[d], w = list.filter(function (r) { return r.watch; }), wm = union(w.map(function (r) { return [r.a, r.b]; }));
+    var ws = 0, ps = 0;
+    w.forEach(function (r) { ws += r.n; });
+    list.filter(function (r) { return !r.watch; }).forEach(function (r) {
+      var dur = r.b - r.a;
+      if (dur <= 0) { if (covered(wm, r.a - 1, r.a + 1) === 0) ps += r.n; return; }
+      ps += r.n * (1 - covered(wm, r.a, r.b) / dur);
     });
-    var ts = Object.keys(cuts).map(Number).sort(function (x, y) { return x - y; });
-    for (var i = 0; i + 1 < ts.length; i++) {
-      var t0 = ts[i], t1 = ts[i + 1], on = use.filter(function (r) { return r.b > r.a && r.a <= t0 && r.b >= t1; });
-      if (!on.length) continue;
-      var best = Math.min.apply(null, on.map(rank));
-      on.filter(function (r) { return rank(r) === best; }).forEach(function (r) {
-        var d = dayOf(t0, r.off), v = r.n * (t1 - t0) / (r.b - r.a);
-        res[d] = res[d] || { total: 0, watch: 0, phone: 0 }; res[d].total += v; res[d][r.watch ? 'watch' : 'phone'] += v;
-      });
-    }
-    use.filter(function (r) { return r.b <= r.a; }).forEach(function (r) {   // instant records: count unless a higher-ranked device covers that moment
-      var higher = use.some(function (q) { return q.b > q.a && q.a <= r.a && q.b >= r.a && rank(q) < rank(r); });
-      if (higher) return; var d = dayOf(r.a, r.off); res[d] = res[d] || { total: 0, watch: 0, phone: 0 }; res[d].total += r.n; res[d][r.watch ? 'watch' : 'phone'] += r.n;
-    });
-    Object.keys(res).forEach(function (d) { ['total', 'watch', 'phone'].forEach(function (k) { res[d][k] = Math.round(res[d][k]); }); });
-    return res;
-  };
-  if (recs.length) {
-    var ws = merge(true, true), wp = merge(true, false), pf = merge(false, true), days = {};
-    [ws, wp, pf].forEach(function (m) { Object.keys(m).forEach(function (d) { days[d] = 1; }); });
-    Object.keys(days).forEach(function (d) { out.steps[d] = { total: ws[d] ? ws[d].total : 0, watch: ws[d] ? ws[d].watch : 0, phone: ws[d] ? ws[d].phone : 0, split: wp[d] ? wp[d].total : 0, alt: pf[d] ? pf[d].total : 0 }; });
-  }
+    out.steps[d] = { total: Math.round(ws + ps), watch: Math.round(ws), phone: Math.round(ps) };
+  });
   // sleep: keep asleep records, group into nights by wake-up day (records ending after 6 pm belong to the next day)
   var nights = {};
-  if (sleepRaw !== undefined && sleepRaw !== null) {
-    var vals = {}, srcs = {};
-    sl.forEach(function (r) { vals[String(r.value)] = (vals[String(r.value)] || 0) + 1; srcs[String(r.src) || '(no source)'] = 1; });
-    out.sleepInfo = 'Sleep records received: ' + sl.length + (sl.length ? ' · values: ' + Object.keys(vals).map(function (k) { return k + ' ×' + vals[k]; }).join(', ') + ' · sources: ' + Object.keys(srcs).join(', ') : (String(sleepRaw).trim() ? ' (lines could not be read: ' + String(sleepRaw).slice(0, 60) + ')' : ' (SleepLines was empty)'));
-  }
   sl.forEach(function (r) {
     var v = String(r.value).toLowerCase();
     if (/in ?bed|inbed|awake/.test(v) && !/asleep/.test(v)) { if (/awake/.test(v)) r.awake = true; else return; }
@@ -442,8 +397,7 @@ function parseIso_(s) {
   if (!m) return null;
   var tz = m[5] || 'Z'; if (/^[+\-]\d{4}$/.test(tz)) tz = tz.slice(0, 3) + ':' + tz.slice(3);
   var ms = Date.parse(m[1] + 'T' + m[2] + ':' + m[3] + ':' + (m[4] || '00') + (tz === 'Z' ? 'Z' : tz));
-  var off = tz === 'Z' ? 0 : (tz[0] === '-' ? -1 : 1) * (Number(tz.slice(1, 3)) * 60 + Number(tz.slice(4, 6)));
-  return isNaN(ms) ? null : { ms: ms, day: m[1], hour: Number(m[2]), off: off };
+  return isNaN(ms) ? null : { ms: ms, day: m[1], hour: Number(m[2]) };
 }
 function nextDay_(d) { var x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); }
 

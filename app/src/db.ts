@@ -50,17 +50,6 @@ export async function save(table: Table, profileId: string, row: any) {
   tx.objectStore('outbox').put({ key: table + ':' + r.id, table, row: r });
   await done(tx); emit(table); return r;
 }
-/** Saves many rows in one transaction (history import). */
-export async function saveMany(table: Table, profileId: string, rows: any[]) {
-  if (!rows.length) return 0;
-  const db = await open(), now = new Date().toISOString();
-  const tx = db.transaction([table, 'outbox'], 'readwrite');
-  for (const row of rows) {
-    const r = { ...row, id: row.id || uid(), profile_id: profileId, updated_at: now, deleted: false };
-    tx.objectStore(table).put(r); tx.objectStore('outbox').put({ key: table + ':' + r.id, table, row: r });
-  }
-  await done(tx); emit(table); return rows.length;
-}
 export async function remove(table: Table, profileId: string, row: any) { return save(table, profileId, { ...row, deleted: true }); }
 
 /** Rows arriving from the server: written locally only if newer than what we hold and not waiting to be sent. Never queued. */

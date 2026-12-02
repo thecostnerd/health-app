@@ -1,15 +1,5 @@
 # Changelog
 
-## 0.8.3 — 2 Dec 2026
-- **Import Apple Health history** (Me → Watch & health): pick the Health app's `export.zip` (or `export.xml`). It's read on the phone, streaming, and only daily totals are saved: steps, active energy, distance, exercise minutes, sleep (with stages), weight, body fat and waist. Same merge rules as the Shortcut, so totals match the Health app; days already logged by hand keep your own weight/measurements; importing again updates the same days.
-- **Photo estimates no longer time out at 25 s.** "Couldn't reach your Sheet: Fetch is aborted" meant the app stopped waiting while Gemini was still working. It now waits up to 2 minutes, explains a timeout in plain words, and sends a slightly smaller photo (896 px).
-
-## 0.8.2 — 2 Dec 2026
-- **Steps now match the Health app** (Dec 1: 1,888 vs 1,885). Each source is ranked (Watch, iPhones, other apps); a lower-ranked record that overlaps a higher-ranked one is dropped whole. Records that cross midnight are split between the days. The oldest, partly covered day in "last N days" is skipped.
-- Shortcuts' Group By Day totals were tested and still double count, so the recipe uses ungrouped records.
-- The `summary` reply shows the saved total, the Watch/other split, alternative totals and the raw total per source; for sleep it lists the values and sources received.
-- Setup guide: "Allow Sharing Large Amounts of Data" is needed for the Shortcut to send the records.
-
 ## 0.8.1 — 2 Dec 2026
 - **Steps and sleep rebuilt from raw Health records.** The Shortcut can send `steps_samples` and `sleep_samples` (one `start|end|value|source` line per record). The backend counts Watch steps in full, adds iPhone steps only for time the Watch didn't cover, ignores In Bed/Awake, prefers Watch sleep, merges overlaps, and files each night under the wake-up day.
 - **Dates come from the records**, not the Apps Script project's time zone, which could file a morning run under the previous day.

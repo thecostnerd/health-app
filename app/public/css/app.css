@@ -353,5 +353,3 @@ body.dragging,body.dragging *{cursor:grabbing!important;-webkit-user-select:none
 .arcsw span{width:100%;height:8px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(15,23,42,.08)}.arcsw em{font-style:normal;font-size:11px;font-weight:600}.arcsw.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 .tg1 small{font:600 10px Inter,sans-serif;color:var(--mut)}
 .tipbox{background:var(--accSoft);border-radius:14px;padding:10px 12px}.tipbox summary{font-weight:700;font-size:14px;cursor:pointer;color:var(--acc)}.tipbox[open] summary{margin-bottom:6px}
-.pbar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden}.pbar i{display:block;height:100%;background:var(--g);transition:width .25s}
-.okbox{background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--ink);border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.5}

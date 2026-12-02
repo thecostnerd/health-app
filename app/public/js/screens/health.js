@@ -1,11 +1,10 @@
-import { h, Fragment, useState, useEffect } from '../react.js';
+import { h, useState, useEffect } from '../react.js';
 import { useApp } from '../store.js';
 import { Icon, I } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import * as HL from '../health.js';
 import * as C from '../calc.js';
-import * as HI from '../healthimport.js';
 const pl = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 function ago(iso) {
     if (!iso)
@@ -105,7 +104,6 @@ export function HealthSettings() {
     if (!st.ready)
         return null;
     return h("div", { className: "col gap12" },
-        h(HistoryImport, null),
         HL.isNative() ? h("div", { className: "card col gap12" },
             h("div", { className: "row", style: { gap: 12 } },
                 h("span", { className: "av", style: { background: 'var(--accSoft)', color: 'var(--acc)' } },
@@ -157,9 +155,7 @@ export function HealthSettings() {
                         h("b", null, "Steps"),
                         ", Start Date ",
                         h("b", null, "is in the last 2 days"),
-                        ". Group By ",
-                        h("b", null, "None"),
-                        ", no Source filter."),
+                        ". No Group By, no Source filter."),
                     h("li", null,
                         h("b", null, "Repeat with Each"),
                         " sample \u2192 ",
@@ -204,11 +200,8 @@ export function HealthSettings() {
                         h("code", null, "summary"),
                         " \u2192 ",
                         h("b", null, "Show Result"),
-                        ". It lists each day and night that was saved.")),
-                h("div", { className: "lbl xs", style: { marginTop: 6 } },
-                    "If iPhone says it can't share that many Health items: Settings \u2192 Apps \u2192 Shortcuts \u2192 Advanced \u2192 turn on ",
-                    h("b", null, "Allow Sharing Large Amounts of Data"),
-                    ". Phone steps count only when the Watch recorded nothing at that time, like the Health app. If the summary says \"Watch 0\", the Source detail is missing from step 2.")),
+                        ". It lists each day, for example \"2026-12-02: 2619 steps (Watch 2619 + iPhone-only 0)\".")),
+                h("div", { className: "lbl xs", style: { marginTop: 6 } }, "If the summary says \"Watch 0\", the Source detail isn't reaching Chichay. Check step 2.")),
             !tok ? h("button", { className: "btn2", onClick: makeToken },
                 h(Icon, { d: I.bolt, size: 18 }),
                 "Create a Shortcut code") : h("div", { className: "col gap8" },
@@ -225,89 +218,4 @@ export function HealthSettings() {
                     app.name,
                     ". Signing out of every device, or changing the PIN, doesn't cancel it; create a new one and delete the old Shortcut if it's ever shared by mistake."))) : null,
         err ? h("div", { className: "err" }, err) : null);
-}
-function HistoryImport() {
-    const app = useApp(), pid = app.profileId;
-    const [open, setOpen] = useState(false), [file, setFile] = useState(null), [from, setFrom] = useState('');
-    const [pick, setPick] = useState({ activity: true, sleep: true, body: true });
-    const [phase, setPhase] = useState(''), [frac, setFrac] = useState(0), [recs, setRecs] = useState(0), [done, setDone] = useState(null), [err, setErr] = useState('');
-    const ERRS = { not_zip: "That file isn't the Health export. Pick export.zip (or export.xml).", no_export_xml: "export.xml wasn't found inside that zip.", bad_zip: 'The zip file looks damaged. Export it again.', zip_method: 'This zip uses a format Chichay can\'t open. Unzip it in Files and pick export.xml instead.', no_decompress: 'This browser can\'t unzip files. Unzip it in the Files app and pick export.xml instead.' };
-    const run = async () => {
-        setErr('');
-        setDone(null);
-        setPhase('read');
-        setFrac(0);
-        try {
-            const p = await HI.readExport(file, from, (f, n) => { setFrac(f); setRecs(n); });
-            setPhase('save');
-            const [ws, ms] = await Promise.all([db.all('weights', pid), db.all('measures', pid)]);
-            const live = (x) => !x.deleted && !String(x.id).startsWith('w-ahk-') && !String(x.id).startsWith('m-ahk-');
-            const rows = HI.buildRows(p, pid, { weights: new Set(ws.filter(live).map((w) => w.date)), fat: new Set(ms.filter((m) => live(m) && m.site === 'body_fat').map((m) => m.date)), waist: new Set(ms.filter((m) => live(m) && m.site === 'waist').map((m) => m.date)) }, pick);
-            let n = 0;
-            for (const t of Object.keys(rows))
-                n += await db.saveMany(t, pid, rows[t]);
-            sync.syncSoon(300);
-            setDone({ days: rows.activity_daily.length, nights: rows.sleep_daily.length, weights: rows.weights.length, measures: rows.measures.length, first: p.first, last: p.last, n, records: p.records });
-            setPhase('');
-        }
-        catch (e) {
-            setPhase('');
-            const m = String((e && e.message) || e);
-            setErr(ERRS[m] || 'Import stopped: ' + m);
-        }
-    };
-    return h("div", { className: "card col gap12" },
-        h("div", { className: "row", style: { gap: 12 } },
-            h("span", { className: "av", style: { background: 'var(--accSoft)', color: 'var(--acc)' } },
-                h(Icon, { d: I.imp })),
-            h("div", { className: "f1" },
-                h("div", { className: "h2", style: { fontSize: 16 } }, "Import Apple Health history"),
-                h("div", { className: "lbl sm" }, "Past steps, activity, sleep, weight, body fat and waist from the Health app's export file."))),
-        !open ? h("button", { className: "btn2", onClick: () => setOpen(true) }, "Set up import") : h(Fragment, null,
-            h("ol", { className: "sm", style: { margin: 0, paddingLeft: 18, lineHeight: 1.6 } },
-                h("li", null,
-                    "Open the ",
-                    h("b", null, "Health"),
-                    " app \u2192 tap your picture (top right) \u2192 ",
-                    h("b", null, "Export All Health Data"),
-                    " \u2192 ",
-                    h("b", null, "Export"),
-                    ". It can take a few minutes."),
-                h("li", null,
-                    "Choose ",
-                    h("b", null, "Save to Files"),
-                    ", and save ",
-                    h("code", null, "export.zip"),
-                    "."),
-                h("li", null, "Pick that file below. It is read on this phone; only the daily totals are saved to your Sheet.")),
-            h("label", { className: "btn2", style: { textAlign: 'center' } },
-                file ? 'File: ' + file.name + ' (' + Math.round(file.size / 1048576) + ' MB)' : 'Choose export.zip',
-                h("input", { type: "file", accept: ".zip,.xml,application/zip,text/xml", style: { display: 'none' }, onChange: (e) => { setFile(e.target.files && e.target.files[0]); setDone(null); setErr(''); } })),
-            h("label", { className: "f" },
-                "Import from (leave empty for everything)",
-                h("input", { className: "inp", type: "date", value: from, max: C.today(), onChange: (e) => setFrom(e.target.value) })),
-            h("div", { className: "col", style: { gap: 8 } }, [['activity', 'Steps, active energy, distance, exercise minutes'], ['sleep', 'Sleep'], ['body', 'Weight, body fat, waist (days you already logged are kept)']].map(([k, l]) => h("label", { key: k, className: "row", style: { gap: 10 } },
-                h("input", { type: "checkbox", checked: pick[k], onChange: (e) => setPick({ ...pick, [k]: e.target.checked }) }),
-                h("span", { className: "sm" }, l)))),
-            h("button", { className: "btn", disabled: !file || !!phase || !(pick.activity || pick.sleep || pick.body), onClick: run }, phase === 'read' ? 'Reading… ' + Math.round(frac * 100) + '%' : phase === 'save' ? 'Saving…' : 'Import'),
-            phase === 'read' ? h("div", { className: "col", style: { gap: 6 } },
-                h("div", { className: "pbar" },
-                    h("i", { style: { width: Math.round(frac * 100) + '%' } })),
-                h("div", { className: "lbl xs" },
-                    C.fmt0(recs),
-                    " records found. Keep Chichay open until it finishes.")) : null,
-            err ? h("div", { className: "warn" }, err) : null,
-            done ? h("div", { className: "okbox" },
-                "Imported ",
-                done.first ? C.fmtDate(done.first) + ' – ' + C.fmtDate(done.last) : '',
-                ": ",
-                C.fmt0(done.days),
-                " days of activity, ",
-                C.fmt0(done.nights),
-                " nights of sleep, ",
-                C.fmt0(done.weights),
-                " weigh-ins, ",
-                C.fmt0(done.measures),
-                " measurements. They upload to your Sheet over the next few syncs. Days the Shortcut also sends are simply updated, never doubled.") : null,
-            h("div", { className: "lbl xs" }, "Same rules as the Shortcut: the Watch counts first and the iPhone only fills gaps, so totals match the Health app. Importing again just updates the same days.")));
 }

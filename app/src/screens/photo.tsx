@@ -6,8 +6,8 @@ import * as db from '../db.js';
 import * as sync from '../sync.js';
 import * as C from '../calc.js';
 
-/** Shrink a photo to at most 896 px on its long side, as JPEG, before it leaves the phone. */
-export function shrinkPhoto(file: File, max = 896): Promise<string> {
+/** Shrink a photo to at most 1024 px on its long side, as JPEG, before it leaves the phone. */
+export function shrinkPhoto(file: File, max = 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file), img = new Image();
     img.onload = () => {
@@ -55,14 +55,11 @@ export function Photo() {
     setBusy(true); setErr('');
     try {
       const s = await db.meta<sync.Session>('session');
-      const r = await sync.call({ action: 'photoEstimate', token: s && s.token, image: img.split(',')[1], hint: hint.trim() }, 120000);
+      const r = await sync.call({ action: 'photoEstimate', token: s && s.token, image: img.split(',')[1], hint: hint.trim() });
       if (!r.ok) { setErr(ERR[r.error] || 'Couldn\'t get an estimate (' + r.error + '). Try again, or log it by hand.'); return; }
       setModel(r.model || ''); setNotes(r.notes || '');
       setItems(r.items.map((it: any) => { const m = matchFood(it.name, foods || []); return { ...it, on: true, g0: it.grams, match: m, useLib: !!m }; }));
-    } catch (e: any) {
-      const m = String((e && e.message) || e);
-      setErr(/abort/i.test(m) || (e && e.name === 'AbortError') ? 'Gemini took more than 2 minutes to answer. Try again; it\'s usually faster the second time. If it keeps happening, set GEMINI_MODEL to gemini-2.5-flash in Apps Script.' : navigator.onLine === false ? 'You\'re offline. Connect to the internet and try again.' : 'Couldn\'t reach your Sheet: ' + m);
-    }
+    } catch (e: any) { setErr('Couldn\'t reach your Sheet: ' + String(e && e.message || e)); }
     finally { setBusy(false); }
   };
   const valuesOf = (it: any) => {                     // for the grams now shown

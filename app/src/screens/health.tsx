@@ -1,11 +1,10 @@
-import { h, Fragment, useState, useEffect } from '../react.js';
+import { h, useState, useEffect } from '../react.js';
 import { useApp } from '../store.js';
 import { Icon, I } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import * as HL from '../health.js';
 import * as C from '../calc.js';
-import * as HI from '../healthimport.js';
 
 const pl = (n: number, w: string) => n + ' ' + w + (n === 1 ? '' : 's');
 function ago(iso: string) {
@@ -43,7 +42,6 @@ export function HealthSettings() {
   const copy = (t: string) => { try { navigator.clipboard.writeText(t); app.toast('Copied'); } catch (e) { app.toast('Select and copy it by hand'); } };
   if (!st.ready) return null;
   return <div className="col gap12">
-    <HistoryImport />
     {HL.isNative() ? <div className="card col gap12">
       <div className="row" style={{ gap: 12 }}><span className="av" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.watch} /></span><div className="f1"><div className="h2" style={{ fontSize: 16 }}>{HL.NAME()}</div><div className="lbl sm">{st.avail.available ? (st.on ? 'Connected · last synced ' + ago(st.last) : 'Not connected yet') : 'Not available: ' + (st.avail.reason || 'unknown reason')}</div></div></div>
       {st.avail.available ? <div className="grid2">
@@ -69,13 +67,13 @@ export function HealthSettings() {
       <details className="tipbox"><summary>Numbers different from the Health app?</summary>
         <div className="sm" style={{ lineHeight: 1.55 }}>The Health app merges iPhone and Apple Watch records so nothing counts twice. Let Chichay do the same: send the raw records and it rebuilds each day itself (this also repairs earlier days).</div>
         <ol className="sm" style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.55 }}>
-          <li><b>Find Health Samples</b>: Type <b>Steps</b>, Start Date <b>is in the last 2 days</b>. Group By <b>None</b>, no Source filter.</li>
+          <li><b>Find Health Samples</b>: Type <b>Steps</b>, Start Date <b>is in the last 2 days</b>. No Group By, no Source filter.</li>
           <li><b>Repeat with Each</b> sample → <b>Text</b>: <code>Start Date|End Date|Value|Source</code> using the Repeat Item's details, with both dates set to <b>ISO 8601</b> and <b>Include ISO 8601 Time</b> on → <b>Add to Variable</b> <i>StepLines</i>.</li>
           <li>Do the same for <b>Sleep</b> (last 7 days) into <i>SleepLines</i>.</li>
           <li>In <b>Get Contents of URL</b>, add <code>steps_samples</code> = StepLines and <code>sleep_samples</code> = SleepLines (remove the old <code>steps</code> and <code>asleep_min</code> fields), and <code>date</code> = Current Date in format <code>yyyy-MM-dd</code>.</li>
-          <li>Add <b>Get Dictionary Value</b> <code>summary</code> → <b>Show Result</b>. It lists each day and night that was saved.</li>
+          <li>Add <b>Get Dictionary Value</b> <code>summary</code> → <b>Show Result</b>. It lists each day, for example "2026-12-02: 2619 steps (Watch 2619 + iPhone-only 0)".</li>
         </ol>
-        <div className="lbl xs" style={{ marginTop: 6 }}>If iPhone says it can't share that many Health items: Settings → Apps → Shortcuts → Advanced → turn on <b>Allow Sharing Large Amounts of Data</b>. Phone steps count only when the Watch recorded nothing at that time, like the Health app. If the summary says "Watch 0", the Source detail is missing from step 2.</div>
+        <div className="lbl xs" style={{ marginTop: 6 }}>If the summary says "Watch 0", the Source detail isn't reaching Chichay. Check step 2.</div>
       </details>
       {!tok ? <button className="btn2" onClick={makeToken}><Icon d={I.bolt} size={18} />Create a Shortcut code</button> : <div className="col gap8">
         <label className="f">Address (paste into the Shortcut)<input className="inp" readOnly value={sync.getApiUrl()} onFocus={(e: any) => e.target.select()} /></label>
@@ -86,48 +84,5 @@ export function HealthSettings() {
       </div>}
     </div> : null}
     {err ? <div className="err">{err}</div> : null}
-  </div>;
-}
-
-/** One-time import of past data from the Health app's "Export All Health Data" file, read on the phone. */
-function HistoryImport() {
-  const app = useApp(), pid = app.profileId;
-  const [open, setOpen] = useState(false), [file, setFile] = useState<any>(null), [from, setFrom] = useState('');
-  const [pick, setPick] = useState({ activity: true, sleep: true, body: true });
-  const [phase, setPhase] = useState(''), [frac, setFrac] = useState(0), [recs, setRecs] = useState(0), [done, setDone] = useState<any>(null), [err, setErr] = useState('');
-  const ERRS: any = { not_zip: "That file isn't the Health export. Pick export.zip (or export.xml).", no_export_xml: "export.xml wasn't found inside that zip.", bad_zip: 'The zip file looks damaged. Export it again.', zip_method: 'This zip uses a format Chichay can\'t open. Unzip it in Files and pick export.xml instead.', no_decompress: 'This browser can\'t unzip files. Unzip it in the Files app and pick export.xml instead.' };
-  const run = async () => {
-    setErr(''); setDone(null); setPhase('read'); setFrac(0);
-    try {
-      const p = await HI.readExport(file, from, (f, n) => { setFrac(f); setRecs(n); });
-      setPhase('save');
-      const [ws, ms] = await Promise.all([db.all('weights', pid), db.all('measures', pid)]);
-      const live = (x: any) => !x.deleted && !String(x.id).startsWith('w-ahk-') && !String(x.id).startsWith('m-ahk-');
-      const rows = HI.buildRows(p, pid, { weights: new Set(ws.filter(live).map((w) => w.date)), fat: new Set(ms.filter((m) => live(m) && m.site === 'body_fat').map((m) => m.date)), waist: new Set(ms.filter((m) => live(m) && m.site === 'waist').map((m) => m.date)) }, pick);
-      let n = 0; for (const t of Object.keys(rows)) n += await db.saveMany(t as any, pid, rows[t]);
-      sync.syncSoon(300);
-      setDone({ days: rows.activity_daily.length, nights: rows.sleep_daily.length, weights: rows.weights.length, measures: rows.measures.length, first: p.first, last: p.last, n, records: p.records });
-      setPhase('');
-    } catch (e: any) { setPhase(''); const m = String((e && e.message) || e); setErr(ERRS[m] || 'Import stopped: ' + m); }
-  };
-  return <div className="card col gap12">
-    <div className="row" style={{ gap: 12 }}><span className="av" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.imp} /></span>
-      <div className="f1"><div className="h2" style={{ fontSize: 16 }}>Import Apple Health history</div><div className="lbl sm">Past steps, activity, sleep, weight, body fat and waist from the Health app's export file.</div></div></div>
-    {!open ? <button className="btn2" onClick={() => setOpen(true)}>Set up import</button> : <>
-      <ol className="sm" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
-        <li>Open the <b>Health</b> app → tap your picture (top right) → <b>Export All Health Data</b> → <b>Export</b>. It can take a few minutes.</li>
-        <li>Choose <b>Save to Files</b>, and save <code>export.zip</code>.</li>
-        <li>Pick that file below. It is read on this phone; only the daily totals are saved to your Sheet.</li>
-      </ol>
-      <label className="btn2" style={{ textAlign: 'center' }}>{file ? 'File: ' + file.name + ' (' + Math.round(file.size / 1048576) + ' MB)' : 'Choose export.zip'}<input type="file" accept=".zip,.xml,application/zip,text/xml" style={{ display: 'none' }} onChange={(e: any) => { setFile(e.target.files && e.target.files[0]); setDone(null); setErr(''); }} /></label>
-      <label className="f">Import from (leave empty for everything)<input className="inp" type="date" value={from} max={C.today()} onChange={(e: any) => setFrom(e.target.value)} /></label>
-      <div className="col" style={{ gap: 8 }}>{([['activity', 'Steps, active energy, distance, exercise minutes'], ['sleep', 'Sleep'], ['body', 'Weight, body fat, waist (days you already logged are kept)']] as [keyof typeof pick, string][]).map(([k, l]) =>
-        <label key={k} className="row" style={{ gap: 10 }}><input type="checkbox" checked={pick[k]} onChange={(e: any) => setPick({ ...pick, [k]: e.target.checked })} /><span className="sm">{l}</span></label>)}</div>
-      <button className="btn" disabled={!file || !!phase || !(pick.activity || pick.sleep || pick.body)} onClick={run}>{phase === 'read' ? 'Reading… ' + Math.round(frac * 100) + '%' : phase === 'save' ? 'Saving…' : 'Import'}</button>
-      {phase === 'read' ? <div className="col" style={{ gap: 6 }}><div className="pbar"><i style={{ width: Math.round(frac * 100) + '%' }} /></div><div className="lbl xs">{C.fmt0(recs)} records found. Keep Chichay open until it finishes.</div></div> : null}
-      {err ? <div className="warn">{err}</div> : null}
-      {done ? <div className="okbox">Imported {done.first ? C.fmtDate(done.first) + ' – ' + C.fmtDate(done.last) : ''}: {C.fmt0(done.days)} days of activity, {C.fmt0(done.nights)} nights of sleep, {C.fmt0(done.weights)} weigh-ins, {C.fmt0(done.measures)} measurements. They upload to your Sheet over the next few syncs. Days the Shortcut also sends are simply updated, never doubled.</div> : null}
-      <div className="lbl xs">Same rules as the Shortcut: the Watch counts first and the iPhone only fills gaps, so totals match the Health app. Importing again just updates the same days.</div>
-    </>}
   </div>;
 }
