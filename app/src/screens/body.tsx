@@ -10,7 +10,7 @@ export function ProgressTabs() {
   return <div className="grid5" style={{ gap: 6 }} role="tablist" aria-label="Trends sections">{T.map(([k, d, l]) => { const on = app.screen === k; return <button key={k} role="tab" aria-selected={on} className="mini" style={on ? { background: 'var(--g)', color: '#fff', borderColor: 'transparent' } : undefined} onClick={() => app.nav(k)}><Icon d={d} size={18} />{l}</button>; })}</div>;
 }
 
-function LineChart({ points, trend = null, h: H = 150, fmtY }: any) {
+export function LineChart({ points, trend = null, h: H = 150, fmtY }: any) {
   const [sel, setSel] = useState<number | null>(null); const tm = useRef<any>(null);
   if (points.length < 1) return null;
   const xs = points.map((p: any) => p.x), all = points.map((p: any) => p.y).concat(trend ? trend.map((p: any) => p.y) : []);

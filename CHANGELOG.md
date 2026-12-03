@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.1 — 3 Dec 2026
+- **Body composition trends:** Trends → Body now has Body fat, Lean body mass, BMI and Waist, each as a line with one dot per reading (hold to read). BMI is worked out from every weigh-in and your height. The Body tile shows the body-fat change when there are body-fat readings.
+
 ## 0.9.0 — 3 Dec 2026
 - **Motion:** pages slide and zoom in by direction (forward, back, tab left/right) with a springy overshoot and blur; cards cascade in; tiles pop in with a tilt and their illustrations float in; the calorie arc draws itself, the number counts up and a shine sweeps the card; macro cards fill and chart bars grow; sheets spring up and slide away; the tab bar's glow glides to the active tab and the + spins and pulses; toasts bounce. All of it is off when the phone's Reduce Motion is on.
 - **Smart scale (Eufy A1 and others):** readings come from Apple Health / Health Connect, one row per weigh-in with body fat and lean body mass. Android reads them directly; iPhone via the Shortcut (`weight_samples`, `fat_samples`, `lean_samples`) and the history import. Deleted readings never come back; readings that match a hand-typed weight that day are skipped. New measurement: Lean body mass.

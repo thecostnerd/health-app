@@ -1,14 +1,15 @@
-import { h, useState } from '../react.js';
+import { h, Fragment, useState } from '../react.js';
 import { useApp, useRows, targetsOn } from '../store.js';
 import { Icon, I, Chips, Bars, Segs } from '../ui.js';
 import { useRange, RangeBar, bucket } from '../range.js';
 import { exportCSV } from './profile.js';
+import { LineChart } from './body.js';
 import * as C from '../calc.js';
 
 export function Analytics() {
   const app = useApp(), u = app.units, pid = app.profileId;
   const diary = useRows('diary', pid), targets = useRows('targets', pid), water = useRows('water', pid), weights = useRows('weights', pid), steps = useRows('activity_daily', pid), sleep = useRows('sleep_daily', pid), measures = useRows('measures', pid);
-  const [tab, setTab] = useState('nutrition'); const [macro, setMacro] = useState('kcal');
+  const [tab, setTab] = useState('nutrition'); const [macro, setMacro] = useState('kcal'); const [bm, setBm] = useState('');
   const r = useRange('30d');
   if (!diary || !targets || !water || !weights || !steps || !sleep || !measures) return null;
   const days = r.days;
@@ -42,11 +43,26 @@ export function Analytics() {
     title = 'Weight (' + u.w + ')'; tiles = [['Weight change', w.length > 1 ? (w[w.length - 1].kg - w[0].kg > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toW(w[w.length - 1].kg - w[0].kg, u))) + ' ' + u.w : '—'], ['Average weight', w.length ? C.fmt1(C.toW(avg(w.map((x) => Number(x.kg))), u)) + ' ' + u.w : '—'], ['Waist change', wa.length > 1 ? (wa[wa.length - 1].value - wa[0].value > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toLen(wa[wa.length - 1].value - wa[0].value, u))) + ' ' + u.len : '—'], ['Weigh-ins', String(w.length)]];
     chart = w.length ? <Bars data={bucket(days, by).map((b: any) => ({ ...b, v: b.v }))} color="var(--green)" fmt={(v: number) => v.toFixed(1)} unit={u.w} /> : <div className="lbl">No weigh-ins in this range.</div>; exportT = 'weights';
   } else if (tab === 'waist') {
-    const wa = measures.filter((x) => x.site === 'waist').sort((a, b) => a.date.localeCompare(b.date)), inR = wa.filter((x) => x.date >= r.from && x.date <= r.to);
-    const bf = measures.filter((x) => x.site === 'body_fat' && x.date >= r.from && x.date <= r.to).sort((a, b) => a.date.localeCompare(b.date));
-    const by = (d: string) => { const x = inR.filter((q) => q.date === d); return x.length ? C.toLen(Number(x[x.length - 1].value), u) : null; };
-    title = 'Waist (' + u.len + ')'; tiles = [['Waist change', inR.length > 1 ? (inR[inR.length - 1].value - inR[0].value > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toLen(inR[inR.length - 1].value - inR[0].value, u))) + ' ' + u.len : '—'], ['Latest waist', wa.length ? C.fmt1(C.toLen(wa[wa.length - 1].value, u)) + ' ' + u.len : '—'], ['Body fat change', bf.length > 1 ? (bf[bf.length - 1].value - bf[0].value > 0 ? '+' : '−') + C.fmt1(Math.abs(bf[bf.length - 1].value - bf[0].value)) + ' %' : '—'], ['Measurements', String(inR.length)]];
-    chart = inR.length ? <Bars data={bucket(days, by)} color="var(--fat)" fmt={(v: number) => v.toFixed(1)} unit={u.len} /> : <div className="lbl">No waist measurements in this range.</div>; exportT = 'measures';
+    // Body: body fat, lean body mass, BMI (from each weigh-in and your height) and waist, one reading per point
+    const hcm = Number(app.profile.height_cm) || 0;
+    const series = (k: string) => {
+      if (k === 'bmi') return hcm > 0 ? weights.map((w) => ({ date: w.date, v: Number(w.kg) / Math.pow(hcm / 100, 2), id: w.id })) : [];
+      return measures.filter((x) => x.site === k).map((x) => ({ date: x.date, v: k === 'lean' ? C.toW(Number(x.value), u) : k === 'waist' ? C.toLen(Number(x.value), u) : Number(x.value), id: x.id }));
+    };
+    const BM: any = { body_fat: ['Body fat', '%', 1], lean: ['Lean body mass', u.w, 1], bmi: ['BMI', '', 1], waist: ['Waist', u.len, 1] };
+    const pickK = bm || (series('body_fat').length ? 'body_fat' : series('waist').length ? 'waist' : 'body_fat');
+    const all = series(pickK).sort((x, y) => x.date.localeCompare(y.date) || String(x.id).localeCompare(String(y.id))), inR = all.filter((x) => x.date >= r.from && x.date <= r.to);
+    const [lbl, unit] = BM[pickK], f = (v: number) => C.fmt1(v) + (unit ? (unit === '%' ? '%' : ' ' + unit) : '');
+    const vals = inR.map((x) => x.v);
+    title = lbl + (unit ? ' (' + unit + ')' : '');
+    tiles = [[lbl + ' change', inR.length > 1 ? (vals[vals.length - 1] - vals[0] > 0 ? '+' : '−') + f(Math.abs(vals[vals.length - 1] - vals[0])) : '—'], ['Latest', all.length ? f(all[all.length - 1].v) : '—'], ['Lowest in range', vals.length ? f(Math.min(...vals)) : '—'], ['Readings', String(inR.length)]];
+    const pts = inR.map((x) => ({ x: Date.parse(x.date + 'T12:00:00Z') / 864e5, y: x.v, t: C.fmtDay(x.date) + ' ' + C.fmtDate(x.date) }));
+    chart = <div className="col gap8">
+      <Chips items={Object.keys(BM).map((k) => [k, BM[k][0]])} value={pickK} onPick={setBm} />
+      {pickK === 'bmi' && !hcm ? <div className="lbl">Add your height in Me → Edit to see BMI.</div> : inR.length ? <LineChart points={pts} fmtY={f} /> : <div className="lbl">No {lbl.toLowerCase()} readings in this range.{pickK !== 'waist' ? ' They come from your smart scale through Apple Health or Health Connect (Me → Watch & health).' : ''}</div>}
+      {pickK === 'bmi' && hcm ? <div className="lbl xs">Worked out from each weigh-in and your height ({C.fmt1(C.toLen(hcm, u))} {u.len}).</div> : null}
+    </div>;
+    exportT = pickK === 'bmi' ? 'weights' : 'measures';
   } else {
     const by = (d: string) => { const x = water.filter((q) => q.date === d); return x.length ? C.toVol(x.reduce((a, q) => a + Number(q.ml), 0), u) : null; };
     const vals = days.map(by).filter((v) => v != null) as number[]; const tg = C.toVol(targetsOn(targets, r.to).water_ml, u);
@@ -62,6 +78,8 @@ export function Analytics() {
   const wOf = (d: string) => { const x = weights.filter((q) => q.date === d); return x.length ? Number(x[x.length - 1].kg) : null; };
   const waOf = (d: string) => { const x = water.filter((q) => q.date === d); return x.length ? x.reduce((a, q) => a + Number(q.ml), 0) : null; };
   const msOf = (d: string) => { const x = measures.filter((q) => q.site === 'waist' && q.date === d); return x.length ? Number(x[x.length - 1].value) : null; };
+  const bfOf = (d: string) => { const x = measures.filter((q) => q.site === 'body_fat' && q.date === d); return x.length ? Number(x[x.length - 1].value) : null; };
+  const hasFat = measures.some((q) => q.site === 'body_fat' && q.date >= r.from && q.date <= r.to);
   const avgD = (f: (d: string) => number | null) => avg(days.map(f).filter((v) => v != null) as number[]);
   const chg = (f: (d: string) => number | null) => { const v = days.map(f).filter((x) => x != null) as number[]; return v.length > 1 ? v[v.length - 1] - v[0] : null; };
   const sg = (v: number) => (v > 0 ? '+' : '−');
@@ -71,9 +89,10 @@ export function Analytics() {
     ['sleep', 'Sleep', I.moon, (() => { const a = avgD(slOf); return a != null ? C.fmtHm(a) : '—'; })(), 'avg / night', 'linear-gradient(150deg,#5B52D6,#2E2A86)', slOf],
     ['body', 'Weight', I.scale, (() => { const c = chg(wOf); return c != null ? sg(c) + C.fmt1(Math.abs(C.toW(c, u))) : '—'; })(), u.w + ' in period', 'linear-gradient(150deg,#4AD29E,#1FA97A)', wOf],
     ['water', 'Water', I.drop, (() => { const a = avgD(waOf); return a != null ? (u.vol === 'ml' ? C.fmt1(a / 1000) + ' L' : C.fmt0(C.toVol(a, u))) : '—'; })(), u.vol === 'ml' ? 'avg / day' : u.vol + ' / day', 'linear-gradient(150deg,#3ED0E2,#0EA5B7)', waOf],
-    ['waist', 'Body', I.tape, (() => { const c = chg(msOf); return c != null ? sg(c) + C.fmt1(Math.abs(C.toLen(c, u))) : '—'; })(), u.len + ' waist', 'linear-gradient(150deg,#F7A1C0,#E0679A)', msOf],
+    hasFat ? ['waist', 'Body', I.tape, (() => { const c = chg(bfOf); return c != null ? sg(c) + C.fmt1(Math.abs(c)) : '—'; })(), '% body fat', 'linear-gradient(150deg,#F7A1C0,#E0679A)', bfOf]
+      : ['waist', 'Body', I.tape, (() => { const c = chg(msOf); return c != null ? sg(c) + C.fmt1(Math.abs(C.toLen(c, u))) : '—'; })(), u.len + ' waist', 'linear-gradient(150deg,#F7A1C0,#E0679A)', msOf],
   ];
-  const detail: any = { nutrition: ['diary', 'Food log'], steps: ['activity', 'Steps details'], sleep: ['sleep', 'Sleep details'], body: ['weight', 'Weight details'], water: ['water', 'Water details'], waist: ['body', 'Body details'] };
+  const detail: any = { nutrition: ['diary', 'Food log'], steps: ['activity', 'Steps details'], sleep: ['sleep', 'Sleep details'], body: ['weight', 'Weight details'], water: ['water', 'Water details'], waist: ['body', 'Body readings'] };
   const SC = ['#F26B3A', '#4C7CE8', '#1FA97A', '#7C3AED'];
   return <div className="col gap12">
     <RangeBar r={r} options={['7d', '14d', '30d', '90d', '6m', '1y']} />
@@ -81,7 +100,7 @@ export function Analytics() {
       <span className="metic"><Icon d={ic} size={15} /></span><span className="metn">{l}</span><span className="metv num">{v}</span><span className="mets">{sub}</span>
       <span className="metsp" aria-hidden="true">{sparkOf(f).map((x: number, i: number) => <i key={i} style={{ height: x + '%' }} />)}</span></button>)}</div>
     <div className="card col gap8"><div className="row between"><span className="b">{title}</span><span className="lbl sm">{r.label}</span></div>{chart}
-      <div className="lbl sm row" style={{ gap: 6 }}><Icon d={I.bolt} size={13} />Hold a bar to read it · {(({ day: 'daily', week: 'weekly averages', month: 'monthly averages' }) as any)[r.group !== 'auto' ? r.group : days.length <= 31 ? 'day' : days.length <= 120 ? 'week' : 'month']} · empty days are left out of averages</div></div>
+      <div className="lbl sm row" style={{ gap: 6 }}><Icon d={I.bolt} size={13} />{tab === 'waist' ? 'Hold the line to read any reading · one dot per weigh-in' : <>Hold a bar to read it · {(({ day: 'daily', week: 'weekly averages', month: 'monthly averages' }) as any)[r.group !== 'auto' ? r.group : days.length <= 31 ? 'day' : days.length <= 120 ? 'week' : 'month']} · empty days are left out of averages</>}</div></div>
     <div className="stg">{tiles.map(([l, v], i) => <div key={l} className="st" style={{ '--sc': SC[i % 4] } as any}><i /><span>{l}</span><b className="num">{v}</b></div>)}</div>
     <div className="row" style={{ gap: 8 }}><button className="acts f1" onClick={() => app.nav(detail[tab][0])}><Icon d={I.chart} size={17} />{detail[tab][1]}</button>
       <button className="acts f1" onClick={() => exportCSV(exportT, rowsFor[exportT].filter((x: any) => x.date >= r.from && x.date <= r.to), app.name.replace(/\W+/g, '_'))}><Icon d={I.exp} size={17} />Export CSV</button></div>

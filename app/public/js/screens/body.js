@@ -10,7 +10,7 @@ export function ProgressTabs() {
         h(Icon, { d: d, size: 18 }),
         l); }));
 }
-function LineChart({ points, trend = null, h: H = 150, fmtY }) {
+export function LineChart({ points, trend = null, h: H = 150, fmtY }) {
     const [sel, setSel] = useState(null);
     const tm = useRef(null);
     if (points.length < 1)

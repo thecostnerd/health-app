@@ -55,7 +55,7 @@ catch (e) {
     return d;
 } }
 export { today };
-export const APP_VERSION = '0.9.0';
+export const APP_VERSION = '0.9.1';
 export function favList(app, foods) {
     const saved = parseJSON(app.profile.favs, null);
     if (Array.isArray(saved))
