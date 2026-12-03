@@ -24,6 +24,7 @@ import { Analytics } from './screens/analytics.js';
 import { Activity, Sleep } from './screens/activity.js';
 import { StressScreen } from './screens/stressscr.js';
 import { Plan } from './screens/plan.js';
+import { Tour, TOUR_KEY } from './tour.js';
 
 const SCREENS: Record<string, [any, string, string]> = {
   home: [Home, 'Today', 'home'], diary: [Diary, 'Food log', 'diary'], plan: [Plan, 'Meal plan', 'diary'], library: [Library, 'Food library', 'diary'], add: [AddFood, 'Add food', 'diary'], food: [FoodEditor, 'Food', 'diary'], recipe: [Recipe, 'Recipe calculator', 'diary'],
@@ -53,6 +54,9 @@ function Shell({ session, onSignOut }: any) {
   const [log, setLog] = useState<{ open: boolean; meal?: string }>({ open: false });
   const [anim, setAnim] = useState('pg-in');   // which entrance the next screen plays
   const [toastEl, toast] = useToast();
+  // v0.10.3: quick tour on a new profile's first visit to Today (profiles that already have food logged skip it) (and again from Me → Take the quick tour)
+  const [tour, setTour] = useState(false);
+  useEffect(() => { let off = false; setTimeout(() => Promise.all([db.meta(TOUR_KEY(session.profileId)), db.all('diary', session.profileId)]).then(([v, d]: any) => { if (!off && !v && !(d || []).length && !(window as any).__noTour) setTour(true); }), 900); const h2 = () => setTour(true); window.addEventListener('chichay-tour', h2); return () => { off = true; window.removeEventListener('chichay-tour', h2); }; }, []);
   const [, setTick] = useState(0);
   const profiles = useRows('profiles', session.profileId);
   const profile = (profiles || []).find((p) => p.id === session.profileId) || { id: session.profileId, name: session.name };
@@ -96,6 +100,7 @@ function Shell({ session, onSignOut }: any) {
     </nav>
     <LogSheet open={log.open} meal={log.meal} onClose={() => setLog({ open: false })} />
     {toastEl}
+    {tour && stack[stack.length - 1].screen === 'home' ? <Tour pid={session.profileId} onDone={() => setTour(false)} /> : null}
   </div></AppCtx.Provider>;
 }
 

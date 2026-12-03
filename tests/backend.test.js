@@ -471,3 +471,19 @@ test('v0.10.2: an afternoon nap does not stretch the night’s bed/wake times (S
   assert.equal(s.asleep_min, 480);                              // the nap still counts as sleep
   assert.ok(String(s.bed_at).startsWith('2026-12-01T15:10')); assert.ok(String(s.wake_at).startsWith('2026-12-01T22:10'), s.wake_at);   // 06:10 local, not 15:00
 });
+
+test('v0.10.3: scale screenshot reading — values checked against ranges, no weight = error, needs a token', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' }), img = 'A'.repeat(4000);
+  assert.equal(g.call({ action: 'scaleRead', token: a.token, image: img }).error, 'no_key');
+  g.props.GEMINI_API_KEY = 'GKEY';
+  const reply = (o) => ({ code: 200, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(o) }] } }] }) });
+  g.setFetch(() => reply({ date: '2026-12-03', time: '07:12', name: 'Rey', weight_kg: 64.8, body_fat_pct: '27,4', muscle_kg: 44.6, body_water_pct: 51.2, visceral_fat: 8, bone_kg: 2.4, lean_kg: 47, bmi: 23.8, bmr_kcal: 1420 }));
+  const r = g.call({ action: 'scaleRead', token: a.token, image: img });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.deepEqual([r.reading.weight_kg, r.reading.body_fat_pct, r.reading.visceral_fat, r.reading.date, r.reading.time], [64.8, 27.4, 8, '2026-12-03', '07:12']);
+  g.setFetch(() => reply({ weight_kg: 900, body_fat_pct: 140 }));
+  assert.equal(g.call({ action: 'scaleRead', token: a.token, image: img }).error, 'no_weight');
+  g.setFetch(() => reply({ weight_kg: 70, body_fat_pct: 140 }));
+  assert.equal(g.call({ action: 'scaleRead', token: a.token, image: img }).reading.body_fat_pct, null);
+  assert.equal(g.call({ action: 'scaleRead', image: img }).error, 'auth');
+});

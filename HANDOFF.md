@@ -1,6 +1,20 @@
-# Chichay — handoff (v0.10.2, 3 Dec 2026)
+# Chichay — handoff (v0.10.3, 3 Dec 2026)
 
 v0.10.0 was built in a second Claude account while the original was unavailable. This file says what changed and where, so the original account (or anyone) can continue. Start from this folder: it is the complete project.
+
+## v0.10.3 — released (mockups 22–28 approved)
+Already built (bug fixes):
+- **Meal plan future dates** — `DateBar({ value, onPick, future })` in home.tsx; `Plan` keeps its own date `pd` (up to 60 days ahead), future items can't be ticked/skipped yet (`future` flag), `PlanAdd` gets `date`.
+- **Fiber per logged item** — `Fib x.x` in the diary item line (diary.tsx).
+- **Android “problem parsing the package”** — the APK was probably downloaded while the release was being deleted/re-created. The workflow now checks the APK (aapt2 badging, apksigner verify, size > 2 MB), uploads with `--clobber` to the existing release, and writes version, size and SHA-256 in the notes. `patch-native.js` stamps `versionName` from native/package.json and `versionCode` = major*10000+minor*100+patch.
+Approved and built:
+- Sinigang bowl art on the Calories card (`sinigang` in art.ts).
+- Sleep screen: one chosen night (`night` state in `Sleep`) shared by `SleepScoreCard` (controlled via pick/setPick) and the Sleep stages card (own ‹ ›; 7-day chart taps).
+- Stress `DayStrip` (stressscr.tsx): tap/hold a block → time range + level + meaning.
+- Quick tour `tour.tsx` (`Tour`, meta `tour:<pid>`): auto only for profiles with no diary entries; replay via Me → Take the quick tour (`chichay-tour` event). Tests must set `window.__noTour = true`.
+- Bold & dark: 12 app colours (theme.tsx GRADS + CSS) and 10 arcs (`ARC_BOLD` in home.tsx; arcs grouped Classic & bright / Bold & dark).
+- Shared Eufy scale: `ScaleShot` sheet in health.tsx (modes `shot` / `type`). Screenshot → `shrinkPhoto(file, 1400)` → Code.gs `scaleRead_` (Gemini, `SCALE_PROMPT_`, ranges in `parseScaleJson_`) → editable fields → `shotRows()` in bodyreadings.ts (ids `w-eufy-…` / `m-eufy-<kind>-…`, same time = same ids).
+- Browser tests set `window.__noTour = true` (each `newContext`) so the tour doesn't cover the screens under test.
 
 ## v0.10.2 — released
 - **Regularity and naps:** `mainBlock_` (Code.gs) and `mainBlock` (healthimport.ts) set bed/wake from the main sleep block. `windowOk()` in sleepscore.ts leaves a night out of Regularity (and out of "usual") when bed→wake > asleep + awake + 180 min. Notes show clock times (`clock()`).

@@ -7,12 +7,12 @@ import { scoreAll } from '../sleepscore.js';
 import { stressBand } from '../stress.js';
 import { planDay } from './plan.js';
 const Art = ({ name, cls = '' }) => h("span", { className: 'artw ' + cls, "aria-hidden": "true", dangerouslySetInnerHTML: { __html: artHtml(name) } });
-export function DateBar() {
-    const app = useApp(), t = C.today(), pid = app.profileId;
+export function DateBar({ value = '', onPick = null, future = 0 } = {}) {
+    const app = useApp(), t = C.today(), pid = app.profileId, cur = value || app.date, pick = onPick || app.setDate, last = C.addDays(t, future);
     const diary = useRows('diary', pid), targets = useRows('targets', pid);
-    let end = C.addDays(app.date, 3);
-    if (end > t)
-        end = t;
+    let end = C.addDays(cur, 3);
+    if (end > last)
+        end = last;
     const days = C.dateRange(C.addDays(end, -6), end);
     const state = (d) => {
         if (!diary || !targets)
@@ -26,15 +26,15 @@ export function DateBar() {
     const NAMES = { ok: 'on target', over: 'over budget', lo: 'under budget' };
     return h("div", { className: "week", role: "group", "aria-label": "Pick a day" },
         days.map((d) => {
-            const s = state(d), on = d === app.date;
-            return h("button", { key: d, className: 'wd' + (on ? ' on' : ''), "aria-pressed": on, "aria-label": C.fmtDay(d) + ' ' + C.fmtDate(d) + (s ? ', ' + NAMES[s] : ''), onClick: () => app.setDate(d) },
+            const s = d > t ? '' : state(d), on = d === cur;
+            return h("button", { key: d, className: 'wd' + (on ? ' on' : '') + (d > t ? ' fut' : ''), "aria-pressed": on, "aria-label": C.fmtDay(d) + ' ' + C.fmtDate(d) + (s ? ', ' + NAMES[s] : ''), onClick: () => pick(d) },
                 h("span", null, C.fmtDay(d).slice(0, 2)),
                 h("b", null, Number(d.slice(8))),
                 h("em", { className: s }));
         }),
         h("label", { className: "wcal", "aria-label": "Pick a date from the calendar" },
             h(Icon, { d: I.cal, size: 18 }),
-            h("input", { type: "date", value: app.date, max: t, onChange: (e) => e.target.value && app.setDate(e.target.value) })));
+            h("input", { type: "date", value: cur, max: last, onChange: (e) => e.target.value && pick(e.target.value) })));
 }
 export const ARCS = [
     ['glow', 'Glow', ['#E9D5FF', '#F472B6', '#FDBA74'], ''], ['white', 'White', null, '#FFFFFF'], ['violet', 'Violet', null, '#6C5CE7'], ['coral', 'Coral', null, '#F26B3A'],
@@ -44,7 +44,11 @@ export const ARCS = [
     ['cherry', 'Cherry', ['#FECDD3', '#F43F5E', '#9F1239'], ''], ['ember', 'Ember', ['#FDE68A', '#F97316', '#DC2626'], ''], ['twilight', 'Twilight', ['#F9A8D4', '#8B5CF6', '#1E3A8A'], ''], ['candy', 'Candy', ['#F9A8D4', '#C084FC', '#67E8F9'], ''],
     ['gold', 'Gold', ['#FFF7AD', '#FACC15', '#CA8A04'], ''], ['ice', 'Ice', ['#FFFFFF', '#BAE6FD', '#7DD3FC'], ''], ['emerald', 'Emerald', ['#D1FAE5', '#10B981', '#047857'], ''], ['rainbow', 'Rainbow', ['#F87171', '#FBBF24', '#34D399', '#60A5FA', '#A78BFA'], ''],
     ['flamingo', 'Flamingo', ['#FCE7F3', '#F472B6', '#DB2777'], ''], ['sky', 'Sky', ['#E0F2FE', '#38BDF8', '#2563EB'], ''], ['sand', 'Sand', ['#FEF3C7', '#E7C9A9', '#A47148'], ''], ['nebula', 'Nebula', ['#C4B5FD', '#7C3AED', '#F472B6'], ''],
+    ['steel', 'Steel', ['#F1F5F9', '#94A3B8', '#475569'], ''], ['navyarc', 'Navy', ['#93C5FD', '#2563EB', '#1E3A8A'], ''], ['carbonarc', 'Carbon', ['#D4D4D8', '#71717A', '#27272A'], ''], ['volt', 'Volt', ['#ECFCCB', '#A3E635', '#4D7C0F'], ''],
+    ['copper', 'Copper', ['#FED7AA', '#EA580C', '#9A3412'], ''], ['cobalt', 'Cobalt', ['#BAE6FD', '#0EA5E9', '#1D4ED8'], ''], ['crimson', 'Crimson', ['#FCA5A5', '#DC2626', '#7F1D1D'], ''], ['bronze', 'Bronze', ['#FDE68A', '#D97706', '#78350F'], ''],
+    ['deepsea', 'Deep sea', ['#99F6E4', '#14B8A6', '#0E7490'], ''], ['electric', 'Electric', ['#67E8F9', '#3B82F6', '#7C3AED'], ''],
 ];
+export const ARC_BOLD = ['steel', 'navyarc', 'carbonarc', 'volt', 'copper', 'cobalt', 'crimson', 'bronze', 'deepsea', 'electric'];
 export const CARD_STYLES = [['accent', 'Match app colour'], ['midnight', 'Midnight'], ['peach', 'Peach']];
 let arcSeq = 0;
 export function SmileArc({ pct, w = 320, h: ah = 34, sw = 16, arcKey = 'glow', track = 'rgba(255,255,255,.25)', plan = null }) {
@@ -103,7 +107,7 @@ export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, 
     const [sk, setSk] = useState(false);
     return h(Fragment, null,
         h("button", { className: 'calcard cs-' + style + (compact ? ' compact' : '') + (streak ? ' hasstk' : ''), onClick: onClick, "aria-label": 'Calories: ' + C.fmtE(Math.abs(left), u) + ' ' + u.en + (left >= 0 ? ' left' : ' over') + '. ' + status + '. Open diary' },
-            h(Art, { name: "silog", cls: "calart" }),
+            h(Art, { name: "sinigang", cls: "calart" }),
             h("span", { className: "glare" }),
             streak ? h("span", { className: 'cstreak st-' + streak.state, role: "button", tabIndex: 0, "aria-label": 'Logging streak: ' + streak.days + ' days. ' + STREAK_TXT[streak.state], onClick: (e) => { e.stopPropagation(); setSk(true); } },
                 h(StreakArt, { state: streak.state, size: 18 }),

@@ -37,23 +37,28 @@ export function Activity() {
 
 export function Sleep() {
   const app = useApp(), rows = useRows('sleep_daily', app.profileId), targets = useRows('targets', app.profileId);
-  const r = useRange('7d');
+  const r = useRange('7d'); const [night, setNight] = useState('');   // v0.10.3: one chosen night for the whole screen
   if (!rows || !targets) return null;
   const tg = targetsOn(targets, C.today()).sleep_min;
   const days = r.days, byDay = (d: string) => C.pickDaily(rows, d, 'asleep_min'), vals = days.map(byDay).filter(Boolean);
-  const last = rows.length ? byDay(rows.slice().sort((a, b) => b.date.localeCompare(a.date))[0].date) : null;
+  const nights = Array.from(new Set(rows.filter((x) => byDay(x.date)).map((x) => x.date))).sort(), latestN = nights[nights.length - 1];
+  const nd = night && nights.includes(night) ? night : latestN, ni = nights.indexOf(nd), last = nd ? byDay(nd) : null;
   const STG = [['deep_min', 'Deep', 'var(--pro)'], ['rem_min', 'REM', 'var(--fat)'], ['light_min', 'Light / Core', 'var(--fib)'], ['awake_min', 'Awake', 'var(--amber)']];
   return <div className="col gap12">
     <Tabs />
     <HealthCard what="sleep" />
-    <SleepScoreCard rows={rows} targets={targets} />
-    {last ? <div className="card col gap12"><div className="lbl sm">Latest night · {C.fmtDate(last.date)}</div>
+    <SleepScoreCard rows={rows} targets={targets} pick={night} setPick={setNight} />
+    {last ? <div className="card col gap12"><div className="row between"><span className="b">Sleep stages</span><span className="lbl sm">{C.fmtHm(last.asleep_min)} asleep</span></div>
+      <div className="hnav"><button aria-label="Earlier night" disabled={ni <= 0} onClick={() => setNight(nights[ni - 1])}><Icon d={I.left} size={18} /></button>
+        <div className="f1"><div className="sb">{nd === latestN ? 'Latest night' : 'Night ending ' + C.fmtDay(nd)}</div><div className="lbl xs">{C.fmtDate(nd)}</div></div>
+        {nd !== latestN ? <button className="hnow" onClick={() => setNight('')}>Latest</button> : null}
+        <button aria-label="Later night" disabled={ni >= nights.length - 1} onClick={() => setNight(nights[ni + 1])}><Icon d={I.right} size={18} /></button></div>
       <div className="row" style={{ gap: 16 }}><Ring size={110} r={46} w={12} pct={last.asleep_min / tg} color="var(--fat)"><span className="num b">{Math.round((last.asleep_min / tg) * 100)}%</span></Ring><div><div className="num big">{C.fmtHm(last.asleep_min)}</div><div className="lbl">of {C.fmtHm(tg)} target</div>{last.bed_at ? <div className="lbl sm">{String(last.bed_at).slice(11, 16)} – {String(last.wake_at).slice(11, 16)}</div> : null}</div></div>
       {last.deep_min != null && last.deep_min !== '' ? <div><div style={{ display: 'flex', height: 14, borderRadius: 7, overflow: 'hidden', gap: 2 }}>{STG.map(([k, , c]) => <span key={k} style={{ flex: Number(last[k]) || 0, background: c }} />)}</div>{STG.map(([k, l, c]) => <div key={k} className="li" style={{ cursor: 'default', padding: '8px 0' }}><span className="dot" style={{ background: c }} /><span className="f1">{l}</span><span className="num b">{C.fmtHm(Number(last[k]) || 0).replace(/^0 h /, '')}</span></div>)}</div> : null}
     </div> : null}
     {rows.length ? <div className="card col gap12"><RangeBar r={r} options={['7d', '30d', '90d', '1y']} />
       {vals.length ? <div className="grid2"><div><div className="lbl sm">Average asleep</div><div className="num b">{C.fmtHm(vals.reduce((a, v) => a + Number(v.asleep_min), 0) / vals.length)}</div></div><div><div className="lbl sm">Nights at target</div><div className="num b">{vals.filter((v) => v.asleep_min >= tg).length} of {vals.length}</div></div></div> : <div className="lbl">No sleep data in this range.</div>}
-      {vals.length ? <Bars data={bucket(days, (d) => { const x = byDay(d); return x ? Number(x.asleep_min) / 60 : null; })} target={tg / 60} color="var(--fat)" fmt={(v: number) => v.toFixed(1)} /> : null}
+      {vals.length ? <Bars data={bucket(days, (d) => { const x = byDay(d); return x ? Number(x.asleep_min) / 60 : null; })} target={tg / 60} color="var(--fat)" fmt={(v: number) => v.toFixed(1)} {...(days.length <= 31 ? { hi: days.indexOf(nd), onPick: (i: number) => byDay(days[i]) && setNight(days[i]) } : {})} /> : null}
     </div> : null}
   </div>;
 }
@@ -69,8 +74,9 @@ function ManualSheet({ open, onClose, table }: any) {
 }
 
 /** Chichay Sleep Score: last night's score with its four parts, 7-day average and 30-night trend. */
-export function SleepScoreCard({ rows, targets }: any) {
-  const [info, setInfo] = useState(false); const [pick, setPick] = useState('');
+export function SleepScoreCard({ rows, targets, pick: pickIn = null, setPick: setPickIn = null }: any) {
+  const [info, setInfo] = useState(false); const [pickOwn, setPickOwn] = useState('');
+  const pick = pickIn ?? pickOwn, setPick = setPickIn || setPickOwn;
   const scores = scoreAll(rows, (d: string) => targetsOn(targets, d).sleep_min), dates = Object.keys(scores).sort();
   if (!dates.length) return null;
   // v0.10.2: any past night can be shown (‹ › or tap a bar); the latest is the default

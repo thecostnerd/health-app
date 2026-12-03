@@ -11,6 +11,7 @@ const col = (sh, t, c) => sh[t][0].indexOf(c);
 const synced = async (page) => page.waitForFunction(() => { const i = window.__syncInternals(); return !i.timer && !i.running && i.state.status === 'idle' && i.state.pending === 0; }, null, { timeout: 20000, polling: 100 });
 async function newUser(browser, name, init = null, perms = []) {
   const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: perms, acceptDownloads: true });
+  await ctx.addInitScript(() => { window.__noTour = true; });   // v0.10.3: the first-run tour would cover the screens under test
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   if (init) await page.addInitScript(init);
   await page.goto(APP); await page.fill('#apiurl', API); await page.click('button:has-text("Connect")');

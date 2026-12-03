@@ -7,6 +7,10 @@ const must = (s, needle, file) => { if (!s.includes(needle)) throw new Error(fil
 
 if (which === 'android') {
   // Health Connect needs Android 8.0 (API 26) or newer.
+  // v0.10.3: real version numbers (versionName from package.json; versionCode = major*10000 + minor*100 + patch), so
+  // Android sees each build as a newer update of the same app.
+  const ver = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version, [M, m, pt] = ver.split('.').map(Number), code = M * 10000 + m * 100 + pt;
+  edit('android/app/build.gradle', (s) => { if (!/versionCode\s+\d+/.test(s) || !/versionName\s+"[^"]*"/.test(s)) throw new Error('versionCode/versionName not found'); return s.replace(/versionCode\s+\d+/, 'versionCode ' + code).replace(/versionName\s+"[^"]*"/, 'versionName "' + ver + '"'); });
   edit('android/variables.gradle', (s) => { const m = s.match(/minSdkVersion\s*=\s*(\d+)/); if (!m) throw new Error('minSdkVersion not found'); return Number(m[1]) >= 26 ? s + '\n// minSdk already >= 26\n' : s.replace(m[0], 'minSdkVersion = 26'); });
   // Camera for the barcode scanner, notifications for reminders (Android 13+ asks the user).
   edit('android/app/src/main/AndroidManifest.xml', (s) => {

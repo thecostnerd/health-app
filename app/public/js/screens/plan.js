@@ -26,13 +26,14 @@ export function Plan() {
     const plan = useRows('meal_plan', pid), diary = useRows('diary', pid), targets = useRows('targets', pid), foods = useRows('foods', pid);
     const [add, setAdd] = useState('');
     const [opt, setOpt] = useState(null);
+    const [pd, setPd] = useState(app.date > C.today() ? C.today() : app.date), future = pd > C.today();
     if (!plan || !diary || !targets)
         return null;
-    const tg = targetsOn(targets, app.date), P = planDay(plan, diary, app.date), en = (v) => C.fmtE(v, u);
+    const tg = targetsOn(targets, pd), P = planDay(plan, diary, pd), en = (v) => C.fmtE(v, u);
     const eat = async (x, grams) => { const k = grams ? grams / Number(x.grams) : 1; await app.save('diary', { date: x.date, meal: x.meal, name: x.name, food_id: x.food_id, qty: grams ? unitQty(x, grams) : x.qty, unit: x.unit, grams: grams || x.grams, kcal: x.kcal * k, p: x.p * k, c: x.c * k, f: x.f * k, fib: x.fib == null || x.fib === '' ? null : x.fib * k, origin: 'plan', plan_id: x.id, logged_at: new Date().toISOString() }); await app.save('meal_plan', { ...x, status: 'eaten' }); app.toast('Logged ' + x.name); };
     const eaten = P.fromPlan + P.extra;
     const copyYesterday = async () => {
-        const prev = (plan || []).filter((x) => x.date === C.addDays(app.date, -1) && !x.deleted);
+        const prev = (plan || []).filter((x) => x.date === C.addDays(pd, -1) && !x.deleted);
         if (!prev.length) {
             app.toast('Nothing was planned the day before');
             return;
@@ -41,13 +42,20 @@ export function Plan() {
         const add = prev.filter((x) => !have.has(x.meal + '|' + (x.food_id || x.name)));
         for (const x of add) {
             const { id, updated_at, server_at, profile_id, ...rest } = x;
-            await app.save('meal_plan', { ...rest, date: app.date, status: 'planned' });
+            await app.save('meal_plan', { ...rest, date: pd, status: 'planned' });
         }
         app.toast(add.length ? 'Copied ' + add.length + ' item' + (add.length === 1 ? '' : 's') + ' from the day before' : 'Those items are already planned');
     };
     return h("div", { className: "col gap12" },
         h(LogSwitch, { on: "plan" }),
-        h(DateBar, null),
+        h(DateBar, { value: pd, onPick: setPd, future: 60 }),
+        future ? h("div", { className: "plfut" },
+            h(Icon, { d: I.cal, size: 15 }),
+            "Planning ahead for ",
+            C.fmtDay(pd),
+            ", ",
+            C.fmtDate(pd),
+            ". Tick items off on the day.") : null,
         P.items.length ? h("div", { className: "card col gap8 plsum2" },
             h("div", { className: "row between" },
                 h("div", null,
@@ -89,14 +97,14 @@ export function Plan() {
                 its.length ? its.map((x) => {
                     const d = P.ate(x), sk = x.status === 'skipped', diff = d && Math.abs(Number(d.grams) - Number(x.grams)) > 1;
                     return h("div", { key: x.id, className: 'prow' + (d ? ' ok' : '') + (sk ? ' sk' : '') },
-                        h("button", { className: "pchk", "aria-label": d ? x.name + ' eaten' : 'I ate ' + x.name, "aria-pressed": !!d, onClick: () => (!d && !sk ? eat(x) : setOpt(x)) }, d ? h(Icon, { d: I.check, size: 16 }) : sk ? h(Icon, { d: I.minus, size: 14 }) : null),
+                        future ? h("span", { className: "pchk fut", "aria-hidden": "true" }) : h("button", { className: "pchk", "aria-label": d ? x.name + ' eaten' : 'I ate ' + x.name, "aria-pressed": !!d, onClick: () => (!d && !sk ? eat(x) : setOpt(x)) }, d ? h(Icon, { d: I.check, size: 16 }) : sk ? h(Icon, { d: I.minus, size: 14 }) : null),
                         h("button", { className: "pbody", onClick: () => setOpt(x) },
                             h("span", { className: "pn" }, x.name),
                             h("span", { className: "pq" },
                                 d && diff ? 'ate ' + qty(d.qty, d.unit) : qty(x.qty, x.unit),
                                 sk ? ' · skipped' : '')),
                         h("span", { className: "pkc num" }, en(d ? d.kcal : x.kcal)),
-                        d ? h("span", { className: "pskip0" }) : h("button", { className: 'pskip' + (sk ? ' undo' : ''), "aria-label": sk ? 'Undo skip ' + x.name : 'Skip ' + x.name, onClick: () => app.save('meal_plan', { ...x, status: sk ? 'planned' : 'skipped' }) }, sk ? 'Undo' : 'Skip'));
+                        d || future ? h("span", { className: "pskip0" }) : h("button", { className: 'pskip' + (sk ? ' undo' : ''), "aria-label": sk ? 'Undo skip ' + x.name : 'Skip ' + x.name, onClick: () => app.save('meal_plan', { ...x, status: sk ? 'planned' : 'skipped' }) }, sk ? 'Undo' : 'Skip'));
                 }) : h("div", { className: "pnone" }, "Nothing planned"));
         }),
         h("div", { className: "pmeal pextra" },
@@ -125,8 +133,8 @@ export function Plan() {
         h("div", { className: "col", style: { alignItems: 'center', gap: 4 } },
             h("span", { className: "lbl sm" }, "Tick what you ate \u00B7 Skip what you didn\u2019t \u00B7 tap an item for more"),
             h("button", { className: "link sm", onClick: copyYesterday }, "Copy the day before\u2019s plan")),
-        h(PlanAdd, { meal: add, foods: foods || [], onClose: () => setAdd('') }),
-        h(ItemSheet, { x: opt, P: P, onClose: () => setOpt(null), eat: eat }));
+        h(PlanAdd, { meal: add, date: pd, foods: foods || [], onClose: () => setAdd('') }),
+        h(ItemSheet, { x: opt, P: P, future: future, onClose: () => setOpt(null), eat: eat }));
 }
 export function AmountEdit({ grams, perUnit, unit, onChange, label = '' }) {
     const own = unit && unit !== 'g' && unit !== 'ml' && perUnit > 0, base = unit === 'ml' ? 'ml' : 'g';
@@ -152,7 +160,7 @@ export function AmountEdit({ grams, perUnit, unit, onChange, label = '' }) {
 }
 const scaleTo = (x, grams) => { const k = grams / Number(x.grams || 1); const r = (v) => (v == null || v === '' ? null : Number(v) * k); return { grams, kcal: r(x.kcal), p: r(x.p), c: r(x.c), f: r(x.f), fib: r(x.fib) }; };
 const unitQty = (x, grams) => (x.unit === 'g' || x.unit === 'ml' ? grams : Math.round((grams / (Number(x.grams) / Number(x.qty || 1))) * 100) / 100);
-function ItemSheet({ x, P, onClose, eat }) {
+function ItemSheet({ x, P, future = false, onClose, eat }) {
     const app = useApp(), u = app.units;
     const [pg, setPg] = useState(null);
     const [ag, setAg] = useState(null);
@@ -170,7 +178,7 @@ function ItemSheet({ x, P, onClose, eat }) {
                     C.fmtE(scaleTo(x, planG).kcal || 0, u),
                     " ",
                     u.en)),
-            !d ? h("button", { className: "btn", onClick: async () => { await eat(x); close(); } },
+            future ? null : !d ? h("button", { className: "btn", onClick: async () => { await eat(x); close(); } },
                 h(Icon, { d: I.check, size: 18 }),
                 "I ate it as planned") : h("div", { className: "pdone" },
                 h(Icon, { d: I.check, size: 16 }),
@@ -180,7 +188,7 @@ function ItemSheet({ x, P, onClose, eat }) {
                 C.fmtE(d.kcal, u),
                 " ",
                 u.en),
-            h("div", { className: "card col gap8", style: { padding: 12 } },
+            future ? null : h("div", { className: "card col gap8", style: { padding: 12 } },
                 h(AmountEdit, { label: d ? 'Change how much I ate' : 'I ate a different amount', grams: ateG, perUnit: per, unit: x.unit, onChange: setAg }),
                 h("button", { className: "btn2", onClick: async () => { const n = scaleTo(x, ateG); if (d) {
                         await app.save('diary', { ...d, ...n, qty: unitQty(x, ateG) });
@@ -196,10 +204,10 @@ function ItemSheet({ x, P, onClose, eat }) {
                     u.en)),
             d ? h("button", { className: "btn2", onClick: async () => { await app.remove('diary', d); await app.save('meal_plan', { ...x, status: 'planned' }); app.toast('Removed from your food log'); close(); } }, "I didn\u2019t eat it after all") : null,
             h("div", { className: "row", style: { gap: 8 } },
-                !d ? h("button", { className: "btn2 f1", onClick: async () => { await app.save('meal_plan', { ...x, status: sk ? 'planned' : 'skipped' }); close(); } }, sk ? 'Undo skip' : 'I skipped it') : null,
+                !d && !future ? h("button", { className: "btn2 f1", onClick: async () => { await app.save('meal_plan', { ...x, status: sk ? 'planned' : 'skipped' }); close(); } }, sk ? 'Undo skip' : 'I skipped it') : null,
                 h("button", { className: "btn2 f1", style: { color: 'var(--red)' }, onClick: async () => { await app.remove('meal_plan', x); close(); } }, "Remove from plan"))));
 }
-function PlanAdd({ meal, foods, onClose }) {
+function PlanAdd({ meal, date, foods, onClose }) {
     const app = useApp(), u = app.units;
     const [m, setM] = useState('');
     const [q, setQ] = useState('');
@@ -208,7 +216,7 @@ function PlanAdd({ meal, foods, onClose }) {
     const cur = m || meal || 'Breakfast';
     const list = foods.filter((f) => !f.deleted && (!q || String(f.name).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || String(a.name).localeCompare(String(b.name))).slice(0, 8);
     const def = (f) => Number(f.piece_g || f.serving_g || f.ref_qty || 100);
-    const add = async (f, grams) => { const n = C.portion(f, grams), piece = !!f.piece_g; await app.save('meal_plan', { date: app.date, meal: cur, food_id: f.id, name: f.name, qty: piece ? Math.round((grams / f.piece_g) * 100) / 100 : grams, unit: piece ? 'piece' : (f.ref_unit || 'g'), grams, ...n, status: 'planned' }); app.toast(f.name + ' added to ' + cur); setSel(''); };
+    const add = async (f, grams) => { const n = C.portion(f, grams), piece = !!f.piece_g; await app.save('meal_plan', { date, meal: cur, food_id: f.id, name: f.name, qty: piece ? Math.round((grams / f.piece_g) * 100) / 100 : grams, unit: piece ? 'piece' : (f.ref_unit || 'g'), grams, ...n, status: 'planned' }); app.toast(f.name + ' added to ' + cur); setSel(''); };
     return h(Sheet, { open: !!meal, onClose: () => { setM(''); setQ(''); setSel(''); onClose(); }, title: "Add to plan" },
         h("div", { className: "col gap12" },
             h(Chips, { items: MEALS.filter((x) => x !== 'Other'), value: cur, onPick: setM }),

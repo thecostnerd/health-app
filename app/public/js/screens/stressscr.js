@@ -1,6 +1,6 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows } from '../store.js';
-import { Icon, I, Ring, Bars, Sheet, Empty } from '../ui.js';
+import { Icon, I, Ring, Bars, Sheet, Empty, useScrub, ChartTip } from '../ui.js';
 import { ProgressTabs } from './body.js';
 import { HealthCard } from './health.js';
 import { STRESS_BANDS, stressBand } from '../stress.js';
@@ -71,7 +71,7 @@ export function StressScreen() {
                         h("div", { className: "row between" },
                             h("span", { className: "sb", style: { fontSize: 14 } }, "Through the day"),
                             h("span", { className: "lbl sm" }, "15-minute blocks")),
-                        h("div", { className: "sstrip", role: "img", "aria-label": "Stress level through the day" }, blocks.split('').map((c, i) => h("i", { key: i, style: { background: (BLOCK_COL[c] || BLOCK_COL['-'])[0] } }))),
+                        h(DayStrip, { blocks: blocks }),
                         h("div", { className: "row between lbl xs", style: { marginTop: 4 } },
                             h("span", null, "12 am"),
                             h("span", null, "6 am"),
@@ -145,4 +145,13 @@ export function StressInfo({ open, onClose }) {
                 " ",
                 ['0–25', '26–50', '51–75', '76–100'][i]))),
             h("div", { className: "lbl sm", style: { lineHeight: 1.5 } }, "\u201CUsual\u201D is the middle value of your previous 30 days, so each of you is compared with yourself. It needs 7 days before the first score. Coffee, heat, standing for long or getting sick can also raise heart rate. General wellness information, not a medical assessment.")));
+}
+const BLOCK_TXT = { '0': 'heart rate close to your usual', '1': 'heart rate a little above your usual', '2': 'heart rate well above your usual', '3': 'heart rate far above your usual', a: 'walking or exercising (not scored)', z: 'asleep (counts in Overnight)', '-': 'no heart-rate reading' };
+const hm = (min) => { const h = Math.floor(min / 60) % 24, m = String(min % 60).padStart(2, '0'); return (h % 12 || 12) + ':' + m + (h < 12 ? ' am' : ' pm'); };
+export function DayStrip({ blocks }) {
+    const { sel, handlers } = useScrub(blocks.length || 96);
+    const c = sel != null ? blocks[sel] || '-' : null;
+    return h("div", { style: { position: 'relative' } },
+        h("div", { className: "sstrip scrub", role: "img", "aria-label": "Stress level through the day. Tap or hold a block for its time", ...handlers }, blocks.split('').map((k, i) => h("i", { key: i, style: { background: (BLOCK_COL[k] || BLOCK_COL['-'])[0], opacity: sel != null && sel !== i ? 0.45 : 1, transform: sel === i ? 'scaleY(1.25)' : 'none' } }))),
+        c != null ? h(ChartTip, { x: ((sel + 0.5) / blocks.length) * 100, bottom: 46, title: hm(sel * 15) + ' – ' + hm(sel * 15 + 15) + ' · ' + (BLOCK_COL[c] || BLOCK_COL['-'])[1], sub: BLOCK_TXT[c] || '' }) : null);
 }

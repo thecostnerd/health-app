@@ -95,14 +95,16 @@ export function Diary() {
                                 h("em", { style: { color: 'var(--fat)' } },
                                     "F ",
                                     C.fmt0(e.f)),
-                                e.fib == null || e.fib === '' ? h("em", { className: "warnt" }, "fiber ?") : null,
+                                e.fib == null || e.fib === '' ? h("em", { className: "warnt" }, "Fib ?") : h("em", { style: { color: 'var(--fib)' } },
+                                    "Fib ",
+                                    C.fmt1(e.fib)),
                                 sr ? h("span", { className: "srct" },
                                     h(Icon, { d: sr[1], size: 11 }),
                                     sr[0]) : null)),
                         h("div", { className: "itk num" }, C.fmtE(e.kcal, u)));
                 }));
         }),
-        h("div", { className: "lbl sm", style: { textAlign: 'center', padding: '0 20px' } }, "Tap an item to change the amount or meal, duplicate or delete it. P = protein \u00B7 C = carbs \u00B7 F = fat, in grams."),
+        h("div", { className: "lbl sm", style: { textAlign: 'center', padding: '0 20px' } }, "Tap an item to change the amount or meal, duplicate or delete it. P = protein \u00B7 C = carbs \u00B7 F = fat \u00B7 Fib = fiber, in grams."),
         h(EntrySheet, { entry: edit, foods: foods || [], onClose: () => setEdit(null) }));
 }
 function EntrySheet({ entry, foods, onClose }) {

@@ -6,7 +6,7 @@ import * as db from '../db.js';
 import * as sync from '../sync.js';
 import * as C from '../calc.js';
 import { Avatar, GRADS, GRAD_GROUPS, gradKey, parseAvatar, resizePhoto } from '../theme.js';
-import { ARCS, CARD_STYLES, CalorieCard } from './home.js';
+import { ARCS, ARC_BOLD, CARD_STYLES, CalorieCard } from './home.js';
 function ThemeSwatches() {
     const app = useApp(), cur = gradKey(app.profile.accent || '');
     return h("div", { className: "gthemes", role: "group", "aria-label": "Gradient theme" }, GRADS.map(([k, l, g]) => h("button", { key: k, className: 'gt' + (cur === k ? ' on' : ''), "aria-pressed": cur === k, "aria-label": l + ' theme', onClick: () => app.patchProfile({ accent: k }) },
@@ -161,6 +161,9 @@ export function Profile() {
                 h("span", { className: "f1 sb" }, l),
                 v ? h("span", { className: "megv" }, v) : null,
                 h(Icon, { d: I.right, size: 16 })))))),
+        h("button", { className: "acts", onClick: () => { app.nav('home'); setTimeout(() => window.dispatchEvent(new Event('chichay-tour')), 300); } },
+            h(Icon, { d: I.spark, size: 16 }),
+            "Take the quick tour"),
         h("button", { className: "acts", style: { color: 'var(--red)' }, onClick: app.signOut },
             h(Icon, { d: I.close, size: 16 }),
             "Sign out"),
@@ -199,9 +202,11 @@ export function Appearance() {
                 h("div", { className: "chipsrow" }, CARD_STYLES.map(([k, l]) => h("button", { key: k, className: (p.cal_card || 'accent') === k ? 'on' : '', "aria-pressed": (p.cal_card || 'accent') === k, onClick: () => app.patchProfile({ cal_card: k }) }, l)))),
             h("div", null,
                 h("div", { className: "sb", style: { fontSize: 14, marginBottom: 8 } }, "Calorie arc"),
-                h("div", { className: "arcrow", role: "group", "aria-label": "Calorie arc colour" }, ARCS.map(([k, l, stops, solid]) => h("button", { key: k, className: 'arcsw' + ((p.cal_arc || 'glow') === k ? ' on' : ''), "aria-pressed": (p.cal_arc || 'glow') === k, "aria-label": l + ' arc', title: l, onClick: () => app.patchProfile({ cal_arc: k }) },
-                    h("span", { style: { background: stops ? 'linear-gradient(90deg,' + stops.join(',') + ')' : solid } }),
-                    h("em", null, l)))))),
+                [['Classic & bright', ARCS.filter((a) => !ARC_BOLD.includes(a[0]))], ['Bold & dark', ARCS.filter((a) => ARC_BOLD.includes(a[0]))]].map(([gl, list]) => h("div", { key: gl, className: "accfam" },
+                    h("div", { className: "lbl xs" }, gl),
+                    h("div", { className: "arcrow", role: "group", "aria-label": 'Calorie arc colour: ' + gl }, list.map(([k, l, stops, solid]) => h("button", { key: k, className: 'arcsw' + ((p.cal_arc || 'glow') === k ? ' on' : ''), "aria-pressed": (p.cal_arc || 'glow') === k, "aria-label": l + ' arc', title: l, onClick: () => app.patchProfile({ cal_arc: k }) },
+                        h("span", { style: { background: stops ? 'linear-gradient(90deg,' + stops.join(',') + ')' : solid } }),
+                        h("em", null, l)))))))),
         h("div", { className: "lbl sm" }, "Macro and warning colours stay fixed so their meaning never changes. Profile picture is under Me \u2192 Profile picture."));
 }
 export function ProfileEdit() {

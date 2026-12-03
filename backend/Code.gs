@@ -86,6 +86,7 @@ function handle_(req) {
   if (a === 'deleteMyData') return withLock_(function () { return deleteMyData_(s.profile_id, req.pin); });
   if (a === 'foodSearch') return foodSearch_(req.q, req.source);
   if (a === 'photoEstimate') return photoEstimate_(req.image, req.hint);
+  if (a === 'scaleRead') return scaleRead_(req.image);
   if (a === 'pushConfig') { var pp = PropertiesService.getScriptProperties(); return { ok: true, publicKey: pp.getProperty('VAPID_PUBLIC') || '', worker: !!pp.getProperty('WORKER_URL') }; }
   if (a === 'pushSubscribe') return withLock_(function () { return pushSubscribe_(s.profile_id, req.sub, req.device); });
   if (a === 'pushUnsubscribe') return withLock_(function () { return { ok: true, removed: deleteWhere_('_push', 'endpoint', String(req.endpoint || '')) }; });
@@ -596,6 +597,48 @@ function parsePhotoJson_(raw) {
       confidence: ['low', 'medium', 'high'].indexOf(String(it.confidence)) >= 0 ? String(it.confidence) : 'low' };
   }).filter(function (it) { return it.name && it.grams && it.kcal !== null; });
   return { items: items, notes: String((o && o.notes) || '').slice(0, 300) };
+}
+
+// ---------------- Scale screenshot reading (v0.10.3, same Gemini key) ----------------
+// For people sharing one scale: Eufy only sends the main user's weigh-ins to Apple Health / Google Fit, so the others
+// send a screenshot of their result in the Eufy app and the numbers are read from it (they check them before saving).
+var SCALE_PROMPT_ = 'This is a screenshot of a smart-scale app (for example eufy Life) showing one weigh-in result. ' +
+  'Read the values exactly as shown; do not estimate anything that is not on the screen (use null). Convert pounds to kg and stones to kg. ' +
+  'Answer with JSON only, exactly this shape: {"date":"YYYY-MM-DD"|null,"time":"HH:MM"|null,"name":string|null,"weight_kg":number|null,"body_fat_pct":number|null,' +
+  '"muscle_kg":number|null,"body_water_pct":number|null,"visceral_fat":number|null,"bone_kg":number|null,"lean_kg":number|null,"bmi":number|null,"bmr_kcal":number|null}';
+function scaleRead_(image) {
+  var props = PropertiesService.getScriptProperties(), key = props.getProperty('GEMINI_API_KEY');
+  if (!key) return { ok: false, error: 'no_key' };
+  image = String(image || '').replace(/^data:image\/[a-z]+;base64,/, '');
+  if (!/^[A-Za-z0-9+\/=]+$/.test(image) || image.length < 1000) return { ok: false, error: 'image' };
+  if (image.length > 4000000) return { ok: false, error: 'image_too_big' };
+  var body = JSON.stringify({ contents: [{ parts: [{ text: SCALE_PROMPT_ }, { inline_data: { mime_type: 'image/jpeg', data: image } }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } });
+  var models = props.getProperty('GEMINI_MODEL') ? [props.getProperty('GEMINI_MODEL')].concat(GEMINI_MODELS_) : GEMINI_MODELS_, last = '';
+  for (var i = 0; i < models.length; i++) {
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + models[i] + ':generateContent', { method: 'post', contentType: 'application/json', payload: body, headers: { 'x-goog-api-key': key }, muteHttpExceptions: true });
+    var code = r.getResponseCode();
+    if (code === 200) {
+      var res = JSON.parse(r.getContentText()), cand = (res.candidates || [])[0];
+      if (!cand || !cand.content) return { ok: false, error: 'blocked' };
+      var reading = parseScaleJson_((cand.content.parts || []).map(function (p) { return p.text || ''; }).join(''));
+      if (!reading) return { ok: false, error: 'unreadable', model: models[i] };
+      if (reading.weight_kg === null) return { ok: false, error: 'no_weight', model: models[i] };
+      return { ok: true, model: models[i], reading: reading };
+    }
+    last = 'http_' + code;
+    if ((code === 400 || code === 401 || code === 403) && /API key/i.test(r.getContentText())) return { ok: false, error: 'bad_key' };
+    if (code !== 404 && code !== 429 && code !== 503 && code !== 500) break;
+    if (code === 429) last = 'quota';
+  }
+  return { ok: false, error: last || 'failed' };
+}
+function parseScaleJson_(raw) {
+  var t = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, ''), o;
+  try { o = JSON.parse(t); } catch (e) { var m = t.match(/\{[\s\S]*\}/); if (!m) return null; try { o = JSON.parse(m[0]); } catch (e2) { return null; } }
+  if (!o || typeof o !== 'object') return null;
+  var n = function (v, lo, hi) { if (v === null || v === undefined || v === '') return null; var x = Number(String(v).replace(',', '.')); return isFinite(x) && x >= lo && x <= hi ? Math.round(x * 10) / 10 : null; };
+  return { date: /^\d{4}-\d{2}-\d{2}$/.test(String(o.date || '')) ? String(o.date) : null, time: /^\d{1,2}:\d{2}$/.test(String(o.time || '')) ? String(o.time) : null, name: o.name ? String(o.name).slice(0, 40) : null,
+    weight_kg: n(o.weight_kg, 20, 300), body_fat_pct: n(o.body_fat_pct, 2, 75), muscle_kg: n(o.muscle_kg, 5, 200), body_water_pct: n(o.body_water_pct, 20, 85), visceral_fat: n(o.visceral_fat, 1, 60), bone_kg: n(o.bone_kg, 0.5, 10), lean_kg: n(o.lean_kg, 10, 250), bmi: n(o.bmi, 10, 80), bmr_kcal: n(o.bmr_kcal, 500, 5000) };
 }
 
 // ---------------- Reminder notifications (Web Push via the Cloudflare Worker) ----------------

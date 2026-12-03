@@ -45,10 +45,10 @@ export function Diary() {
         <button className="mealadd" aria-label={'Add to ' + m} onClick={() => app.openLog(m)}><Icon d={I.plus} size={18} /></button></div>
       {items.map((e) => { const sr = SRC[e.origin]; return <button key={e.id} className="itm" onClick={() => setEdit(e)}>
         <div className="f1"><div className="itn">{e.name}</div>
-          <div className="itm2"><span>{C.fmtX(e.qty)} {e.unit}</span><em style={{ color: 'var(--pro)' }}>P {C.fmt0(e.p)}</em><em style={{ color: 'var(--carb)' }}>C {C.fmt0(e.c)}</em><em style={{ color: 'var(--fat)' }}>F {C.fmt0(e.f)}</em>{e.fib == null || e.fib === '' ? <em className="warnt">fiber ?</em> : null}{sr ? <span className="srct"><Icon d={sr[1]} size={11} />{sr[0]}</span> : null}</div></div>
+          <div className="itm2"><span>{C.fmtX(e.qty)} {e.unit}</span><em style={{ color: 'var(--pro)' }}>P {C.fmt0(e.p)}</em><em style={{ color: 'var(--carb)' }}>C {C.fmt0(e.c)}</em><em style={{ color: 'var(--fat)' }}>F {C.fmt0(e.f)}</em>{e.fib == null || e.fib === '' ? <em className="warnt">Fib ?</em> : <em style={{ color: 'var(--fib)' }}>Fib {C.fmt1(e.fib)}</em>}{sr ? <span className="srct"><Icon d={sr[1]} size={11} />{sr[0]}</span> : null}</div></div>
         <div className="itk num">{C.fmtE(e.kcal, u)}</div></button>; })}
     </div>; })}
-    <div className="lbl sm" style={{ textAlign: 'center', padding: '0 20px' }}>Tap an item to change the amount or meal, duplicate or delete it. P = protein · C = carbs · F = fat, in grams.</div>
+    <div className="lbl sm" style={{ textAlign: 'center', padding: '0 20px' }}>Tap an item to change the amount or meal, duplicate or delete it. P = protein · C = carbs · F = fat · Fib = fiber, in grams.</div>
     <EntrySheet entry={edit} foods={foods || []} onClose={() => setEdit(null)} />
   </div>;
 }

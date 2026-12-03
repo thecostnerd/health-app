@@ -49,3 +49,10 @@ export async function saveReadings(pid, tag, readings) {
     await db.saveMany('measures', pid, plan.measures);
     return { added: plan.weights.length + plan.measures.length, skippedDeleted: plan.skippedDeleted, skippedManual: plan.skippedManual };
 }
+export const SHOT_KINDS = [['body_fat', 'Body fat', '%', 2, 75], ['muscle', 'Muscle mass', 'kg', 5, 200], ['body_water', 'Body water', '%', 20, 85], ['visceral', 'Visceral fat', 'level', 1, 60], ['bone', 'Bone mass', 'kg', 0.5, 10], ['lean', 'Lean body mass', 'kg', 10, 250]];
+export function shotRows(pid, when, v, who = '') {
+    const date = when.slice(0, 10), ts = when.replace(/[-:T]/g, '').slice(0, 12) + '00', note = 'Scale screenshot' + (who ? ' · ' + who : '');
+    const weights = v.kg != null && v.kg >= 20 && v.kg <= 300 ? [{ id: weightId(pid, 'eufy', ts), date, kg: Math.round(v.kg * 100) / 100, note }] : [];
+    const measures = SHOT_KINDS.filter(([k, , , lo, hi]) => v[k] != null && v[k] >= lo && v[k] <= hi).map(([k]) => ({ id: measureId(pid, 'eufy', k, ts), date, site: k, value: Math.round(v[k] * 10) / 10 }));
+    return { weights, measures };
+}

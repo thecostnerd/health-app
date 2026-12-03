@@ -63,12 +63,27 @@ jobs:
             ./gradlew --no-daemon assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk ../health-app.apk
           fi
+      - name: Check the APK before publishing
+        working-directory: native
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt2" dump badging health-app.apk | head -3
+          if [ "$MODE" = release ]; then "$BT/apksigner" verify --print-certs health-app.apk | head -2; fi
+          SIZE=$(stat -c %s health-app.apk); SHA=$(sha256sum health-app.apk | cut -c1-16)
+          [ "$SIZE" -gt 2000000 ] || { echo "::error::APK is only $SIZE bytes"; exit 1; }
+          echo "APK_SIZE=$(( SIZE / 1048576 )) MB" >> "$GITHUB_ENV"; echo "APK_SHA=$SHA" >> "$GITHUB_ENV"
+          echo "APK_VER=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v5
         with: { name: health-app-android, path: native/health-app.apk, retention-days: 30 }
       - name: Publish (release "android-latest")
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          gh release delete android-latest --yes --cleanup-tag || true
-          gh release create android-latest health-app.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Android app — latest build" \
-            --notes "Built $(date -u +%F) from ${GITHUB_SHA::7} ($MODE). On the Samsung, open this page and tap health-app.apk to install or update."
+          # v0.10.3: replace the file on the existing release instead of deleting the release first, so a download
+          # that starts during publishing never gets a half-written file ("problem parsing the package").
+          NOTES="Version $APK_VER, built $(date -u +%F) from ${GITHUB_SHA::7} ($MODE). File size $APK_SIZE, SHA-256 starts $APK_SHA. On the Samsung, open this page and tap health-app.apk to install or update. If Android says it can't parse the file, the download was incomplete: delete it from Downloads and download again."
+          if gh release view android-latest > /dev/null 2>&1; then
+            gh release upload android-latest health-app.apk --clobber
+            gh release edit android-latest --notes "$NOTES" --title "Android app $APK_VER (latest build)"
+          else
+            gh release create android-latest health-app.apk --prerelease --target "$GITHUB_SHA" --title "Android app $APK_VER (latest build)" --notes "$NOTES"
+          fi

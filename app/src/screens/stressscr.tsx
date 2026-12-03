@@ -1,6 +1,6 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows } from '../store.js';
-import { Icon, I, Ring, Bars, Sheet, Empty } from '../ui.js';
+import { Icon, I, Ring, Bars, Sheet, Empty, useScrub, ChartTip } from '../ui.js';
 import { ProgressTabs } from './body.js';
 import { HealthCard } from './health.js';
 import { STRESS_BANDS, stressBand } from '../stress.js';
@@ -41,7 +41,7 @@ export function StressScreen() {
               <div><div className="lbl sm">7-day average</div><div className="num b" style={{ fontSize: 18 }}>{a7 != null ? Math.round(a7) : '—'} {a7 != null && p7 != null ? <span className={'sstr ' + (a7 - p7 < 0 ? 'up' : a7 - p7 > 0 ? 'dn' : '')}>{a7 - p7 > 0 ? '▲ ' : a7 - p7 < 0 ? '▼ ' : '± '}{Math.abs(Math.round(a7 - p7))}</span> : null}</div></div>
             </div></div>
           <div><div className="row between"><span className="sb" style={{ fontSize: 14 }}>Through the day</span><span className="lbl sm">15-minute blocks</span></div>
-            <div className="sstrip" role="img" aria-label="Stress level through the day">{blocks.split('').map((c, i) => <i key={i} style={{ background: (BLOCK_COL[c] || BLOCK_COL['-'])[0] }} />)}</div>
+            <DayStrip blocks={blocks} />
             <div className="row between lbl xs" style={{ marginTop: 4 }}><span>12 am</span><span>6 am</span><span>12 pm</span><span>6 pm</span><span>12 am</span></div>
             <div className="row wrap" style={{ gap: '4px 10px', marginTop: 8 }}>{['0', '1', '2', '3', 'a', 'z'].map((k) => <span key={k} className="lbl xs row" style={{ gap: 4 }}><i className="lgd" style={{ background: BLOCK_COL[k][0] }} />{BLOCK_COL[k][1]}</span>)}</div></div>
           <div><div className="sb" style={{ fontSize: 14, marginBottom: 6 }}>Time in each level (still, awake)</div>
@@ -69,4 +69,16 @@ export function StressInfo({ open, onClose }: any) {
       <div className="row wrap" style={{ gap: 6 }}>{STRESS_BANDS.slice().reverse().map(([min, l, c], i) => <span key={l} className="ssband" style={{ background: c + '1F', color: c }}><i style={{ background: c }} />{l} {['0–25', '26–50', '51–75', '76–100'][i]}</span>)}</div>
       <div className="lbl sm" style={{ lineHeight: 1.5 }}>“Usual” is the middle value of your previous 30 days, so each of you is compared with yourself. It needs 7 days before the first score. Coffee, heat, standing for long or getting sick can also raise heart rate. General wellness information, not a medical assessment.</div>
     </div></Sheet>;
+}
+
+const BLOCK_TXT: Record<string, string> = { '0': 'heart rate close to your usual', '1': 'heart rate a little above your usual', '2': 'heart rate well above your usual', '3': 'heart rate far above your usual', a: 'walking or exercising (not scored)', z: 'asleep (counts in Overnight)', '-': 'no heart-rate reading' };
+const hm = (min: number) => { const h = Math.floor(min / 60) % 24, m = String(min % 60).padStart(2, '0'); return (h % 12 || 12) + ':' + m + (h < 12 ? ' am' : ' pm'); };
+/** v0.10.3: the day's 15-minute blocks; tap or hold a block to read its time and level. */
+export function DayStrip({ blocks }: any) {
+  const { sel, handlers } = useScrub(blocks.length || 96);
+  const c = sel != null ? blocks[sel] || '-' : null;
+  return <div style={{ position: 'relative' }}>
+    <div className="sstrip scrub" role="img" aria-label="Stress level through the day. Tap or hold a block for its time" {...handlers}>{blocks.split('').map((k: string, i: number) => <i key={i} style={{ background: (BLOCK_COL[k] || BLOCK_COL['-'])[0], opacity: sel != null && sel !== i ? 0.45 : 1, transform: sel === i ? 'scaleY(1.25)' : 'none' }} />)}</div>
+    {c != null ? <ChartTip x={((sel! + 0.5) / blocks.length) * 100} bottom={46} title={hm(sel! * 15) + ' – ' + hm(sel! * 15 + 15) + ' · ' + (BLOCK_COL[c] || BLOCK_COL['-'])[1]} sub={BLOCK_TXT[c] || ''} /> : null}
+  </div>;
 }

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.3 — 3 Dec 2026
+- **Meal plan: plan ahead.** Future days (up to 60) can be chosen in the week strip and the calendar; the food log stays on today. Items on a future day are ticked off on the day.
+- **Fiber on every logged food** in the Log ("Fib", next to P, C and F).
+- **Sleep stages for any night.** The Sleep stages card (Deep, REM, Light/Core, Awake) has ‹ › and Latest, and follows the night chosen in the Sleep Score card (and the 7-day chart).
+- **Stress “Through the day”:** tap or hold a block to see its time, level and what it means.
+- **Quick tour** for new profiles (7 short steps: Calories card, + button, Log & meal plan, Trends, Me). Skip any time; replay from Me → Take the quick tour. Profiles that already have food logged don't see it automatically.
+- **Bold & dark colours:** 12 more app colours (52) and 10 more calorie arcs (38): Navy, Carbon, Steel, Cobalt, Denim, Deep sea, Forest night, Olive, Volt, Copper, Bronze, Crimson.
+- **Calories card:** sinigang bowl illustration.
+- **One Eufy scale, two people.** Eufy only sends the main user's weigh-ins to Apple Health / Google Fit. Others can now add theirs in Watch & health → Smart scale: **Read a Eufy screenshot** (read by the same free Gemini key as meal photos; check the numbers, then save) or **Type it in**. Saved as a weigh-in plus body fat, muscle, body water, visceral fat, bone and lean mass; BMI from your height.
+- **Android install ("problem parsing the package"):** the build now checks the APK before publishing, replaces the file in place instead of deleting the release first, shows version, size and checksum on the release page, and stamps a real version number into the app.
+- **Redeploy `Code.gs`** (new `scaleRead` action; no `setup` needed).
+
 ## 0.10.2 — 3 Dec 2026
 - **Sleep Score regularity fixed for nights stretched by a nap.** Bed and wake times now come from the night's main sleep block (periods less than 2 h apart are joined; the block with the most sleep is kept), in the backend (Shortcut) and the Apple Health import, like the Android app already did. A nap still counts towards time asleep.
 - Nights whose saved bed → wake window is more than 3 h longer than the sleep itself (saved by older versions) are left out of Regularity, with a note, instead of scoring 0 — and they no longer skew "your usual".

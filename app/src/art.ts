@@ -117,7 +117,16 @@ const silog = svg(160, 140, 'right:-20px;top:4px',
    <circle cx="86" cy="100" r="9" fill="url(#sgT)"/><circle cx="104" cy="104" r="8" fill="url(#sgT)"/>${shine(60, 46, 16, 4, -12, .6)}`,
   rg('sgP', [[0, '#E0F2FE'], [.6, '#7DD3FC'], [1, '#0369A1']], '45%', '35%') + rg('sgQ', [[0, '#F0F9FF'], [1, '#BAE6FD']], '50%', '40%') + rg('sgR', [[0, '#FFFBEB'], [.6, '#FEF3C7'], [1, '#D6B370']], '40%', '30%') +
   rg('sgE', [[0, '#FFFFFF'], [.8, '#FFFFFF'], [1, '#CBD5E1']]) + rg('sgY', [[0, '#FEF9C3'], [.4, '#FBBF24'], [1, '#EA580C']]) + rg('sgT', [[0, '#fff'], [.3, '#FCA5A5'], [1, '#DC2626']]));
-const ART: Record<string, string> = { steps, water, weight, flame, tape, pie, glass, dumbbell, stopwatch, bolt, pin, heart, dial, calcheck, bowl, drumstick, wheat, oil, leaf, plate, apple, orbit, person, moon, stones, silog };
+// ---- calorie card (v0.10.3): sinigang bowl — steaming soup with greens, tomato and a spoon ----
+const sinigang = svg(156, 140, 'right:-18px;top:6px',
+  `<path d="M60 28 C52 20 66 14 58 4" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" opacity=".5"/><path d="M84 24 C76 14 92 10 84 0" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none" opacity=".45"/>
+   <path d="M14 56 H142 C140 96 112 124 78 124 C44 124 16 96 14 56z" fill="url(#spB)"/>
+   <ellipse cx="78" cy="56" rx="64" ry="13" fill="url(#spR)"/><ellipse cx="78" cy="57" rx="56" ry="9" fill="url(#spS)"/>
+   <ellipse cx="56" cy="55" rx="10" ry="4" fill="#4ADE80" transform="rotate(-20 56 55)"/><ellipse cx="94" cy="58" rx="9" ry="3.6" fill="#22C55E" transform="rotate(25 94 58)"/><circle cx="76" cy="54" r="4.5" fill="#F87171"/><circle cx="110" cy="54" r="3.6" fill="#FDBA74"/>
+   <g transform="rotate(-38 120 40)"><rect x="98" y="34" width="56" height="7" rx="3.5" fill="url(#spO)"/><ellipse cx="98" cy="37.5" rx="13" ry="8" fill="url(#spO)"/></g>
+   ${shine(40, 86, 14, 5, 22, .5)}`,
+  lg('spB', [[0, '#CCFBF1'], [.4, '#2DD4BF'], [1, '#0F766E']]) + lg('spR', [[0, '#F0FDFA'], [1, '#99F6E4']]) + rg('spS', [[0, '#FEF3C7'], [1, '#F59E0B']], '50%', '40%') + lg('spO', [[0, '#FFFFFF'], [1, '#94A3B8']], 1, 1));
+const ART: Record<string, string> = { steps, water, weight, flame, tape, pie, glass, dumbbell, stopwatch, bolt, pin, heart, dial, calcheck, bowl, drumstick, wheat, oil, leaf, plate, apple, orbit, person, moon, stones, silog, sinigang };
 let seq = 0;
 export function artHtml(name: string): string {
   const s = ART[name]; if (!s) return ''; const u = 'a' + (++seq).toString(36);

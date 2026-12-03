@@ -112,3 +112,12 @@ test('v0.10.2: mainBlock keeps the night and drops a nap', () => {
   const h = 3600e3, t = Date.UTC(2026, 11, 1, 15, 0);   // 23:00 Manila
   assert.deepEqual(HI.mainBlock([[t, t + 3 * h], [t + 3.5 * h, t + 7 * h], [t + 15 * h, t + 16 * h]]), [t, t + 7 * h]);
 });
+
+test('v0.10.3: shotRows — one weigh-in from a screenshot or typed in; same time = same ids; out-of-range values dropped', async () => {
+  const HB: any = await import('../app/public/js/bodyreadings.js');
+  const r = HB.shotRows('pid-1', '2026-12-03T07:12', { kg: 64.8, body_fat: 27.4, muscle: 44.6, body_water: null, visceral: 8, bone: 2.4, lean: 400 }, 'Rey');
+  assert.deepEqual(r.weights, [{ id: 'w-eufy-pid-1-20261203071200', date: '2026-12-03', kg: 64.8, note: 'Scale screenshot · Rey' }]);
+  assert.deepEqual(r.measures.map((m: any) => [m.site, m.value]), [['body_fat', 27.4], ['muscle', 44.6], ['visceral', 8], ['bone', 2.4]]);
+  assert.equal(HB.shotRows('pid-1', '2026-12-03T07:12', { kg: 64.9 }).weights[0].id, r.weights[0].id);
+  assert.equal(HB.shotRows('pid-1', '2026-12-03T07:12', { kg: 5 }).weights.length, 0);
+});

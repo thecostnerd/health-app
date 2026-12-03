@@ -9,6 +9,7 @@ let step = 0; const log = (m) => console.log(String(++step).padStart(2, '0'), m)
 
 async function newUser(browser, name, pin, mobile = true, init = null) {
   const ctx = await browser.newContext(mobile ? { viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : {});
+  await ctx.addInitScript(() => { window.__noTour = true; });   // v0.10.3: the first-run tour would cover the screens under test
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', (e) => errors.push(e.message)); page.on('request', (r) => { if (process.env.TRACE && r.url().startsWith(API)) { const b = r.postData() || ''; const m = b.match(/"action":"(\w+)"/); const t = b.match(/"changes":\{(.{0,80})/); console.log('   ->', m && m[1], t ? t[1] : ''); } }); page.on('response', async (r) => { if (r.url().startsWith(API)) { try { const t = await r.text(); if (/"ok":false|"rejected":\[\{/.test(t)) console.log('   backend said:', t.slice(0, 300)); } catch (e) {} } }); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   if (process.env.TRACE) { await page.addInitScript(() => { window.__SYNC_DEBUG = 1; }); page.on('console', (m) => { if (m.text().startsWith('[sync]')) console.log('   ' + m.text()); }); }
@@ -46,14 +47,14 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
   await page.fill('#food-name', 'Low-calorie beef patty'); await page.fill('#food-ref', '150'); await page.fill('#food-kcal', '215'); await page.fill('#food-p', '30'); await page.fill('#food-c', '0'); await page.fill('#food-f', '10.5');
   await page.locator('label:has-text("1 piece =") input').fill('150');
   await page.click('button:has-text("Save food")');
-  await page.click('text=Low-calorie beef patty');
+  await page.waitForTimeout(400); await page.click('main >> text=Low-calorie beef patty');
   await page.fill('input[aria-label="Exact amount"]', '100');
   const formula = await page.textContent('text=/÷ 150 × 215/');
   assert.match(formula, /100 ÷ 150 × 215 = 143\.3 kcal/); 
   await page.click('button.chip:has-text("Dinner")');
   await page.screenshot({ path: shots + '/02-add-food.png' });
   await page.click('button.btn:has-text("Add to Dinner")');
-  await page.waitForSelector('text=fiber ?');
+  await page.waitForSelector('text=Fib ?');
   const diaryText = await page.textContent('main');
   assert.ok(/143/.test(diaryText) && /Some totals are partial/.test(diaryText));
   log('food created, 100 g of 150 g/215 kcal logged as 143 kcal; missing fiber flagged, not zero');

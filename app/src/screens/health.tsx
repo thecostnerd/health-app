@@ -1,11 +1,12 @@
 import { h, Fragment, useState, useEffect } from '../react.js';
 import { useApp, useRows } from '../store.js';
-import { Icon, I } from '../ui.js';
+import { Icon, I, Sheet } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import * as HL from '../health.js';
 import * as C from '../calc.js';
 import * as HI from '../healthimport.js';
+import * as HB from '../bodyreadings.js';
 
 const pl = (n: number, w: string) => n + ' ' + w + (n === 1 ? '' : 's');
 function ago(iso: string) {
@@ -148,7 +149,7 @@ function HistoryImport() {
 
 /** How to bring smart-scale readings (Eufy and others) in, on both phones. */
 function ScaleCard() {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false); const [shot, setShot] = useState('');
   return <div className="card col gap12">
     <div className="row" style={{ gap: 12 }}><span className="av" style={{ background: 'color-mix(in srgb,var(--green) 16%,transparent)', color: 'var(--green)' }}><Icon d={I.scale} /></span>
       <div className="f1"><div className="h2" style={{ fontSize: 16 }}>Smart scale (Eufy and others)</div><div className="lbl sm">Every weigh-in with body fat and lean mass, no typing. Delete any reading in Weight or Body; it won't come back.</div></div></div>
@@ -166,5 +167,47 @@ function ScaleCard() {
       </ol>
       <div className="lbl xs">The summary then says e.g. "Scale: 3 weigh-ins received, 2 new". For older readings use <b>Import Apple Health history</b> below; both use the same reading ids, so nothing doubles. A reading matching one you typed in by hand that day is skipped.</div>
     </>}
+  <div className="sharebox"><div className="b sm">Sharing one scale with someone?</div>
+      <div className="sm" style={{ lineHeight: 1.5 }}>Eufy only sends the <b>main user’s</b> weigh-ins to Apple Health or Google Fit. Everyone else can add theirs from a screenshot of their result in the Eufy app (the scale owner can send it to you).</div>
+      <div className="row" style={{ gap: 8 }}><button className="btn2 f1" onClick={() => setShot('shot')}><Icon d={I.image} size={16} />Read a Eufy screenshot</button><button className="btn2 f1" onClick={() => setShot('type')}><Icon d={I.edit} size={16} />Type it in</button></div></div>
+    <ScaleShot open={!!shot} mode={shot} onClose={() => setShot('')} />
   </div>;
+}
+
+/** v0.10.3: a weigh-in for someone sharing a scale: read from a screenshot of their result (Gemini, via Code.gs) or typed in, checked, saved. */
+function ScaleShot({ open, mode, onClose }: any) {
+  const app = useApp(), pid = app.profileId;
+  const blank = () => ({ when: C.today() + 'T' + new Date().toTimeString().slice(0, 5), kg: null, body_fat: null, muscle: null, body_water: null, visceral: null, bone: null, lean: null });
+  const [v, setV] = useState<any>(blank()); const [pic, setPic] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState(''); const [who, setWho] = useState('');
+  const hcm = Number(app.profile.height_cm) || 0, bmi = hcm && v.kg ? v.kg / Math.pow(hcm / 100, 2) : null;
+  const close = () => { setV(blank()); setPic(''); setErr(''); setWho(''); onClose(); };
+  const read = async (file: File) => {
+    setErr(''); setBusy(true);
+    try {
+      const { shrinkPhoto } = await import('./photo.js'); const img = await shrinkPhoto(file, 1400); setPic(img);
+      const s = await db.meta('session'); const r = await sync.call({ action: 'scaleRead', token: s && s.token, image: img.split(',')[1] }, 120000);
+      if (!r || !r.ok) { const E: any = { no_key: 'Photo reading isn’t switched on yet: add the free Gemini key (README, Phase 6 step 2).', quota: 'Gemini’s free limit is used up for now. Try again later, or type it in.', no_weight: 'No weight found in that picture. Pick the result screen that shows your weight.', unreadable: 'Couldn’t read that picture. Try a clearer screenshot, or type it in.', bad_key: 'The Gemini key was refused. Check it in Script Properties.' }; setErr(E[r && r.error] || 'Couldn’t read the picture (' + ((r && r.error) || 'error') + '). You can type the numbers in.'); return; }
+      const x = r.reading; setWho(x.name || '');
+      setV({ when: (x.date || C.today()) + 'T' + (x.time ? x.time.padStart(5, '0') : '07:00'), kg: x.weight_kg, body_fat: x.body_fat_pct, muscle: x.muscle_kg, body_water: x.body_water_pct, visceral: x.visceral_fat, bone: x.bone_kg, lean: x.lean_kg });
+    } catch (e: any) { setErr('Couldn’t read the picture: ' + String((e && e.message) || e)); } finally { setBusy(false); }
+  };
+  const save = async () => { const rows = HB.shotRows(pid, v.when, v, who); for (const w of rows.weights) await app.save('weights', w); for (const m of rows.measures) await app.save('measures', m); app.toast('Weigh-in saved: ' + C.fmt1(v.kg) + ' kg' + (rows.measures.length ? ' + ' + rows.measures.length + ' body readings' : '')); close(); };
+  const num = (k: string) => <input className="inp num" inputMode="decimal" style={{ width: 90, textAlign: 'right' }} value={v[k] == null ? '' : String(v[k])} aria-label={k} onChange={(e: any) => { const t = String(e.target.value).replace(',', '.'); setV({ ...v, [k]: t === '' ? null : isNaN(Number(t)) ? v[k] : Number(t) }); }} />;
+  return <Sheet open={open} onClose={close} title={mode === 'type' ? 'Type in a weigh-in' : 'Weigh-in from a screenshot'}>
+    <div className="col gap12">
+      {mode !== 'type' ? <>
+        <div className="shotrow">{pic ? <img className="shotimg" src={pic} alt="Your screenshot" style={{ objectFit: 'cover' }} /> : <div className="shotimg"><Icon d={I.image} size={28} /></div>}
+          <div className="f1"><div className="sb">{busy ? 'Reading the numbers…' : pic ? 'Check the numbers below' : 'Pick the screenshot'}</div><div className="lbl sm">A screenshot of the result screen in the Eufy app (the scale owner can send it to you).</div>
+            <label className="link sm" style={{ cursor: 'pointer' }}>{pic ? 'Choose another picture' : 'Choose a picture'}<input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e: any) => e.target.files && e.target.files[0] && read(e.target.files[0])} /></label></div></div>
+        <div className="lbl xs" style={{ lineHeight: 1.5 }}>The picture goes to Google Gemini through your own Apps Script, only to read the numbers. On Gemini’s free tier Google may use it to improve its products.</div>
+      </> : null}
+      {err ? <div className="warnbox">{err}</div> : null}
+      <label className="f">Date and time<input className="inp" type="datetime-local" value={v.when} max={C.today() + 'T23:59'} onChange={(e: any) => e.target.value && setV({ ...v, when: e.target.value })} /></label>
+      <div className="card list"><div className="li" style={{ cursor: 'default' }}><span className="f1">Weight</span>{num('kg')}<span className="lbl" style={{ width: 40 }}>kg</span></div>
+        {HB.SHOT_KINDS.map(([k, l, unit]) => <div key={k} className="li" style={{ cursor: 'default' }}><span className="f1">{l}</span>{num(k)}<span className="lbl" style={{ width: 40 }}>{unit}</span></div>)}
+        <div className="li" style={{ cursor: 'default' }}><span className="f1">BMI <span className="lbl xs">{hcm ? 'from your height' : 'add your height in Me → Edit'}</span></span><b className="num">{bmi ? C.fmt1(bmi) : '—'}</b><span style={{ width: 40 }} /></div></div>
+      {who ? <div className="lbl xs">Name on the screenshot: {who}. Make sure it’s your result.</div> : null}
+      <button className="btn" disabled={busy || !(v.kg >= 20 && v.kg <= 300)} onClick={save}>Save weigh-in</button>
+      <div className="lbl xs" style={{ lineHeight: 1.5 }}>Saved like a scale reading: weight in Weight, the rest in Body. Leave a box empty if it isn’t on your screen. Delete it there if something was read wrong.</div>
+    </div></Sheet>;
 }

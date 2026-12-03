@@ -24,6 +24,7 @@ import { Analytics } from './screens/analytics.js';
 import { Activity, Sleep } from './screens/activity.js';
 import { StressScreen } from './screens/stressscr.js';
 import { Plan } from './screens/plan.js';
+import { Tour, TOUR_KEY } from './tour.js';
 const SCREENS = {
     home: [Home, 'Today', 'home'], diary: [Diary, 'Food log', 'diary'], plan: [Plan, 'Meal plan', 'diary'], library: [Library, 'Food library', 'diary'], add: [AddFood, 'Add food', 'diary'], food: [FoodEditor, 'Food', 'diary'], recipe: [Recipe, 'Recipe calculator', 'diary'],
     label: [Label, 'Nutrition label', 'diary'], quick: [QuickAdd, 'Quick add', 'diary'], scan: [Scan, 'Scan barcode', 'diary'], photo: [Photo, 'Photo estimate', 'diary'],
@@ -52,6 +53,9 @@ function Shell({ session, onSignOut }) {
     const [log, setLog] = useState({ open: false });
     const [anim, setAnim] = useState('pg-in');
     const [toastEl, toast] = useToast();
+    const [tour, setTour] = useState(false);
+    useEffect(() => { let off = false; setTimeout(() => Promise.all([db.meta(TOUR_KEY(session.profileId)), db.all('diary', session.profileId)]).then(([v, d]) => { if (!off && !v && !(d || []).length && !window.__noTour)
+        setTour(true); }), 900); const h2 = () => setTour(true); window.addEventListener('chichay-tour', h2); return () => { off = true; window.removeEventListener('chichay-tour', h2); }; }, []);
     const [, setTick] = useState(0);
     const profiles = useRows('profiles', session.profileId);
     const profile = (profiles || []).find((p) => p.id === session.profileId) || { id: session.profileId, name: session.name };
@@ -117,7 +121,8 @@ function Shell({ session, onSignOut }) {
                         h("span", { className: "fab" },
                             h(Icon, { d: I.plus, size: 26 }))))),
             h(LogSheet, { open: log.open, meal: log.meal, onClose: () => setLog({ open: false }) }),
-            toastEl));
+            toastEl,
+            tour && stack[stack.length - 1].screen === 'home' ? h(Tour, { pid: session.profileId, onDone: () => setTour(false) }) : null));
 }
 function Root() {
     const [ready, setReady] = useState(false);

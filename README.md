@@ -1,4 +1,4 @@
-# Chichay — v0.10.2, 3 Dec 2026
+# Chichay — v0.10.3, 3 Dec 2026
 
 A personal health and nutrition tracker for two profiles. It runs as a web app (PWA) and as installed apps: an iPhone app that reads Apple Health (Apple Watch) and an Android app that reads Health Connect (Garmin). The data lives in **your own Google Sheet**, reached through **your own Apps Script** backend. Everything here is free to run: no paid services, no API keys in the app.
 
@@ -14,6 +14,12 @@ tools/        ← build script, local dev server, Apps Script mock
 ```
 
 ---
+
+## Updating to v0.10.3
+1. Paste the new `backend/Code.gs` into Apps Script, save, **Deploy → Manage deployments → Edit → New version** (no `setup`). Screenshot reading for a shared scale uses the Gemini key from Phase 6 step 2; without it, "Type it in" still works.
+2. Upload the new `app/public` and commit the whole project (the Android and iPhone apps rebuild).
+3. **Samsung:** delete any old `health-app.apk` from Downloads, open the "Android app 0.10.3" release page, download `health-app.apk` and open it from the Files app. The page shows the file size: if the downloaded file is smaller, download it again.
+4. **Shared Eufy scale (second person):** the scale owner opens the Eufy app, shows the other person's latest result, takes a screenshot and sends it. The second person: Chichay → Me → Watch & health → Smart scale → **Read a Eufy screenshot** → pick it → check the numbers → Save weigh-in.
 
 ## Updating to v0.10.2
 - Paste the new `backend/Code.gs` into Apps Script, save, then **Deploy → Manage deployments → Edit → New version** (no `setup` needed this time). Upload the new `app/public`, and commit the project for the installed apps.
@@ -240,7 +246,9 @@ Then go to **Automation → + → App → Health (or any app you open daily) →
 | **Chichay Sleep Score** (v0.10) | ✅ New, tested | One score for Apple Watch and Garmin from data both send: Duration 45 (vs each person's sleep target, 8 h by default), Continuity 20, Regularity 20, Sleep stages 15. Bands Excellent 90+, Good 80–89, Fair 60–79, Poor <60. Sleep screen, Today badge, Trends Hours/Score |
 | **Chichay Stress Score** (v0.10) | ✅ New: code tested, **device not tested yet** | From heart rate, resting heart rate, steps and sleep times (Garmin doesn't share its own stress score or HRV with Health Connect, Apple has no stress score). Daytime 75% + overnight 25%, compared with your own last 30 days. Needs the installed app (or, on iPhone, the Apple Health export import since v0.10.1) and 7 days of data. Not available through the iPhone Shortcut |
 | **Meal plan** (v0.10) | ✅ New, tested | Log tab → Meal plan. Plan from the shared food library, tick what you ate (logged automatically), Skip what you didn't, other amounts, "Also eaten" for unplanned food, copy the day before. Shows on the Calories card |
-| **Me redesign + Appearance** (v0.10) | ✅ New, tested | Grouped settings with current values, one Daily targets card; Appearance screen with 40 app colours (by family) and 28 calorie-arc colours |
+| **Me redesign + Appearance** (v0.10) | ✅ New, tested | Grouped settings with current values, one Daily targets card; Appearance screen with 52 app colours (by family, incl. Bold & dark) and 38 calorie-arc colours |
+| **Shared Eufy scale** (v0.10.3) | ✅ New, tested (screenshot reading tested against a stand-in Gemini reply) | Second person adds weigh-ins from a Eufy screenshot or by typing |
+| **Quick tour** (v0.10.3) | ✅ New, tested | Once for new profiles; replay from Me |
 | **Reminder alerts** | ✅ New in 0.7 | Calendar file: tested. iPhone web app: Web Push through your Cloudflare Worker (encryption checked against the RFC 8291 example; real delivery needs the step 3 setup). Android app: on-phone alarms (tested with a stand-in plugin) |
 
 ## Known limitations
@@ -261,7 +269,7 @@ Then go to **Automation → + → App → Health (or any app you open daily) →
 
 ## Tests (run in this build)
 - **v0.10:** `node --test --experimental-strip-types tests/scores.test.ts`: 8 pass (sleep score parts, curves, missing-stage sharing, per-person target, bands; stress baseline, rest vs tense day, walking/sleep not scored, block levels, raised sleeping heart rate)
-- **v0.10:** `node tests/e2e-v010.js`: 16 steps pass (v0.10.2 adds stepping back through sleep/stress days and the Trends weight line) (steps totals with two rows per day, 365-column year chart, sleep score card, stress empty state, meal plan tick/skip/library, plan on the Calories card, Sheet rows with plan_id, Me rows, 40 + 28 colours; v0.10.1: Trends tabs and tile grid, planned amount 130 → 150 g, streak badge, Apple Health export with heart rate → stress scores synced)
+- **v0.10:** `node tests/e2e-v010.js`: 21 steps pass (v0.10.2 adds stepping back through sleep/stress days and the Trends weight line; v0.10.3 adds sleep stages per night, stress block labels, fiber in the log, planning ahead, shared-scale weigh-ins and the quick tour) (steps totals with two rows per day, 365-column year chart, sleep score card, stress empty state, meal plan tick/skip/library, plan on the Calories card, Sheet rows with plan_id, Me rows, 40 + 28 colours; v0.10.1: Trends tabs and tile grid, planned amount 130 → 150 g, streak badge, Apple Health export with heart rate → stress scores synced)
 - **v0.10.1:** `node --test --experimental-strip-types tests/healthimport.test.ts`: 4 pass (now runs against the built module; adds heart rate → stress rows, 60-day limit, baseline seeding)
 - `node --test tests/calc.test.ts` now 17 (adds the one-row-per-day rule and the logging streak), `tests/backend.test.js` 29 (adds stress_daily / meal_plan sync and validation), `tests/e2e.js` 25 steps (adds heart rate → stress through the Health Connect stand-in)
 - Not passing in this sandbox, same as in 0.9.1: `tests/e2e-phase6.js` (needs a live Open Food Facts lookup)

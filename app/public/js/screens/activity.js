@@ -60,20 +60,33 @@ export function Activity() {
 export function Sleep() {
     const app = useApp(), rows = useRows('sleep_daily', app.profileId), targets = useRows('targets', app.profileId);
     const r = useRange('7d');
+    const [night, setNight] = useState('');
     if (!rows || !targets)
         return null;
     const tg = targetsOn(targets, C.today()).sleep_min;
     const days = r.days, byDay = (d) => C.pickDaily(rows, d, 'asleep_min'), vals = days.map(byDay).filter(Boolean);
-    const last = rows.length ? byDay(rows.slice().sort((a, b) => b.date.localeCompare(a.date))[0].date) : null;
+    const nights = Array.from(new Set(rows.filter((x) => byDay(x.date)).map((x) => x.date))).sort(), latestN = nights[nights.length - 1];
+    const nd = night && nights.includes(night) ? night : latestN, ni = nights.indexOf(nd), last = nd ? byDay(nd) : null;
     const STG = [['deep_min', 'Deep', 'var(--pro)'], ['rem_min', 'REM', 'var(--fat)'], ['light_min', 'Light / Core', 'var(--fib)'], ['awake_min', 'Awake', 'var(--amber)']];
     return h("div", { className: "col gap12" },
         h(Tabs, null),
         h(HealthCard, { what: "sleep" }),
-        h(SleepScoreCard, { rows: rows, targets: targets }),
+        h(SleepScoreCard, { rows: rows, targets: targets, pick: night, setPick: setNight }),
         last ? h("div", { className: "card col gap12" },
-            h("div", { className: "lbl sm" },
-                "Latest night \u00B7 ",
-                C.fmtDate(last.date)),
+            h("div", { className: "row between" },
+                h("span", { className: "b" }, "Sleep stages"),
+                h("span", { className: "lbl sm" },
+                    C.fmtHm(last.asleep_min),
+                    " asleep")),
+            h("div", { className: "hnav" },
+                h("button", { "aria-label": "Earlier night", disabled: ni <= 0, onClick: () => setNight(nights[ni - 1]) },
+                    h(Icon, { d: I.left, size: 18 })),
+                h("div", { className: "f1" },
+                    h("div", { className: "sb" }, nd === latestN ? 'Latest night' : 'Night ending ' + C.fmtDay(nd)),
+                    h("div", { className: "lbl xs" }, C.fmtDate(nd))),
+                nd !== latestN ? h("button", { className: "hnow", onClick: () => setNight('') }, "Latest") : null,
+                h("button", { "aria-label": "Later night", disabled: ni >= nights.length - 1, onClick: () => setNight(nights[ni + 1]) },
+                    h(Icon, { d: I.right, size: 18 }))),
             h("div", { className: "row", style: { gap: 16 } },
                 h(Ring, { size: 110, r: 46, w: 12, pct: last.asleep_min / tg, color: "var(--fat)" },
                     h("span", { className: "num b" },
@@ -107,7 +120,7 @@ export function Sleep() {
                         vals.filter((v) => v.asleep_min >= tg).length,
                         " of ",
                         vals.length))) : h("div", { className: "lbl" }, "No sleep data in this range."),
-            vals.length ? h(Bars, { data: bucket(days, (d) => { const x = byDay(d); return x ? Number(x.asleep_min) / 60 : null; }), target: tg / 60, color: "var(--fat)", fmt: (v) => v.toFixed(1) }) : null) : null);
+            vals.length ? h(Bars, { data: bucket(days, (d) => { const x = byDay(d); return x ? Number(x.asleep_min) / 60 : null; }), target: tg / 60, color: "var(--fat)", fmt: (v) => v.toFixed(1), ...(days.length <= 31 ? { hi: days.indexOf(nd), onPick: (i) => byDay(days[i]) && setNight(days[i]) } : {}) }) : null) : null);
 }
 function ManualSheet({ open, onClose, table }) {
     const app = useApp();
@@ -122,9 +135,10 @@ function ManualSheet({ open, onClose, table }) {
                 h("input", { className: "inp", type: "date", value: d, max: C.today(), onChange: (e) => setD(e.target.value) })),
             h("button", { className: "btn", disabled: !(v >= 0 && v <= 200000), onClick: async () => { await app.save(table, { id: 'manual-' + d.replace(/-/g, '') + '-' + app.profileId.slice(0, 8), date: d, source: 'manual', steps: Math.round(v), synced_at: new Date().toISOString() }); app.toast('Steps saved (manual)'); onClose(); } }, "Save")));
 }
-export function SleepScoreCard({ rows, targets }) {
+export function SleepScoreCard({ rows, targets, pick: pickIn = null, setPick: setPickIn = null }) {
     const [info, setInfo] = useState(false);
-    const [pick, setPick] = useState('');
+    const [pickOwn, setPickOwn] = useState('');
+    const pick = pickIn ?? pickOwn, setPick = setPickIn || setPickOwn;
     const scores = scoreAll(rows, (d) => targetsOn(targets, d).sleep_min), dates = Object.keys(scores).sort();
     if (!dates.length)
         return null;
