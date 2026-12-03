@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.2 — 3 Dec 2026
+- **Sleep Score regularity fixed for nights stretched by a nap.** Bed and wake times now come from the night's main sleep block (periods less than 2 h apart are joined; the block with the most sleep is kept), in the backend (Shortcut) and the Apple Health import, like the Android app already did. A nap still counts towards time asleep.
+- Nights whose saved bed → wake window is more than 3 h longer than the sleep itself (saved by older versions) are left out of Regularity, with a note, instead of scoring 0 — and they no longer skew "your usual".
+- The Regularity line shows clock times: "Middle of the night 3:12 am · usual 3:05 am (7 min off)".
+- **Earlier nights and days:** the Sleep Score and Stress cards have ‹ › to step back (and Latest to return), and tapping a bar in the 30-night / 30-day chart shows that night or day with its full breakdown.
+- **Trends → Weight is a line chart** (a dot per weigh-in plus the trend line), like Weight details.
+- **Redeploy `Code.gs`** (no `setup` needed). The Shortcut's next run repairs the last 7 nights; importing Apple Health history again repairs older ones.
+
 ## 0.10.1 — 3 Dec 2026
 - **Fixed: Trends tiles squeezed into one narrow column.** A style name added for the Me redesign clashed with the Trends grid.
 - **Trends opens with the section tabs** (Overview · Weight · Body · Steps · Sleep · Stress), so Steps, Sleep and the rest are one tap away.

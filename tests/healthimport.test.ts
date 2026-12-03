@@ -107,3 +107,8 @@ test('v0.10.1: heart rate in the export becomes stress scores (last 60 days only
   assert.equal(seeded.stress_daily.filter((r: any) => r.score != null).length, 12);
   assert.equal(HI.buildRows(p, 'pid-1234', { weights: [], measures: [] }, { activity: true, sleep: false, body: false }).stress_daily.length, 0);
 });
+
+test('v0.10.2: mainBlock keeps the night and drops a nap', () => {
+  const h = 3600e3, t = Date.UTC(2026, 11, 1, 15, 0);   // 23:00 Manila
+  assert.deepEqual(HI.mainBlock([[t, t + 3 * h], [t + 3.5 * h, t + 7 * h], [t + 15 * h, t + 16 * h]]), [t, t + 7 * h]);
+});

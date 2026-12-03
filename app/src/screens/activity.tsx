@@ -70,20 +70,25 @@ function ManualSheet({ open, onClose, table }: any) {
 
 /** Chichay Sleep Score: last night's score with its four parts, 7-day average and 30-night trend. */
 export function SleepScoreCard({ rows, targets }: any) {
-  const [info, setInfo] = useState(false);
+  const [info, setInfo] = useState(false); const [pick, setPick] = useState('');
   const scores = scoreAll(rows, (d: string) => targetsOn(targets, d).sleep_min), dates = Object.keys(scores).sort();
   if (!dates.length) return null;
-  const d = dates[dates.length - 1], s = scores[d];
+  // v0.10.2: any past night can be shown (‹ › or tap a bar); the latest is the default
+  const latest = dates[dates.length - 1], d = pick && scores[pick] ? pick : latest, s = scores[d], idx = dates.indexOf(d);
+  const end = d > C.addDays(latest, -30) ? latest : d;
   const avgIn = (from: string, to: string) => { const v = dates.filter((x) => x >= from && x <= to).map((x) => scores[x].score); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const a7 = avgIn(C.addDays(d, -6), d), p7 = avgIn(C.addDays(d, -13), C.addDays(d, -7));
-  const n30 = C.dateRange(C.addDays(d, -29), d).map((x) => ({ v: scores[x] ? scores[x].score : 0, l: String(Number(x.slice(8))), title: C.fmtDay(x) + ' ' + C.fmtDate(x) }));
+  const days30 = C.dateRange(C.addDays(end, -29), end), n30 = days30.map((x) => ({ v: scores[x] ? scores[x].score : 0, l: String(Number(x.slice(8))), title: C.fmtDay(x) + ' ' + C.fmtDate(x) }));
   const a30 = avgIn(C.addDays(d, -29), d), p30 = avgIn(C.addDays(d, -59), C.addDays(d, -30));
   const shared = SLEEP_PARTS.filter((p) => s.parts[p.k].pts == null);
   const tr = (v: number | null, p: number | null) => (v == null || p == null ? null : Math.round(v - p));
   const Trend = ({ v }: any) => v == null ? null : <span className={'sstr ' + (v > 0 ? 'up' : v < 0 ? 'dn' : '')}>{v > 0 ? '▲ ' : v < 0 ? '▼ ' : '± '}{Math.abs(v)}</span>;
   return <div className="card col gap12 sscard">
-    <div className="row between"><div><div className="b">Chichay Sleep Score</div><div className="lbl sm">{d === C.today() ? 'Last night' : 'Night ending ' + C.fmtDay(d)} · {C.fmtDate(d)}</div></div>
-      <button className="chip s" onClick={() => setInfo(true)}><Icon d={I.info} size={14} />How it’s scored</button></div>
+    <div className="row between"><div className="b">Chichay Sleep Score</div><button className="chip s" onClick={() => setInfo(true)}><Icon d={I.info} size={14} />How it’s scored</button></div>
+    <div className="hnav"><button aria-label="Earlier night" disabled={idx <= 0} onClick={() => setPick(dates[idx - 1])}><Icon d={I.left} size={18} /></button>
+      <div className="f1"><div className="sb">{d === C.today() ? 'Last night' : 'Night ending ' + C.fmtDay(d)}</div><div className="lbl xs">{C.fmtDate(d)}{d !== latest ? ' · ' + (dates.length - 1 - idx) + ' night' + (dates.length - 1 - idx === 1 ? '' : 's') + ' before the latest' : ''}</div></div>
+      {d !== latest ? <button className="hnow" onClick={() => setPick('')}>Latest</button> : null}
+      <button aria-label="Later night" disabled={idx >= dates.length - 1} onClick={() => setPick(dates[idx + 1])}><Icon d={I.right} size={18} /></button></div>
     <div className="row" style={{ gap: 16 }}>
       <Ring size={118} r={49} w={12} pct={s.score / 100} color={s.color}><div className="num" style={{ fontSize: 34, fontWeight: 800, lineHeight: 1 }}>{s.score}</div><div className="sb" style={{ fontSize: 13, color: s.color }}>{s.band}</div></Ring>
       <div className="col gap8 f1">
@@ -95,8 +100,8 @@ export function SleepScoreCard({ rows, targets }: any) {
       <div className="ssbar"><i style={{ width: (x.pts == null ? 0 : (x.pts / x.max) * 100) + '%', background: s.color }} /></div>
       <div className="lbl xs">{x.note}</div></div>; })}</div>
     {shared.length ? <div className="gnote"><Icon d={I.info} size={14} />{shared.map((p) => p.l.toLowerCase()).join(' and ')}: no data for this night, so {shared.length > 1 ? 'their' : 'its'} points were shared out over the other parts.</div> : null}
-    <div><div className="row between"><span className="sb" style={{ fontSize: 14 }}>Last 30 nights</span><span className="lbl sm">dashed line: Good (80)</span></div>
-      <div style={{ marginTop: 8 }}><Bars data={n30} target={80} color="var(--indigo)" fmt={(v: number) => String(Math.round(v))} dimBelow={false} /></div></div>
+    <div><div className="row between"><span className="sb" style={{ fontSize: 14 }}>{end === latest ? 'Last 30 nights' : '30 nights to ' + C.fmtDate(end)}</span><span className="lbl sm">tap a night · dashed: Good (80)</span></div>
+      <div style={{ marginTop: 8 }}><Bars data={n30} target={80} color="var(--indigo)" fmt={(v: number) => String(Math.round(v))} dimBelow={false} hi={days30.indexOf(d)} onPick={(i: number) => scores[days30[i]] && setPick(days30[i])} /></div></div>
     <SleepScoreInfo open={info} onClose={() => setInfo(false)} />
   </div>;
 }

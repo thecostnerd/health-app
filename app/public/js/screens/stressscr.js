@@ -9,10 +9,12 @@ export const BLOCK_COL = { '0': ['#10B981', 'Rest'], '1': ['#38BDF8', 'Low'], '2
 export function StressScreen() {
     const app = useApp(), rows = useRows('stress_daily', app.profileId);
     const [info, setInfo] = useState(false);
+    const [pick, setPick] = useState('');
     if (!rows)
         return null;
     const by = (d) => C.pickDaily(rows, d, 'score');
-    const dates = rows.filter((r) => r.score != null && r.score !== '').map((r) => r.date).sort(), d = dates[dates.length - 1];
+    const dates = Array.from(new Set(rows.filter((r) => !r.deleted && r.score != null && r.score !== '').map((r) => r.date))).sort(), latest = dates[dates.length - 1];
+    const d = pick && dates.includes(pick) ? pick : latest, idx = dates.indexOf(d), end = d && d > C.addDays(latest, -30) ? latest : d;
     const x = d ? by(d) : null;
     const avgIn = (from, to) => { const v = dates.filter((q) => q >= from && q <= to).map((q) => Number(by(q).score)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     return h("div", { className: "col gap12" },
@@ -21,18 +23,25 @@ export function StressScreen() {
         !x ? h(Empty, { title: "No stress score yet", text: "It needs heart rate from your watch (Me \u2192 Watch & health \u2192 Sync now; allow heart rate when asked) and 7 days to learn your usual resting heart rate. iPhone Shortcut syncs don\u2019t include heart rate." }) : (() => {
             const b = stressBand(Number(x.score)), blocks = String(x.blocks || '');
             const a7 = avgIn(C.addDays(d, -6), d), p7 = avgIn(C.addDays(d, -13), C.addDays(d, -7));
-            const n30 = C.dateRange(C.addDays(d, -29), d).map((q) => { const r = by(q); return { v: r && r.score !== '' && r.score != null ? Number(r.score) : 0, l: String(Number(q.slice(8))), title: C.fmtDay(q) + ' ' + C.fmtDate(q) }; });
+            const days30 = C.dateRange(C.addDays(end, -29), end), n30 = days30.map((q) => { const r = by(q); return { v: r && r.score !== '' && r.score != null ? Number(r.score) : 0, l: String(Number(q.slice(8))), title: C.fmtDay(q) + ' ' + C.fmtDate(q) }; });
             const mins = [['Rest', x.rest_min, '0'], ['Low', x.low_min, '1'], ['Medium', x.med_min, '2'], ['High', x.high_min, '3']];
             const tot = mins.reduce((a, m) => a + Number(m[1]), 0) || 1;
             return h("div", { className: "col gap12" },
                 h("div", { className: "card col gap12" },
                     h("div", { className: "row between" },
-                        h("div", null,
-                            h("div", { className: "b" }, "Chichay Stress"),
-                            h("div", { className: "lbl sm" }, d === C.today() ? 'Today so far' : C.fmtDay(d) + ' · ' + C.fmtDate(d))),
+                        h("div", { className: "b" }, "Chichay Stress"),
                         h("button", { className: "chip s", onClick: () => setInfo(true) },
                             h(Icon, { d: I.info, size: 14 }),
                             "How it\u2019s scored")),
+                    h("div", { className: "hnav" },
+                        h("button", { "aria-label": "Earlier day", disabled: idx <= 0, onClick: () => setPick(dates[idx - 1]) },
+                            h(Icon, { d: I.left, size: 18 })),
+                        h("div", { className: "f1" },
+                            h("div", { className: "sb" }, d === C.today() ? 'Today so far' : C.fmtDay(d)),
+                            h("div", { className: "lbl xs" }, C.fmtDate(d))),
+                        d !== latest ? h("button", { className: "hnow", onClick: () => setPick('') }, "Latest") : null,
+                        h("button", { "aria-label": "Later day", disabled: idx >= dates.length - 1, onClick: () => setPick(dates[idx + 1]) },
+                            h(Icon, { d: I.right, size: 18 }))),
                     h("div", { className: "row", style: { gap: 16 } },
                         h(Ring, { size: 118, r: 49, w: 12, pct: Number(x.score) / 100, color: b[2] },
                             h("div", { className: "num", style: { fontSize: 34, fontWeight: 800, lineHeight: 1 } }, x.score),
@@ -106,9 +115,9 @@ export function StressScreen() {
                                         x.base_sleep_hr ?? '—')))))),
                 h("div", { className: "card col gap8" },
                     h("div", { className: "row between" },
-                        h("span", { className: "b" }, "Last 30 days"),
-                        h("span", { className: "lbl sm" }, "dashed line: Medium (51)")),
-                    h(Bars, { data: n30, target: 51, color: "#0F766E", fmt: (v) => String(Math.round(v)), dimBelow: false })));
+                        h("span", { className: "b" }, end === latest ? 'Last 30 days' : '30 days to ' + C.fmtDate(end)),
+                        h("span", { className: "lbl sm" }, "tap a day \u00B7 dashed: Medium (51)")),
+                    h(Bars, { data: n30, target: 51, color: "#0F766E", fmt: (v) => String(Math.round(v)), dimBelow: false, hi: days30.indexOf(d), onPick: (i) => dates.includes(days30[i]) && setPick(days30[i]) })));
         })(),
         h(StressInfo, { open: info, onClose: () => setInfo(false) }));
 }

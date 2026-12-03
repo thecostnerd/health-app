@@ -47,7 +47,11 @@ export function Analytics() {
     const wa = measures.filter((x) => x.site === 'waist' && x.date >= r.from && x.date <= r.to).sort((a, b) => a.date.localeCompare(b.date));
     const by = (d: string) => { const x = w.filter((q) => q.date === d); return x.length ? C.toW(Number(x[x.length - 1].kg), u) : null; };
     title = 'Weight (' + u.w + ')'; tiles = [['Weight change', w.length > 1 ? (w[w.length - 1].kg - w[0].kg > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toW(w[w.length - 1].kg - w[0].kg, u))) + ' ' + u.w : '—'], ['Average weight', w.length ? C.fmt1(C.toW(avg(w.map((x) => Number(x.kg))), u)) + ' ' + u.w : '—'], ['Waist change', wa.length > 1 ? (wa[wa.length - 1].value - wa[0].value > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toLen(wa[wa.length - 1].value - wa[0].value, u))) + ' ' + u.len : '—'], ['Weigh-ins', String(w.length)]];
-    chart = w.length ? <Bars data={bucket(days, by).map((b: any) => ({ ...b, v: b.v }))} color="var(--green)" fmt={(v: number) => v.toFixed(1)} unit={u.w} /> : <div className="lbl">No weigh-ins in this range.</div>; exportT = 'weights';
+    // v0.10.2: weight as a line (each weigh-in a dot) with the 7-weigh-in trend, like Weight details
+    const allW = weights.filter((x) => !x.deleted).slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.updated_at).localeCompare(String(b.updated_at)));
+    const wTrend = C.movingAverage(allW.map((x) => ({ date: x.date, v: Number(x.kg) }))).filter((q) => q.date >= r.from && q.date <= r.to);
+    const fw = (v: number) => C.fmt1(v) + ' ' + u.w;
+    chart = w.length ? <LineChart points={w.map((x) => ({ x: C.daysBetween(r.from, x.date), y: C.toW(x.kg, u), t: C.fmtDate(x.date) + ': ' + fw(C.toW(x.kg, u)) }))} trend={w.length > 2 ? wTrend.map((q) => ({ x: C.daysBetween(r.from, q.date), y: C.toW(q.v, u) })) : null} fmtY={fw} /> : <div className="lbl">No weigh-ins in this range.</div>; exportT = 'weights';
   } else if (tab === 'waist') {
     // Body: body fat, lean body mass, BMI (from each weigh-in and your height) and waist, one reading per point
     const hcm = Number(app.profile.height_cm) || 0;
@@ -107,7 +111,7 @@ export function Analytics() {
       <span className="metic"><Icon d={ic} size={15} /></span><span className="metn">{l}</span><span className="metv num">{v}</span><span className="mets">{sub}</span>
       <span className="metsp" aria-hidden="true">{sparkOf(f).map((x: number, i: number) => <i key={i} style={{ height: x + '%' }} />)}</span></button>)}</div>
     <div className="card col gap8"><div className="row between"><span className="b">{title}</span><span className="lbl sm">{r.label}</span></div>{chart}
-      <div className="lbl sm row" style={{ gap: 6 }}><Icon d={I.bolt} size={13} />{tab === 'waist' ? 'Hold the line to read any reading · one dot per weigh-in' : <>Hold a bar to read it · {(({ day: 'daily', week: 'weekly averages', month: 'monthly averages' }) as any)[r.group !== 'auto' ? r.group : days.length <= 31 ? 'day' : days.length <= 120 ? 'week' : 'month']} · empty days are left out of averages</>}</div></div>
+      <div className="lbl sm row" style={{ gap: 6 }}><Icon d={I.bolt} size={13} />{tab === 'waist' ? 'Hold the line to read any reading · one dot per weigh-in' : tab === 'body' ? 'Hold the line to read a weigh-in · one dot per weigh-in, line = 7-weigh-in trend' : <>Hold a bar to read it · {(({ day: 'daily', week: 'weekly averages', month: 'monthly averages' }) as any)[r.group !== 'auto' ? r.group : days.length <= 31 ? 'day' : days.length <= 120 ? 'week' : 'month']} · empty days are left out of averages</>}</div></div>
     <div className="stg">{tiles.map(([l, v], i) => <div key={l} className="st" style={{ '--sc': SC[i % 4] } as any}><i /><span>{l}</span><b className="num">{v}</b></div>)}</div>
     <div className="row" style={{ gap: 8 }}><button className="acts f1" onClick={() => app.nav(detail[tab][0])}><Icon d={I.chart} size={17} />{detail[tab][1]}</button>
       <button className="acts f1" onClick={() => exportCSV(exportT, rowsFor[exportT].filter((x: any) => x.date >= r.from && x.date <= r.to), app.name.replace(/\W+/g, '_'))}><Icon d={I.exp} size={17} />Export CSV</button></div>

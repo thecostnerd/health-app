@@ -459,3 +459,15 @@ test('v0.10: stress_daily and meal_plan sync, diary keeps plan_id, values are ch
   const bad = g.call({ action: 'push', token: a.token, changes: { meal_plan: [{ ...plan, id: 'pl-aaaa-0002', status: 'maybe', updated_at: now() }], stress_daily: [{ ...stress, id: 'str-aaaa-2026-12-04', score: 140, updated_at: now() }] } });
   assert.deepEqual(bad.rejected.map((x) => x.reason).sort(), ['enum:status', 'range:score']);
 });
+
+test('v0.10.2: an afternoon nap does not stretch the night’s bed/wake times (Sleep Score regularity)', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  const sc = g.call({ action: 'shortcutToken', token: a.token }), W = 'Ann’s Apple Watch';
+  const sleep = [`2026-12-01T23:10:00+08:00|2026-12-02T06:10:00+08:00|Core|${W}`, `2026-12-02T14:00:00+08:00|2026-12-02T15:00:00+08:00|Core|${W}`].join('\n');
+  const r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', steps_samples: '', sleep_samples: sleep });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const s = g.call({ action: 'pull', token: a.token }).rows.sleep_daily.find((x) => x.date === '2026-12-02');
+  assert.equal(s.asleep_min, 480);                              // the nap still counts as sleep
+  assert.ok(String(s.bed_at).startsWith('2026-12-01T15:10')); assert.ok(String(s.wake_at).startsWith('2026-12-01T22:10'), s.wake_at);   // 06:10 local, not 15:00
+});

@@ -106,6 +106,14 @@ const mergedMin = (list: { a: number; b: number }[]) => {
   for (const x of iv) { if (cur && x[0] <= cur[1]) cur[1] = Math.max(cur[1], x[1]); else { if (cur) tot += cur[1] - cur[0]; cur = x.slice(); } }
   if (cur) tot += cur[1] - cur[0]; return Math.round(tot / 60000);
 };
+/** v0.10.2: the night's main sleep block (periods < 2 h apart joined; the block with most sleep wins), so naps don't stretch bed/wake. Same as Code.gs mainBlock_. */
+export function mainBlock(iv: [number, number][]): [number, number] {
+  const sorted = iv.slice().sort((x, y) => x[0] - y[0]), blocks: { s: number; e: number; list: [number, number][] }[] = [];
+  for (const x of sorted) { const cur = blocks[blocks.length - 1]; if (cur && x[0] - cur.e <= 2 * 3600e3) { cur.e = Math.max(cur.e, x[1]); cur.list.push(x); } else blocks.push({ s: x[0], e: x[1], list: [x] }); }
+  const minsOf = (l: [number, number][]) => { let t = 0, c: number[] | null = null; for (const x of l) { if (c && x[0] <= c[1]) c[1] = Math.max(c[1], x[1]); else { if (c) t += c[1] - c[0]; c = x.slice(); } } return c ? t + c[1] - c[0] : 0; };
+  let best = blocks[0]; blocks.forEach((b) => { if (minsOf(b.list) > minsOf(best.list)) best = b; });
+  return [best.s, best.e];
+}
 export type Night = { asleep: number; deep: number | null; rem: number | null; core: number | null; awake: number | null; bed: string; wake: string };
 /** Nightly sleep, keyed by the day you woke up. */
 export function nightlySleep(recs: SleepRec[]): Record<string, Night> {
@@ -124,7 +132,8 @@ export function nightlySleep(recs: SleepRec[]): Record<string, Night> {
     if (!asleep.length) return;
     const st = (re: RegExp) => { const l = asleep.filter((r) => re.test(r.v.toLowerCase())); return l.length ? mergedMin(l) : null; };
     const n: Night = { asleep: mergedMin(asleep), deep: st(/deep/), rem: st(/rem/), core: st(/core/), awake: use.some((r) => r.awake) ? mergedMin(use.filter((r) => r.awake)) : null,
-      bed: new Date(Math.min(...asleep.map((r) => r.a))).toISOString(), wake: new Date(Math.max(...asleep.map((r) => r.b))).toISOString() };
+      bed: '', wake: '' };
+    const blk = mainBlock(asleep.map((r) => [r.a, r.b] as [number, number])); n.bed = new Date(blk[0]).toISOString(); n.wake = new Date(blk[1]).toISOString();
     if (n.asleep > 0 && n.asleep <= 1200) out[d] = n;
   });
   return out;

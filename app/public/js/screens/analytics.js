@@ -69,7 +69,10 @@ export function Analytics() {
         const by = (d) => { const x = w.filter((q) => q.date === d); return x.length ? C.toW(Number(x[x.length - 1].kg), u) : null; };
         title = 'Weight (' + u.w + ')';
         tiles = [['Weight change', w.length > 1 ? (w[w.length - 1].kg - w[0].kg > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toW(w[w.length - 1].kg - w[0].kg, u))) + ' ' + u.w : '—'], ['Average weight', w.length ? C.fmt1(C.toW(avg(w.map((x) => Number(x.kg))), u)) + ' ' + u.w : '—'], ['Waist change', wa.length > 1 ? (wa[wa.length - 1].value - wa[0].value > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toLen(wa[wa.length - 1].value - wa[0].value, u))) + ' ' + u.len : '—'], ['Weigh-ins', String(w.length)]];
-        chart = w.length ? h(Bars, { data: bucket(days, by).map((b) => ({ ...b, v: b.v })), color: "var(--green)", fmt: (v) => v.toFixed(1), unit: u.w }) : h("div", { className: "lbl" }, "No weigh-ins in this range.");
+        const allW = weights.filter((x) => !x.deleted).slice().sort((a, b) => a.date.localeCompare(b.date) || String(a.updated_at).localeCompare(String(b.updated_at)));
+        const wTrend = C.movingAverage(allW.map((x) => ({ date: x.date, v: Number(x.kg) }))).filter((q) => q.date >= r.from && q.date <= r.to);
+        const fw = (v) => C.fmt1(v) + ' ' + u.w;
+        chart = w.length ? h(LineChart, { points: w.map((x) => ({ x: C.daysBetween(r.from, x.date), y: C.toW(x.kg, u), t: C.fmtDate(x.date) + ': ' + fw(C.toW(x.kg, u)) })), trend: w.length > 2 ? wTrend.map((q) => ({ x: C.daysBetween(r.from, q.date), y: C.toW(q.v, u) })) : null, fmtY: fw }) : h("div", { className: "lbl" }, "No weigh-ins in this range.");
         exportT = 'weights';
     }
     else if (tab === 'waist') {
@@ -152,7 +155,7 @@ export function Analytics() {
             chart,
             h("div", { className: "lbl sm row", style: { gap: 6 } },
                 h(Icon, { d: I.bolt, size: 13 }),
-                tab === 'waist' ? 'Hold the line to read any reading · one dot per weigh-in' : h(Fragment, null,
+                tab === 'waist' ? 'Hold the line to read any reading · one dot per weigh-in' : tab === 'body' ? 'Hold the line to read a weigh-in · one dot per weigh-in, line = 7-weigh-in trend' : h(Fragment, null,
                     "Hold a bar to read it \u00B7 ",
                     ({ day: 'daily', week: 'weekly averages', month: 'monthly averages' })[r.group !== 'auto' ? r.group : days.length <= 31 ? 'day' : days.length <= 120 ? 'week' : 'month'],
                     " \u00B7 empty days are left out of averages"))),

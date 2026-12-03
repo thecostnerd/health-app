@@ -67,3 +67,11 @@ test('stress: block levels and raised sleeping heart rate', () => {
   const d = day('2026-12-01', { calm: 3, sleepHr: 62 }), r = stressForDay('2026-12-01', d.t0, d.hr, d.steps, d.sleep, 58, hist)!;
   assert.equal(r.night_score, 100); assert.equal(r.score, Math.round(r.day_score! * 0.75 + 100 * 0.25));
 });
+
+test('v0.10.2: a bed→wake window stretched by a nap leaves Regularity out instead of scoring 0; notes show clock times', () => {
+  const n = night('2026-12-01', 420, 0, 70, 90); const stretched = { ...n, awake_min: null, wake_at: new Date(Date.parse(n.wake_at) + 8 * 3600e3).toISOString() };
+  const s = scoreNight(stretched, before, 480)!;
+  assert.equal(s.parts.reg.pts, null); assert.match(s.parts.reg.note, /nap or a gap/);
+  const ok = scoreNight(n, before, 480)!; assert.match(ok.parts.reg.note, /^Middle of the night \d+:\d\d (am|pm) · usual \d+:\d\d (am|pm)/);
+  assert.equal(scoreAll([...before, stretched], () => 480)['2026-12-01'].regular, false);
+});

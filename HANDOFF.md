@@ -1,6 +1,11 @@
-# Chichay — handoff (v0.10.1, 3 Dec 2026)
+# Chichay — handoff (v0.10.2, 3 Dec 2026)
 
 v0.10.0 was built in a second Claude account while the original was unavailable. This file says what changed and where, so the original account (or anyone) can continue. Start from this folder: it is the complete project.
+
+## v0.10.2 — released
+- **Regularity and naps:** `mainBlock_` (Code.gs) and `mainBlock` (healthimport.ts) set bed/wake from the main sleep block. `windowOk()` in sleepscore.ts leaves a night out of Regularity (and out of "usual") when bed→wake > asleep + awake + 180 min. Notes show clock times (`clock()`).
+- **History:** `SleepScoreCard` (activity.tsx) and `StressScreen` (stressscr.tsx) keep a picked date (`pick`), with `.hnav` ‹ › / Latest; `Bars` has `onPick` (tap → index) and `hi` (highlighted bar).
+- **Trends weight:** `LineChart` from body.tsx with `C.movingAverage` trend.
 
 ## v0.10.1 — released (mockups 18–21 approved)
 - **Fix: Trends tiles collapsed into one column** — the Me Daily targets card used class `.metg`, which the Trends grid already used. Renamed to `.metgc`.

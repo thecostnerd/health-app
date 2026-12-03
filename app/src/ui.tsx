@@ -95,11 +95,13 @@ export function ChartTip({ x, bottom, title, sub }: any) {
 /** Bar chart. Up to 31 bars: rounded bars with gaps. 32–62: thin bars. More (e.g. a year by day): a dense column
  *  chart drawn as SVG so every day stays visible, with a 7-day average line and month labels. */
 export const DENSE = 62;
-export function Bars({ data, target = 0, height = 110, color = 'var(--acc)', fmt = (v: number) => String(Math.round(v)), dimBelow = true, unit = '', tipColor = '' }: any) {
+export function Bars({ data, target = 0, height = 110, color = 'var(--acc)', fmt = (v: number) => String(Math.round(v)), dimBelow = true, unit = '', tipColor = '', onPick = null, hi = null }: any) {
   const n = data.length, dense = n > DENSE;
   const max = Math.max(1, ...data.map((d: any) => d.v), target) * 1.12;
   const every = Math.ceil(n / 7);
   const { sel, handlers } = useScrub(n);
+  // v0.10.2: tap a bar to choose it (onPick), and keep the chosen bar highlighted (hi)
+  const tap = onPick ? { onClick: (e: any) => { const r = e.currentTarget.getBoundingClientRect(); onPick(Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - r.left) / r.width) * n)))); } } : {};
   const d = sel != null ? data[sel] : null;
   const gap = n <= 31 ? 3 : 1, rad = n <= 31 ? 5 : 2;
   let avgPath = '';
@@ -112,9 +114,9 @@ export function Bars({ data, target = 0, height = 110, color = 'var(--acc)', fmt
         {avgPath ? <path d={avgPath} fill="none" stroke={tipColor || color} strokeWidth="2.2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" /> : null}
         {sel != null ? <rect x={sel} width={1} y={0} height={height} fill={tipColor || color} opacity={0.18} /> : null}
       </svg></div>
-    : <div className="bars scrub" style={{ height, gap }} role="img" aria-label="Bar chart. Touch and hold to read values" {...handlers}>
+    : <div className="bars scrub" style={{ height, gap }} role="img" aria-label={onPick ? 'Bar chart. Tap a bar to show that day' : 'Bar chart. Touch and hold to read values'} {...handlers} {...tap}>
       {target ? <div className="tline" style={{ bottom: (target / max) * height }} /> : null}
-      {data.map((x: any, i: number) => <div key={i} className={'b' + (sel === i ? ' on' : '')} title={x.title || fmt(x.v)} style={{ height: x.v ? Math.max(3, (x.v / max) * height) : 0, borderRadius: rad, background: sel === i && tipColor ? tipColor : color, opacity: sel != null ? (sel === i ? 1 : 0.35) : dimBelow && target ? (x.v >= target ? 1 : 0.45) : 1 }} />)}
+      {data.map((x: any, i: number) => <div key={i} className={'b' + (sel === i ? ' on' : '')} title={x.title || fmt(x.v)} style={{ height: x.v ? Math.max(3, (x.v / max) * height) : 0, borderRadius: rad, background: sel === i && tipColor ? tipColor : color, opacity: sel != null ? (sel === i ? 1 : 0.35) : hi != null ? (hi === i ? 1 : 0.4) : dimBelow && target ? (x.v >= target ? 1 : 0.45) : 1, outline: hi === i ? '2px solid ' + (tipColor || color) : 'none', outlineOffset: 2 }} />)}
     </div>}
     {d ? <ChartTip x={((sel! + 0.5) / n) * 100} bottom={Math.min(height, (d.v / max) * height) + 28} title={d.v ? fmt(d.v) + (unit ? ' ' + unit : '') : 'No data'} sub={(d.title || d.l) + (target && d.v ? ' · ' + Math.round((d.v / target) * 100) + '% of target' : '')} /> : null}
     {dense ? <div className="dlbl">{data.map((x: any, i: number) => x.m ? <span key={i} className="lbl xs" style={{ left: ((i + 0.5) / n) * 100 + '%' }}>{x.m}</span> : null)}</div>

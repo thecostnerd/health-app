@@ -9,7 +9,7 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message)); global.__pg = page; global.__errs = errors;
   await page.goto(APP); await page.fill('#apiurl', API); await page.click('button:has-text("Connect")');
   await page.waitForSelector('text=/Create a profile|New profile/'); if (await page.isVisible('button:has-text("New profile")')) await page.click('button:has-text("New profile")');
   const code = (await (await fetch(API + '__setupcode')).json()).code;
@@ -28,6 +28,7 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
       if (i < 7) act.push({ id: 'act-shortcut-' + pid + '-' + ds, date: ds, source: 'shortcut', steps: null, active_kcal: 300, synced_at: '2026-12-31T00:00:00Z' });
       const b = new Date(d); b.setDate(b.getDate() - 1); b.setHours(23, 0, 0, 0); slp.push({ id: 'slp-apple-' + pid + '-' + ds, date: ds, source: 'apple', asleep_min: 450, deep_min: 80, rem_min: 100, light_min: 270, awake_min: 15, bed_at: b.toISOString(), wake_at: new Date(b.getTime() + 465 * 60000).toISOString(), synced_at: t }); }
     await put('activity_daily', act); await put('sleep_daily', slp);
+    await put('weights', [20, 15, 10, 5, 1].map((n, i) => { const d = new Date(); d.setDate(d.getDate() - n); return { id: 'w-e2e-' + i, date: iso(d), kg: 70 - i * 0.4 }; }));
   });
   await page.reload(); await page.waitForSelector('h1:has-text("Hi,")');
   // Steps: 7 days with an empty second row per day → total 56,000
@@ -96,6 +97,18 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
   assert.equal(sc2.length, 10);
   await page.click('nav >> text=Trends'); await page.click('button[role=tab]:has-text("Stress")'); await page.waitForSelector('text=Chichay Stress');
   log('Apple Health export with 10 days of heart rate: 10 stress days synced, 3 scored (7 build the baseline), Stress screen shows the score');
+  // v0.10.2: earlier stress days and sleep nights; weight as a line
+  await page.click('.hnav button[aria-label="Earlier day"]'); const sd = await page.textContent('.hnav'); assert.ok(!/Today so far/.test(sd)); await page.waitForSelector('.hnav .hnow');
+  await page.click('.hnav .hnow'); await page.waitForSelector('.hnav button[aria-label="Later day"][disabled]');
+  await page.click('button[role=tab]:has-text("Sleep")'); await page.waitForSelector('.sscard .hnav');
+  const n1 = await page.textContent('.sscard .hnav .f1'); await page.click('.sscard .hnav button[aria-label="Earlier night"]'); await page.click('.sscard .hnav button[aria-label="Earlier night"]');
+  const n2 = await page.textContent('.sscard .hnav .f1'); assert.notEqual(n1, n2); assert.match(n2, /2 nights before the latest/);
+  const bars = page.locator('.sscard .bars'); await bars.scrollIntoViewIfNeeded(); const box = await bars.boundingBox(); await bars.click({ position: { x: 4, y: box.height - 4 } }); await page.waitForTimeout(300);
+  assert.match(await page.textContent('.sscard .hnav .f1'), /29 nights before the latest/);
+  log('Stress and Sleep score cards step back to earlier days (‹ ›, Latest) and a tapped bar shows that night');
+  await page.click('button[role=tab]:has-text("Overview")'); await page.click('.metg button:has-text("Weight")');
+  await page.waitForSelector('svg[aria-label^="Line chart"] circle'); assert.equal(await page.locator('svg[aria-label^="Line chart"] circle').count(), 5);
+  log('Trends → Weight is a line chart with a dot for each weigh-in');
   assert.deepEqual(errors, []); log('no script errors');
   console.log('V0.10 E2E PASSED'); await browser.close();
-})().catch(async (e) => { console.error('V0.10 E2E FAILED:', e.message); process.exit(1); });
+})().catch(async (e) => { console.error('V0.10 E2E FAILED:', e.message); try { await global.__pg.screenshot({ path: '/tmp/e2efail.png' }); console.error('errors', JSON.stringify(global.__errs)); } catch (x) {} process.exit(1); });

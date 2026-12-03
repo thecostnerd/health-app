@@ -1,4 +1,4 @@
-# Chichay — v0.10.1, 3 Dec 2026
+# Chichay — v0.10.2, 3 Dec 2026
 
 A personal health and nutrition tracker for two profiles. It runs as a web app (PWA) and as installed apps: an iPhone app that reads Apple Health (Apple Watch) and an Android app that reads Health Connect (Garmin). The data lives in **your own Google Sheet**, reached through **your own Apps Script** backend. Everything here is free to run: no paid services, no API keys in the app.
 
@@ -14,6 +14,10 @@ tools/        ← build script, local dev server, Apps Script mock
 ```
 
 ---
+
+## Updating to v0.10.2
+- Paste the new `backend/Code.gs` into Apps Script, save, then **Deploy → Manage deployments → Edit → New version** (no `setup` needed this time). Upload the new `app/public`, and commit the project for the installed apps.
+- Older nights whose bed/wake times were stretched by a nap are left out of Regularity until they're re-sent: the Shortcut repairs the last 7 nights on its next run; importing Apple Health history again repairs older ones.
 
 ## Updating to v0.10.1
 - **From 0.10.0:** upload the new `app/public` (web app) and commit the project (installed apps). No backend change.
@@ -257,7 +261,7 @@ Then go to **Automation → + → App → Health (or any app you open daily) →
 
 ## Tests (run in this build)
 - **v0.10:** `node --test --experimental-strip-types tests/scores.test.ts`: 8 pass (sleep score parts, curves, missing-stage sharing, per-person target, bands; stress baseline, rest vs tense day, walking/sleep not scored, block levels, raised sleeping heart rate)
-- **v0.10:** `node tests/e2e-v010.js`: 14 steps pass (steps totals with two rows per day, 365-column year chart, sleep score card, stress empty state, meal plan tick/skip/library, plan on the Calories card, Sheet rows with plan_id, Me rows, 40 + 28 colours; v0.10.1: Trends tabs and tile grid, planned amount 130 → 150 g, streak badge, Apple Health export with heart rate → stress scores synced)
+- **v0.10:** `node tests/e2e-v010.js`: 16 steps pass (v0.10.2 adds stepping back through sleep/stress days and the Trends weight line) (steps totals with two rows per day, 365-column year chart, sleep score card, stress empty state, meal plan tick/skip/library, plan on the Calories card, Sheet rows with plan_id, Me rows, 40 + 28 colours; v0.10.1: Trends tabs and tile grid, planned amount 130 → 150 g, streak badge, Apple Health export with heart rate → stress scores synced)
 - **v0.10.1:** `node --test --experimental-strip-types tests/healthimport.test.ts`: 4 pass (now runs against the built module; adds heart rate → stress rows, 60-day limit, baseline seeding)
 - `node --test tests/calc.test.ts` now 17 (adds the one-row-per-day rule and the logging streak), `tests/backend.test.js` 29 (adds stress_daily / meal_plan sync and validation), `tests/e2e.js` 25 steps (adds heart rate → stress through the Health Connect stand-in)
 - Not passing in this sandbox, same as in 0.9.1: `tests/e2e-phase6.js` (needs a live Open Food Facts lookup)

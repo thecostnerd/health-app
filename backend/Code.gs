@@ -501,11 +501,23 @@ function healthSamples_(stepsRaw, sleepRaw) {
     var mins = function (list) { return Math.round(union(list.map(function (r) { return [r.a, r.b]; })).reduce(function (a, x) { return a + x[1] - x[0]; }, 0) / 60000); };
     var stage = function (re) { var l = asleep.filter(function (r) { return re.test(String(r.value).toLowerCase()); }); return l.length ? mins(l) : null; };
     var n = { asleep: mins(asleep), deep: stage(/deep/), rem: stage(/rem/), core: stage(/core|light/), awake: use.some(function (r) { return r.awake; }) ? mins(use.filter(function (r) { return r.awake; })) : null,
-      bed: new Date(Math.min.apply(null, asleep.map(function (r) { return r.a; }))).toISOString(), wake: new Date(Math.max.apply(null, asleep.map(function (r) { return r.b; }))).toISOString(), from: hasWatch ? 'Apple Watch' : 'iPhone/other' };
+      bed: '', wake: '', from: hasWatch ? 'Apple Watch' : 'iPhone/other' };
+    var blk = mainBlock_(asleep.map(function (r) { return [r.a, r.b]; })); n.bed = new Date(blk[0]).toISOString(); n.wake = new Date(blk[1]).toISOString();
     if (n.asleep > 1200) return;
     out.sleep[d] = n;
   });
   return out;
+}
+/** v0.10.2: the main sleep block of a night: sleep periods less than 2 h apart are joined, and the block with the most
+ *  sleep is kept, so a nap or a stray record doesn't stretch bed and wake times (used by the Sleep Score's Regularity). */
+function mainBlock_(iv) {
+  iv = iv.slice().sort(function (x, y) { return x[0] - y[0]; });
+  var blocks = [], cur = null;
+  iv.forEach(function (x) { if (cur && x[0] - cur.e <= 2 * 3600e3) { cur.e = Math.max(cur.e, x[1]); cur.list.push(x); } else { cur = { s: x[0], e: x[1], list: [x] }; blocks.push(cur); } });
+  var best = null, bestMin = -1;
+  var merged = function (list) { var t = 0, c = null; list.forEach(function (x) { if (c && x[0] <= c[1]) c[1] = Math.max(c[1], x[1]); else { if (c) t += c[1] - c[0]; c = x.slice(); } }); return c ? t + c[1] - c[0] : 0; };
+  blocks.forEach(function (b) { var m = merged(b.list); if (m > bestMin) { bestMin = m; best = b; } });
+  return [best.s, best.e];
 }
 /** "2026-12-02T07:15:00+08:00" → ms plus the local day/hour as written (the phone's own time zone). */
 function parseIso_(s) {

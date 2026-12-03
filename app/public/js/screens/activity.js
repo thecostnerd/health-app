@@ -124,13 +124,15 @@ function ManualSheet({ open, onClose, table }) {
 }
 export function SleepScoreCard({ rows, targets }) {
     const [info, setInfo] = useState(false);
+    const [pick, setPick] = useState('');
     const scores = scoreAll(rows, (d) => targetsOn(targets, d).sleep_min), dates = Object.keys(scores).sort();
     if (!dates.length)
         return null;
-    const d = dates[dates.length - 1], s = scores[d];
+    const latest = dates[dates.length - 1], d = pick && scores[pick] ? pick : latest, s = scores[d], idx = dates.indexOf(d);
+    const end = d > C.addDays(latest, -30) ? latest : d;
     const avgIn = (from, to) => { const v = dates.filter((x) => x >= from && x <= to).map((x) => scores[x].score); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     const a7 = avgIn(C.addDays(d, -6), d), p7 = avgIn(C.addDays(d, -13), C.addDays(d, -7));
-    const n30 = C.dateRange(C.addDays(d, -29), d).map((x) => ({ v: scores[x] ? scores[x].score : 0, l: String(Number(x.slice(8))), title: C.fmtDay(x) + ' ' + C.fmtDate(x) }));
+    const days30 = C.dateRange(C.addDays(end, -29), end), n30 = days30.map((x) => ({ v: scores[x] ? scores[x].score : 0, l: String(Number(x.slice(8))), title: C.fmtDay(x) + ' ' + C.fmtDate(x) }));
     const a30 = avgIn(C.addDays(d, -29), d), p30 = avgIn(C.addDays(d, -59), C.addDays(d, -30));
     const shared = SLEEP_PARTS.filter((p) => s.parts[p.k].pts == null);
     const tr = (v, p) => (v == null || p == null ? null : Math.round(v - p));
@@ -139,15 +141,21 @@ export function SleepScoreCard({ rows, targets }) {
         Math.abs(v));
     return h("div", { className: "card col gap12 sscard" },
         h("div", { className: "row between" },
-            h("div", null,
-                h("div", { className: "b" }, "Chichay Sleep Score"),
-                h("div", { className: "lbl sm" },
-                    d === C.today() ? 'Last night' : 'Night ending ' + C.fmtDay(d),
-                    " \u00B7 ",
-                    C.fmtDate(d))),
+            h("div", { className: "b" }, "Chichay Sleep Score"),
             h("button", { className: "chip s", onClick: () => setInfo(true) },
                 h(Icon, { d: I.info, size: 14 }),
                 "How it\u2019s scored")),
+        h("div", { className: "hnav" },
+            h("button", { "aria-label": "Earlier night", disabled: idx <= 0, onClick: () => setPick(dates[idx - 1]) },
+                h(Icon, { d: I.left, size: 18 })),
+            h("div", { className: "f1" },
+                h("div", { className: "sb" }, d === C.today() ? 'Last night' : 'Night ending ' + C.fmtDay(d)),
+                h("div", { className: "lbl xs" },
+                    C.fmtDate(d),
+                    d !== latest ? ' · ' + (dates.length - 1 - idx) + ' night' + (dates.length - 1 - idx === 1 ? '' : 's') + ' before the latest' : '')),
+            d !== latest ? h("button", { className: "hnow", onClick: () => setPick('') }, "Latest") : null,
+            h("button", { "aria-label": "Later night", disabled: idx >= dates.length - 1, onClick: () => setPick(dates[idx + 1]) },
+                h(Icon, { d: I.right, size: 18 }))),
         h("div", { className: "row", style: { gap: 16 } },
             h(Ring, { size: 118, r: 49, w: 12, pct: s.score / 100, color: s.color },
                 h("div", { className: "num", style: { fontSize: 34, fontWeight: 800, lineHeight: 1 } }, s.score),
@@ -186,10 +194,10 @@ export function SleepScoreCard({ rows, targets }) {
             " points were shared out over the other parts.") : null,
         h("div", null,
             h("div", { className: "row between" },
-                h("span", { className: "sb", style: { fontSize: 14 } }, "Last 30 nights"),
-                h("span", { className: "lbl sm" }, "dashed line: Good (80)")),
+                h("span", { className: "sb", style: { fontSize: 14 } }, end === latest ? 'Last 30 nights' : '30 nights to ' + C.fmtDate(end)),
+                h("span", { className: "lbl sm" }, "tap a night \u00B7 dashed: Good (80)")),
             h("div", { style: { marginTop: 8 } },
-                h(Bars, { data: n30, target: 80, color: "var(--indigo)", fmt: (v) => String(Math.round(v)), dimBelow: false }))),
+                h(Bars, { data: n30, target: 80, color: "var(--indigo)", fmt: (v) => String(Math.round(v)), dimBelow: false, hi: days30.indexOf(d), onPick: (i) => scores[days30[i]] && setPick(days30[i]) }))),
         h(SleepScoreInfo, { open: info, onClose: () => setInfo(false) }));
 }
 export function SleepScoreInfo({ open, onClose }) {
