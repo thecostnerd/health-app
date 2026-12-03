@@ -1,6 +1,6 @@
 import { h, Fragment, useState, useEffect, useRef } from '../react.js';
 import { useApp, useRows, targetsOn, parseJSON } from '../store.js';
-import { Icon, I, Bars, Sheet, MEAL_IC, MEAL_COL, MEALS } from '../ui.js';
+import { Icon, I, Bars, Sheet, MEAL_IC, MEAL_COL, MEALS, CountUp } from '../ui.js';
 import { artHtml } from '../art.js';
 import * as C from '../calc.js';
 
@@ -45,7 +45,7 @@ export function SmileArc({ pct, w = 320, h: ah = 34, sw = 16, arcKey = 'glow', t
   return <svg width="100%" viewBox={`0 0 ${w} ${ah + sw}`} style={{ display: 'block', overflow: 'visible' }} aria-hidden="true">
     {def[2] ? <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={x1} y1="0" x2={x1 + (x2 - x1) * Math.max(p, 8) / 100} y2="0">{def[2].map((c, i, all) => <stop key={i} offset={i / (all.length - 1)} stopColor={c} />)}</linearGradient></defs> : null}
     <path d={d} fill="none" stroke={track} strokeWidth={sw} strokeLinecap="round" pathLength={100} />
-    <path d={d} fill="none" stroke={def[2] ? 'url(#' + id + ')' : def[3]} strokeWidth={sw} strokeLinecap="round" pathLength={100} strokeDasharray={p + ' 100'} />
+    <path d={d} fill="none" stroke={def[2] ? 'url(#' + id + ')' : def[3]} strokeWidth={sw} strokeLinecap="round" pathLength={100} strokeDasharray={p + ' 100'} className="arcfill" />
     {over ? <path d={d} fill="none" stroke="#F43F5E" strokeWidth={sw} strokeLinecap="round" pathLength={100} strokeDasharray={'0 94 6 100'} /> : null}
   </svg>;
 }
@@ -59,7 +59,7 @@ export function CalorieCard({ tot, tg, burned = null, onClick, compact = false }
   return <button className={'calcard cs-' + style + (compact ? ' compact' : '')} onClick={onClick} aria-label={'Calories: ' + C.fmtE(Math.abs(left), u) + ' ' + u.en + (left >= 0 ? ' left' : ' over') + '. ' + status + '. Open diary'}>
     <Art name="apple" cls="calart" /><span className="glare" />
     <div className="calt"><div className="ct">Calories</div><div className="cs">{C.fmtE(tot.kcal, u)} of {C.fmtE(tg.kcal, u)} {u.en} eaten{tot.partial.kcal ? ' · some items missing energy' : ''}</div></div>
-    <div className="calhead"><div className="cs">{left >= 0 ? 'Remaining' : 'Over budget by'}</div><div className="big num">{C.fmtE(Math.abs(left), u)} <span>{u.en}</span></div>
+    <div className="calhead"><div className="cs">{left >= 0 ? 'Remaining' : 'Over budget by'}</div><div className="big num"><CountUp value={Math.abs(left)} format={(v: number) => C.fmtE(v, u)} /> <span>{u.en}</span></div>
       <div className={'gtag' + (used > 1 ? ' bad' : '')}><Icon d={used > 1 ? I.alert : I.check} size={13} />{status}</div></div>
     <div className="arcw"><SmileArc pct={used * 100} arcKey={p.cal_arc || 'glow'} track={light ? '#FFFFFF' : 'rgba(255,255,255,.25)'} /><div className="arcends"><span>0</span><span className="num">{C.fmtE(tg.kcal, u)}</span></div></div>
     <div className="cstats"><div><b className="num">{C.fmtE(tg.kcal, u)}</b><span>budget</span></div><div><b className="num">{burned != null ? '+' + C.fmtE(burned, u) : '—'}</b><span>active</span></div><div><b className="num">{tot.kcal ? '−' + C.fmtE(tot.kcal, u) : '0'}</b><span>eaten</span></div></div>

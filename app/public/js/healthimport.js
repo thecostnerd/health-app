@@ -1,3 +1,4 @@
+import { planRows } from './bodyreadings.js';
 const T = {
     HKQuantityTypeIdentifierStepCount: 'steps',
     HKQuantityTypeIdentifierActiveEnergyBurned: 'active',
@@ -6,6 +7,7 @@ const T = {
     HKCategoryTypeIdentifierSleepAnalysis: 'sleep',
     HKQuantityTypeIdentifierBodyMass: 'weight',
     HKQuantityTypeIdentifierBodyFatPercentage: 'fat',
+    HKQuantityTypeIdentifierLeanBodyMass: 'lean',
     HKQuantityTypeIdentifierWaistCircumference: 'waist',
 };
 export function parseHkDate(s) {
@@ -22,7 +24,7 @@ const nextDay = (d) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.ge
 const attr = (line, name) => { const i = line.indexOf(' ' + name + '="'); if (i < 0)
     return ''; const j = line.indexOf('"', i + name.length + 3); return line.slice(i + name.length + 3, j); };
 const unesc = (s) => s.replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-export function emptyParsed() { return { steps: [], active: [], dist: [], exercise: [], sleep: [], weight: [], fat: [], waist: [], first: '', last: '', records: 0 }; }
+export function emptyParsed() { return { steps: [], active: [], dist: [], exercise: [], sleep: [], weight: [], fat: [], lean: [], waist: [], first: '', last: '', records: 0 }; }
 export function addLine(p, line, from = '') {
     if (line.indexOf('<Record ') < 0)
         return;
@@ -54,7 +56,7 @@ export function addLine(p, line, from = '') {
         n = /mi/i.test(unit) ? n * 1609.344 : /^m$/i.test(unit) ? n : /cm/i.test(unit) ? n / 100 : n * 1000;
     if (k === 'exercise' && /^s/i.test(unit))
         n = n / 60;
-    if (k === 'weight')
+    if (k === 'weight' || k === 'lean')
         n = /lb/i.test(unit) ? n * 0.45359237 : /^g$/i.test(unit) ? n / 1000 : n;
     if (k === 'fat' && n <= 1)
         n = n * 100;
@@ -257,7 +259,7 @@ export async function readExport(file, from = '', onProgress = () => { }) {
     onProgress(1, p.records);
     return p;
 }
-export function buildRows(p, pid, existing, pick) {
+export function buildRows(p, pid, raw, pick) {
     const t = new Date().toISOString(), rows = { activity_daily: [], sleep_daily: [], weights: [], measures: [] };
     if (pick.activity) {
         const st = dailyTotals(p.steps), ac = dailyTotals(p.active), di = dailyTotals(p.dist), ex = dailyTotals(p.exercise);
@@ -268,14 +270,25 @@ export function buildRows(p, pid, existing, pick) {
         const ns = nightlySleep(p.sleep);
         Object.keys(ns).forEach((d) => { const n = ns[d]; rows.sleep_daily.push({ id: 'slp-shortcut-' + pid + '-' + d, date: d, source: 'apple_health', asleep_min: n.asleep, deep_min: n.deep, rem_min: n.rem, light_min: n.core, awake_min: n.awake, bed_at: n.bed, wake_at: n.wake, synced_at: t }); });
     }
+    let skippedDeleted = 0, skippedManual = 0;
     if (pick.body) {
-        const w = lastOfDay(p.weight), f = lastOfDay(p.fat), wa = lastOfDay(p.waist);
-        Object.keys(w).forEach((d) => { if (!existing.weights.has(d))
-            rows.weights.push({ id: 'w-ahk-' + pid + '-' + d, date: d, kg: Math.round(w[d] * 100) / 100, note: 'Apple Health' }); });
-        Object.keys(f).forEach((d) => { if (!existing.fat.has(d))
-            rows.measures.push({ id: 'm-ahk-' + pid + '-body_fat-' + d, date: d, site: 'body_fat', value: Math.round(f[d] * 10) / 10 }); });
-        Object.keys(wa).forEach((d) => { if (!existing.waist.has(d))
-            rows.measures.push({ id: 'm-ahk-' + pid + '-waist-' + d, date: d, site: 'waist', value: Math.round(wa[d] * 10) / 10 }); });
+        const by = {};
+        const put = (list, f) => list.forEach((r) => { const k = r.a + ':' + r.off; by[k] = by[k] || { ms: r.a, off: r.off, src: r.src }; by[k][f] = r.n; });
+        put(p.weight, 'kg');
+        put(p.fat, 'fat');
+        put(p.lean, 'lean');
+        const plan = planRows(pid, 'hk', Object.values(by), raw.weights, raw.measures);
+        rows.weights = plan.weights;
+        rows.measures = plan.measures;
+        skippedDeleted = plan.skippedDeleted;
+        skippedManual = plan.skippedManual;
+        raw.weights.filter((w) => !w.deleted && String(w.id).startsWith('w-ahk-')).forEach((w) => rows.weights.push({ ...w, deleted: true }));
+        raw.measures.filter((m) => !m.deleted && /^m-ahk-.*-(bodyfat|body_fat)-/.test(String(m.id))).forEach((m) => rows.measures.push({ ...m, deleted: true }));
+        const wa = lastOfDay(p.waist), byId = {};
+        raw.measures.forEach((m) => (byId[m.id] = m));
+        const manualWaist = new Set(raw.measures.filter((m) => !m.deleted && m.site === 'waist' && !/^m-(ahk|hk|hc)-/.test(String(m.id))).map((m) => m.date));
+        Object.keys(wa).forEach((d) => { const id = 'm-ahk-' + pid + '-waist-' + d; if (manualWaist.has(d) || (byId[id] && byId[id].deleted))
+            return; rows.measures.push({ id, date: d, site: 'waist', value: Math.round(wa[d] * 10) / 10 }); });
     }
-    return rows;
+    return Object.assign(rows, { skippedDeleted, skippedManual });
 }

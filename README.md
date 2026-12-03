@@ -161,6 +161,8 @@ In the **Shortcuts** app, tap **+** and add these actions in order:
 >
 > Steps: every source is ranked (Watch, then iPhones, then other apps); a lower-ranked record that overlaps a higher-ranked one is dropped whole, so phone steps count only when the Watch recorded nothing then (tested: 1,888 vs 1,885 in Health). Add `steps_priority` = `iPhone` if your Health Data Sources list puts the iPhone first. The `summary` shows the totals both ways and the raw total per source. The oldest day in the records is skipped because "last N days" only covers part of it. Sleep: In Bed and Awake are ignored, Watch records win for a night the Watch tracked, overlaps are merged, and the night belongs to the day you woke up. Each listed day is rebuilt, so earlier wrong days are repaired.
 
+**Smart scale (Eufy A1 etc.):** EufyLife → Me → Third-party service → Apple Health (iPhone) / Google Fit via Health Connect (Android). Android: Chichay reads Weight and Body fat from Health Connect itself. iPhone: add to the Shortcut Find Health Samples for **Weight** (Unit kg), **Body Fat Percentage** (Unit %) and optionally **Lean Body Mass** (kg), last 7 days, each as `start|end|value|source` lines, sent as `weight_samples`, `fat_samples`, `lean_samples`. Each weigh-in is its own row (id from its exact time); deleted readings never come back; readings matching a hand-typed weight that day (±0.2 kg / ±0.3 %) are skipped.
+
 **Past data:** Health app → your picture → *Export All Health Data* → *Save to Files*, then in Chichay: Me → Watch & health → *Import Apple Health history* → pick `export.zip`. Optional "Import from" date. Nothing but the daily totals leaves the phone.
 
 Older single-number method:

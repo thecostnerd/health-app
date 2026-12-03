@@ -48,6 +48,7 @@ export async function syncNow() {
         setState({ status: 'syncing' });
         dbg('start');
         try {
+            await db.repairIds();
             const items = (await db.outbox()).filter((i) => db.mine(i, s.profileId));
             for (let i = 0; i < items.length; i += 200) {
                 const batch = items.slice(i, i + 200), changes = {}, expected = {};
@@ -63,6 +64,8 @@ export async function syncNow() {
                 const bad = res.rejected.filter((r) => r.reason !== 'stale' && r.reason !== 'forbidden');
                 if (bad.length)
                     await db.setMeta('syncRejected', bad);
+                else if (i === 0)
+                    await db.setMeta('syncRejected', null);
             }
             dbg('pushed');
             const PULL_V = 2, fresh = (await db.meta('pullv:' + s.profileId)) !== PULL_V;

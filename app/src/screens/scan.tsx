@@ -11,7 +11,7 @@ import * as db from '../db.js';
 export function Scan() {
   const app = useApp(), u = app.units;
   const meal = app.params.meal || defaultMeal();
-  const video = useRef<any>(null), stream = useRef<any>(null), timer = useRef<any>(null);
+  const video = useRef<any>(null), stream = useRef<any>(null), timer = useRef<any>(null), typing = useRef(false);
   const [cam, setCam] = useState<'starting' | 'on' | 'off' | 'denied' | 'none'>('starting');
   const [code, setCode] = useState(''), [typed, setTyped] = useState('');
   const [state, setState] = useState<any>(null);          // { busy } | { found: OnlineFood } | { missing: true } | { error }
@@ -21,6 +21,7 @@ export function Scan() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { setCam('none'); return; }
     try {
       stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      if (typing.current) { stop(); setCam('off'); return; }   // you started typing the number while the camera was starting
       const v = video.current; v.srcObject = stream.current; v.setAttribute('playsinline', ''); v.muted = true; await v.play(); setCam('on');
       const W: any = window; let detector: any = null;
       if ('BarcodeDetector' in W) { try { const f = await W.BarcodeDetector.getSupportedFormats(); const want = ['ean_13', 'ean_8', 'upc_a', 'upc_e'].filter((x) => f.includes(x)); if (want.length) detector = new W.BarcodeDetector({ formats: want }); } catch (e) { detector = null; } }
@@ -37,6 +38,7 @@ export function Scan() {
             ctx.drawImage(v, 0, v.videoHeight * 0.25, v.videoWidth, v.videoHeight * 0.5, 0, 0, w, hh);
             got = decodeImage(ctx.getImageData(0, 0, w, hh).data, w, hh);
           }
+          if (got && typing.current) return;
           if (got) { stop(); setCam('off'); try { (navigator as any).vibrate && (navigator as any).vibrate(60); } catch (e) {} found(got); }
         } catch (e) { /* keep scanning */ } finally { busy = false; }
       }, 180);
@@ -86,7 +88,7 @@ export function Scan() {
     </div> : null}
 
     <div className="card col gap8" style={{ padding: 12 }}>
-      <label className="f">Or type the barcode number<input className="inp num" id="bc-typed" inputMode="numeric" placeholder="e.g. 4800016644504" value={typed} onChange={(e: any) => setTyped(e.target.value)} /></label>
+      <label className="f">Or type the barcode number<input className="inp num" id="bc-typed" inputMode="numeric" placeholder="e.g. 4800016644504" value={typed} onFocus={() => { typing.current = true; stop(); setCam('off'); }} onChange={(e: any) => setTyped(e.target.value)} /></label>
       {typed && !manual ? <div className="warn">That isn't a valid EAN-13, UPC-A or EAN-8 number yet.</div> : null}
       <button className="btn2" disabled={!manual} onClick={() => { stop(); setCam('off'); found(manual as string); }}>Look it up</button>
     </div>

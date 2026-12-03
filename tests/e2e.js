@@ -36,7 +36,7 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
   await page.click('main button.btn:has-text("Save")'); await page.waitForSelector('text=34 yrs');
   log('profile details saved (age computed as 34)');
 
-  await page.click('nav >> text=Trends'); await page.click('.metg button:has-text("Weight")'); await page.click('main button:has-text("Weight details")'); await page.click('button:has-text("Record weight")');
+  await page.click('nav >> text=Trends'); await page.click('.metg button:has-text("Weight")'); await page.click('main button:has-text("Weight details")'); await page.click('button:has-text("Record weight")'); await page.waitForTimeout(700);
   assert.ok(await page.evaluate(() => { const sc = document.querySelector('.scrim'), b = sc.querySelector('.sheet button.btn'); const r = b.getBoundingClientRect(); return sc.parentElement === document.body && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }), 'sheet Save button must sit above the menu');
   await page.fill('#weight-value', '78.5'); await page.click('.sheet button:has-text("Save")');
   await page.waitForSelector('.huge:has-text("78.5")');

@@ -1,6 +1,6 @@
 import { h, Fragment, useState, useEffect, useRef } from '../react.js';
 import { useApp, useRows, targetsOn, parseJSON } from '../store.js';
-import { Icon, I, Bars, Sheet, MEAL_IC, MEAL_COL, MEALS } from '../ui.js';
+import { Icon, I, Bars, Sheet, MEAL_IC, MEAL_COL, MEALS, CountUp } from '../ui.js';
 import { artHtml } from '../art.js';
 import * as C from '../calc.js';
 const Art = ({ name, cls = '' }) => h("span", { className: 'artw ' + cls, "aria-hidden": "true", dangerouslySetInnerHTML: { __html: artHtml(name) } });
@@ -51,7 +51,7 @@ export function SmileArc({ pct, w = 320, h: ah = 34, sw = 16, arcKey = 'glow', t
         def[2] ? h("defs", null,
             h("linearGradient", { id: id, gradientUnits: "userSpaceOnUse", x1: x1, y1: "0", x2: x1 + (x2 - x1) * Math.max(p, 8) / 100, y2: "0" }, def[2].map((c, i, all) => h("stop", { key: i, offset: i / (all.length - 1), stopColor: c })))) : null,
         h("path", { d: d, fill: "none", stroke: track, strokeWidth: sw, strokeLinecap: "round", pathLength: 100 }),
-        h("path", { d: d, fill: "none", stroke: def[2] ? 'url(#' + id + ')' : def[3], strokeWidth: sw, strokeLinecap: "round", pathLength: 100, strokeDasharray: p + ' 100' }),
+        h("path", { d: d, fill: "none", stroke: def[2] ? 'url(#' + id + ')' : def[3], strokeWidth: sw, strokeLinecap: "round", pathLength: 100, strokeDasharray: p + ' 100', className: "arcfill" }),
         over ? h("path", { d: d, fill: "none", stroke: "#F43F5E", strokeWidth: sw, strokeLinecap: "round", pathLength: 100, strokeDasharray: '0 94 6 100' }) : null);
 }
 export function CalorieCard({ tot, tg, burned = null, onClick, compact = false }) {
@@ -75,7 +75,7 @@ export function CalorieCard({ tot, tg, burned = null, onClick, compact = false }
         h("div", { className: "calhead" },
             h("div", { className: "cs" }, left >= 0 ? 'Remaining' : 'Over budget by'),
             h("div", { className: "big num" },
-                C.fmtE(Math.abs(left), u),
+                h(CountUp, { value: Math.abs(left), format: (v) => C.fmtE(v, u) }),
                 " ",
                 h("span", null, u.en)),
             h("div", { className: 'gtag' + (used > 1 ? ' bad' : '') },

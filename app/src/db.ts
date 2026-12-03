@@ -32,6 +32,11 @@ function emit(t: string) { listeners.forEach((f) => f(t)); }
 export const SHARED: Record<string, boolean> = { foods: true };
 export const mine = (i: any, profileId: string) => SHARED[i.table] || i.row.profile_id === profileId;
 
+/** Every row including deleted ones (deleted rows are kept as tombstones so synced data isn't brought back). */
+export async function allRaw(table: Table, profileId: string): Promise<any[]> {
+  const db = await open(); const store = db.transaction(table).objectStore(table);
+  return await req(SHARED[table] ? store.getAll() : store.index('profile_id').getAll(profileId));
+}
 export async function all(table: Table, profileId: string): Promise<any[]> {
   const db = await open();
   const store = db.transaction(table).objectStore(table);
@@ -50,13 +55,28 @@ export async function save(table: Table, profileId: string, row: any) {
   tx.objectStore('outbox').put({ key: table + ':' + r.id, table, row: r });
   await done(tx); emit(table); return r;
 }
+/** Row ids the Sheet accepts: letters, digits, dashes, 8–64 characters. Fixes any waiting row whose id breaks that
+ *  (v0.8.3's history import used "body_fat" in ids), so it can upload instead of waiting forever. Returns how many. */
+export async function repairIds(): Promise<number> {
+  const ok = /^[A-Za-z0-9-]{8,64}$/, items = (await outbox()).filter((i: any) => i.row && typeof i.row.id === 'string' && !ok.test(i.row.id));
+  if (!items.length) return 0;
+  const db = await open(); const tables = Array.from(new Set(items.map((i: any) => i.table)));
+  const tx = db.transaction(tables.concat(['outbox']) as any, 'readwrite');
+  for (const it of items) {
+    let nid = it.row.id.replace(/[^A-Za-z0-9-]/g, '').slice(0, 64); if (nid.length < 8) nid = (nid + '-fixed-id').slice(0, 64);
+    const r = { ...it.row, id: nid };
+    tx.objectStore(it.table).delete(it.row.id); tx.objectStore('outbox').delete(it.key);
+    tx.objectStore(it.table).put(r); tx.objectStore('outbox').put({ key: it.table + ':' + nid, table: it.table, row: r });
+  }
+  await done(tx); tables.forEach((t: any) => emit(t)); return items.length;
+}
 /** Saves many rows in one transaction (history import). */
 export async function saveMany(table: Table, profileId: string, rows: any[]) {
   if (!rows.length) return 0;
   const db = await open(), now = new Date().toISOString();
   const tx = db.transaction([table, 'outbox'], 'readwrite');
   for (const row of rows) {
-    const r = { ...row, id: row.id || uid(), profile_id: profileId, updated_at: now, deleted: false };
+    const r = { ...row, id: row.id || uid(), profile_id: profileId, updated_at: now, deleted: row.deleted === true };
     tx.objectStore(table).put(r); tx.objectStore('outbox').put({ key: table + ':' + r.id, table, row: r });
   }
   await done(tx); emit(table); return rows.length;

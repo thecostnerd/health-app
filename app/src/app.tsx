@@ -30,6 +30,7 @@ const SCREENS: Record<string, [any, string, string]> = {
   water: [Water, 'Water', 'home'], profile: [Profile, 'Me', 'profile'], profileEdit: [ProfileEdit, 'Personal details', 'profile'], targets: [Targets, 'Daily targets', 'profile'], calc: [Calculator, 'Calorie calculator', 'profile'],
   units: [Units, 'Units', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'],
 };
+const tabOf = (screen: string) => { const x: any = SCREENS[screen]; const t = x ? x[2] : 'home'; return t === 'trends' ? 'analytics' : t; };
 const ROOTS = { home: 1, diary: 1, analytics: 1, profile: 1, activity: 1, sleep: 1, weight: 1, body: 1 } as any;
 const TABS: [string, string, string][] = [['home', I.home, 'Today'], ['diary', I.book, 'Log'], ['', '', ''], ['analytics', I.chart, 'Trends'], ['profile', I.user, 'Me']];
 
@@ -40,7 +41,7 @@ function SyncPill() {
   const short = s.status === 'syncing' ? 'Syncing' : s.status === 'offline' ? 'Offline' : s.status === 'error' ? 'Retry' : s.pending ? s.pending + ' waiting' : 'Saved';
   const txt = s.status === 'syncing' ? 'Syncing…' : s.status === 'offline' ? `Offline · ${s.pending} waiting` : s.status === 'error' ? 'Sync problem: ' + (s.message || '') : s.pending ? `${s.pending} waiting to sync` : 'All changes saved';
   const app = useApp();
-  const tap = async () => { await sync.syncNow(); const st: any = await new Promise((r) => { const off: any = sync.onSync((x) => { r(x); }); off(); }); app.toast(st.status === 'idle' ? (st.pending ? st.pending + ' change(s) still waiting' : 'All changes saved to your Sheet') : st.status === 'offline' ? 'Can\'t reach your Sheet. Changes are kept on this phone and will sync when it can.' : 'Sync problem: ' + (st.message || 'unknown')); };
+  const tap = async () => { await sync.syncNow(); const st: any = await new Promise((r) => { const off: any = sync.onSync((x) => { r(x); }); off(); }); const rej: any[] = (st.status === 'idle' && st.pending ? await db.meta<any[]>('syncRejected') : null) || []; app.toast(st.status === 'idle' ? (st.pending ? st.pending + ' change(s) still waiting' + (rej.length ? '. Your Sheet refused ' + rej.length + ': ' + Array.from(new Set(rej.map((r: any) => r.table + ' (' + r.reason + ')'))).slice(0, 3).join(', ') + '. If you recently updated Code.gs, deploy it as a New version.' : '') : 'All changes saved to your Sheet') : st.status === 'offline' ? 'Can\'t reach your Sheet. Changes are kept on this phone and will sync when it can.' : 'Sync problem: ' + (st.message || 'unknown')); };
   return <button className="pill" onClick={tap} aria-label={txt + '. Sync now'} title={txt} style={{ cursor: 'pointer', fontFamily: 'inherit' }}><span className="dot" style={{ width: 7, height: 7, background: col, boxShadow: '0 0 0 3px color-mix(in srgb,' + col + ' 22%,transparent)' }} />{short}</button>;
 }
 
@@ -48,6 +49,7 @@ function Shell({ session, onSignOut }: any) {
   const [stack, setStack] = useState<{ screen: string; params: any }[]>([{ screen: 'home', params: {} }]);
   const [date, setDate] = useState(today());
   const [log, setLog] = useState<{ open: boolean; meal?: string }>({ open: false });
+  const [anim, setAnim] = useState('pg-in');   // which entrance the next screen plays
   const [toastEl, toast] = useToast();
   const [, setTick] = useState(0);
   const profiles = useRows('profiles', session.profileId);
@@ -63,8 +65,14 @@ function Shell({ session, onSignOut }: any) {
   const app: App = {
     profileId: session.profileId, name: profile.name || session.name, profile, units: parseUnits(profile), date, setDate,
     screen: cur.screen, params: cur.params,
-    nav: (screen, params = {}) => { setLog({ open: false }); setStack((s) => (ROOTS[screen] && !params.keep ? [{ screen, params }] : s.concat([{ screen, params }]))); },
-    back: () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)),
+    nav: (screen, params = {}) => {
+      setLog({ open: false });
+      const root = ROOTS[screen] && !params.keep;
+      if (root) { const order = ['home', 'diary', 'analytics', 'profile']; const a = order.indexOf(tabOf(stack[0].screen)), b = order.indexOf(tabOf(screen)); setAnim(a < 0 || b < 0 || a === b ? 'pg-in' : b > a ? 'pg-tabR' : 'pg-tabL'); }
+      else setAnim('pg-fwd');
+      setStack((s) => (root ? [{ screen, params }] : s.concat([{ screen, params }])));
+    },
+    back: () => { setAnim('pg-back'); setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)); },
     save: (t, row) => db.save(t, session.profileId, row),
     patchProfile: async (fields) => { const cur: any = (await db.getRow('profiles', session.profileId)) || { id: session.profileId, name: session.name }; return db.save('profiles', session.profileId, { ...cur, ...fields }); }, remove: (t, row) => db.remove(t, session.profileId, row), toast, signOut: onSignOut,
     openLog: (meal) => setLog({ open: true, meal }),
@@ -79,8 +87,8 @@ function Shell({ session, onSignOut }: any) {
       <SyncPill />
       {!isHome && stack.length === 1 && tab !== 'profile' ? <Avatar value={profile.avatar} name={app.name} size={36} onClick={() => go('profile')} label="Me" /> : null}
     </header>
-    <main className="main"><Comp key={cur.screen + JSON.stringify(cur.params)} /></main>
-    <nav className="tabs" aria-label="Main">
+    <main className="main"><div className={'pg ' + anim} key={stack.length + ':' + cur.screen + JSON.stringify(cur.params)}><Comp /></div></main>
+    <nav className={'tabs t' + Math.max(0, TABS.findIndex((x) => x[0] && (x[0] === 'analytics' ? 'trends' : x[0]) === tab)) + (log.open ? ' fabopen' : '')} aria-label="Main"><span className="tabglow" aria-hidden="true" />
       {TABS.map(([k, d, l]) => k ? <button key={k} className={'tb' + (tab === (k === 'analytics' ? 'trends' : k) ? ' on' : '')} onClick={() => go(k)} aria-current={tab === (k === 'analytics' ? 'trends' : k) ? 'page' : undefined}><Icon d={d} size={22} />{l}</button>
         : <button key="fab" className="tb" onClick={() => app.openLog()} aria-label="Log food or a measurement"><span className="fab"><Icon d={I.plus} size={26} /></span></button>)}
     </nav>

@@ -50,12 +50,28 @@ export function Stepper({ value, onMinus, onPlus, label, sub = '' }: any) {
   </div>;
 }
 export function Sheet({ open, onClose, title, children }: any) {
+  // Stays on screen for a moment after closing so it can slide away instead of vanishing.
+  const [shown, setShown] = useState(open); const [closing, setClosing] = useState(false); const last = useRef<any>(children);
+  if (open) last.current = children;
+  useEffect(() => { if (open) { setShown(true); setClosing(false); return; } if (!shown) return; setClosing(true); const t = setTimeout(() => { setShown(false); setClosing(false); }, 260); return () => clearTimeout(t); }, [open]);
   useEffect(() => { if (!open) return; const f = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [open]);
-  if (!open) return null;
+  if (!open && !shown) return null;
   // Rendered into <body> so no scrolling area or the floating menu can sit on top of it (iOS stacks those differently).
-  return createPortal(<div className="scrim" onClick={(e: any) => { if (e.target === e.currentTarget) onClose(); }} role="dialog" aria-modal="true" aria-label={title}>
-    <div className="sheet"><div className="grab" />{title ? <div className="b" style={{ fontSize: 18, marginBottom: 12 }}>{title}</div> : null}{children}</div>
+  return createPortal(<div className={'scrim' + (closing ? ' closing' : '')} onClick={(e: any) => { if (e.target === e.currentTarget && open) onClose(); }} role="dialog" aria-modal="true" aria-label={title}>
+    <div className="sheet"><div className="grab" />{title ? <div className="b" style={{ fontSize: 18, marginBottom: 12 }}>{title}</div> : null}{open ? children : last.current}</div>
   </div>, document.body);
+}
+/** A number that counts up (or down) to its new value: from 0 on first show, then from the old value. */
+export function CountUp({ value, format = (v: number) => String(Math.round(v)), ms = 900 }: any) {
+  const [shown, setShown] = useState(0); const from = useRef(0);
+  useEffect(() => {
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const a = from.current, b = Number(value) || 0; if (reduce || a === b) { setShown(b); from.current = b; return; }
+    let raf = 0; const t0 = performance.now();
+    const step = (t: number) => { const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(2, -10 * k); setShown(a + (b - a) * (k >= 1 ? 1 : e)); if (k < 1) raf = requestAnimationFrame(step); else from.current = b; };
+    raf = requestAnimationFrame(step); return () => { cancelAnimationFrame(raf); from.current = b; };
+  }, [value]);
+  return <>{format(shown)}</>;
 }
 /** Touch-and-hold (or hover with a mouse) to read a value; slide sideways to move between bars/points. */
 export function useScrub(n: number) {

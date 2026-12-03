@@ -43,6 +43,7 @@ export function HealthSettings() {
   const copy = (t: string) => { try { navigator.clipboard.writeText(t); app.toast('Copied'); } catch (e) { app.toast('Select and copy it by hand'); } };
   if (!st.ready) return null;
   return <div className="col gap12">
+    <ScaleCard />
     <HistoryImport />
     {HL.isNative() ? <div className="card col gap12">
       <div className="row" style={{ gap: 12 }}><span className="av" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.watch} /></span><div className="f1"><div className="h2" style={{ fontSize: 16 }}>{HL.NAME()}</div><div className="lbl sm">{st.avail.available ? (st.on ? 'Connected · last synced ' + ago(st.last) : 'Not connected yet') : 'Not available: ' + (st.avail.reason || 'unknown reason')}</div></div></div>
@@ -50,7 +51,7 @@ export function HealthSettings() {
         <button className="btn" disabled={busy} onClick={() => doSync()}>{busy ? 'Reading…' : st.on ? 'Sync now' : 'Connect'}</button>
         {st.on ? <button className="btn2" disabled={busy} onClick={() => doSync(60)}>Re-read 60 days</button> : <span />}
       </div> : null}
-      {res ? <div className="sm" aria-live="polite">Read {pl(res.days, 'day')}: activity on {pl(res.stepDays, 'day')}, sleep on {pl(res.sleepNights, 'night')}.{res.errors.length ? ' Some data couldn\'t be read: ' + res.errors.join('; ') : ''}</div> : null}
+      {res ? <div className="sm" aria-live="polite">Read {pl(res.days, 'day')}: activity on {pl(res.stepDays, 'day')}, sleep on {pl(res.sleepNights, 'night')}{res.scale ? ', ' + pl(res.scale, 'new scale reading') : ''}.{res.errors.length ? ' Some data couldn\'t be read: ' + res.errors.join('; ') : ''}</div> : null}
       {plat === 'android' ? <div className="col gap8">
         <div className="lbl sm" style={{ lineHeight: 1.5 }}><b>For Garmin:</b> in the Garmin Connect app, turn on Health Connect sharing (Settings → Connected apps → Health Connect). Then, in Health Connect, put <b>Garmin Connect first</b> under Data and access → Steps (and Sleep) → Data sources and priority, so the phone's own step counter isn't counted instead.</div>
         <button className="btn2" onClick={() => HL.plug().openHealthConnectSettings()}>Open Health Connect settings</button>
@@ -101,12 +102,11 @@ function HistoryImport() {
     try {
       const p = await HI.readExport(file, from, (f, n) => { setFrac(f); setRecs(n); });
       setPhase('save');
-      const [ws, ms] = await Promise.all([db.all('weights', pid), db.all('measures', pid)]);
-      const live = (x: any) => !x.deleted && !String(x.id).startsWith('w-ahk-') && !String(x.id).startsWith('m-ahk-');
-      const rows = HI.buildRows(p, pid, { weights: new Set(ws.filter(live).map((w) => w.date)), fat: new Set(ms.filter((m) => live(m) && m.site === 'body_fat').map((m) => m.date)), waist: new Set(ms.filter((m) => live(m) && m.site === 'waist').map((m) => m.date)) }, pick);
-      let n = 0; for (const t of Object.keys(rows)) n += await db.saveMany(t as any, pid, rows[t]);
+      const [ws, ms] = await Promise.all([db.allRaw('weights', pid), db.allRaw('measures', pid)]);
+      const rows = HI.buildRows(p, pid, { weights: ws, measures: ms }, pick);
+      let n = 0; for (const t of ['activity_daily', 'sleep_daily', 'weights', 'measures']) n += await db.saveMany(t as any, pid, rows[t]);
       sync.syncSoon(300);
-      setDone({ days: rows.activity_daily.length, nights: rows.sleep_daily.length, weights: rows.weights.length, measures: rows.measures.length, first: p.first, last: p.last, n, records: p.records });
+      setDone({ days: rows.activity_daily.length, nights: rows.sleep_daily.length, weights: rows.weights.filter((w: any) => !w.deleted).length, measures: rows.measures.filter((m: any) => !m.deleted).length, skipped: rows.skippedDeleted, first: p.first, last: p.last, n, records: p.records });
       setPhase('');
     } catch (e: any) { setPhase(''); const m = String((e && e.message) || e); setErr(ERRS[m] || 'Import stopped: ' + m); }
   };
@@ -121,13 +121,36 @@ function HistoryImport() {
       </ol>
       <label className="btn2" style={{ textAlign: 'center' }}>{file ? 'File: ' + file.name + ' (' + Math.round(file.size / 1048576) + ' MB)' : 'Choose export.zip'}<input type="file" accept=".zip,.xml,application/zip,text/xml" style={{ display: 'none' }} onChange={(e: any) => { setFile(e.target.files && e.target.files[0]); setDone(null); setErr(''); }} /></label>
       <label className="f">Import from (leave empty for everything)<input className="inp" type="date" value={from} max={C.today()} onChange={(e: any) => setFrom(e.target.value)} /></label>
-      <div className="col" style={{ gap: 8 }}>{([['activity', 'Steps, active energy, distance, exercise minutes'], ['sleep', 'Sleep'], ['body', 'Weight, body fat, waist (days you already logged are kept)']] as [keyof typeof pick, string][]).map(([k, l]) =>
+      <div className="col" style={{ gap: 8 }}>{([['activity', 'Steps, active energy, distance, exercise minutes'], ['sleep', 'Sleep'], ['body', 'Smart scale: every weigh-in with body fat and lean mass, plus waist']] as [keyof typeof pick, string][]).map(([k, l]) =>
         <label key={k} className="row" style={{ gap: 10 }}><input type="checkbox" checked={pick[k]} onChange={(e: any) => setPick({ ...pick, [k]: e.target.checked })} /><span className="sm">{l}</span></label>)}</div>
       <button className="btn" disabled={!file || !!phase || !(pick.activity || pick.sleep || pick.body)} onClick={run}>{phase === 'read' ? 'Reading… ' + Math.round(frac * 100) + '%' : phase === 'save' ? 'Saving…' : 'Import'}</button>
       {phase === 'read' ? <div className="col" style={{ gap: 6 }}><div className="pbar"><i style={{ width: Math.round(frac * 100) + '%' }} /></div><div className="lbl xs">{C.fmt0(recs)} records found. Keep Chichay open until it finishes.</div></div> : null}
       {err ? <div className="warn">{err}</div> : null}
-      {done ? <div className="okbox">Imported {done.first ? C.fmtDate(done.first) + ' – ' + C.fmtDate(done.last) : ''}: {C.fmt0(done.days)} days of activity, {C.fmt0(done.nights)} nights of sleep, {C.fmt0(done.weights)} weigh-ins, {C.fmt0(done.measures)} measurements. They upload to your Sheet over the next few syncs. Days the Shortcut also sends are simply updated, never doubled.</div> : null}
+      {done ? <div className="okbox">Imported {done.first ? C.fmtDate(done.first) + ' – ' + C.fmtDate(done.last) : ''}: {C.fmt0(done.days)} days of activity, {C.fmt0(done.nights)} nights of sleep, {C.fmt0(done.weights)} weigh-ins, {C.fmt0(done.measures)} body readings{done.skipped ? ' (' + done.skipped + ' you deleted were left out)' : ''}. They upload to your Sheet over the next few syncs. Days the Shortcut also sends are simply updated, never doubled.</div> : null}
       <div className="lbl xs">Same rules as the Shortcut: the Watch counts first and the iPhone only fills gaps, so totals match the Health app. Importing again just updates the same days.</div>
+    </>}
+  </div>;
+}
+
+/** How to bring smart-scale readings (Eufy and others) in, on both phones. */
+function ScaleCard() {
+  const [open, setOpen] = useState(false);
+  return <div className="card col gap12">
+    <div className="row" style={{ gap: 12 }}><span className="av" style={{ background: 'color-mix(in srgb,var(--green) 16%,transparent)', color: 'var(--green)' }}><Icon d={I.scale} /></span>
+      <div className="f1"><div className="h2" style={{ fontSize: 16 }}>Smart scale (Eufy and others)</div><div className="lbl sm">Every weigh-in with body fat and lean mass, no typing. Delete any reading in Weight or Body; it won't come back.</div></div></div>
+    {!open ? <button className="btn2" onClick={() => setOpen(true)}>Show setup</button> : <>
+      <div className="b sm">1. Let the scale app share</div>
+      <div className="sm" style={{ lineHeight: 1.55 }}>In <b>EufyLife</b> → <b>Me</b> → <b>Third-party service</b>: on iPhone turn on <b>Apple Health</b>; on Android connect <b>Google Fit</b> (it syncs through <b>Health Connect</b>). After each weigh-in Eufy writes weight, body fat %, BMI and lean body mass there.</div>
+      <div className="b sm">2a. Android app</div>
+      <div className="sm" style={{ lineHeight: 1.55 }}>Nothing else to do: Chichay reads weight and body fat from Health Connect when it opens (allow <b>Weight</b> and <b>Body fat</b> when asked; if you connected before, tap Connect again).</div>
+      <div className="b sm">2b. iPhone (Shortcut)</div>
+      <ol className="sm" style={{ margin: 0, paddingLeft: 18, lineHeight: 1.6 }}>
+        <li>In your Shortcut add <b>Find Health Samples</b>: Type <b>Weight</b>, Start Date <b>is in the last 7 days</b>, Unit <b>kg</b>.</li>
+        <li><b>Repeat with Each</b> → <b>Text</b> <code>Start Date|End Date|Value|Source</code> (dates ISO 8601 with time, like steps) → <b>Add to Variable</b> <i>WeightLines</i>.</li>
+        <li>Same for <b>Body Fat Percentage</b> (Unit <b>%</b>) into <i>FatLines</i>, and optionally <b>Lean Body Mass</b> (Unit <b>kg</b>) into <i>LeanLines</i>.</li>
+        <li>In <b>Get Contents of URL</b> add <code>weight_samples</code>, <code>fat_samples</code>, <code>lean_samples</code>.</li>
+      </ol>
+      <div className="lbl xs">The summary then says e.g. "Scale: 3 weigh-ins received, 2 new". For older readings use <b>Import Apple Health history</b> below; both use the same reading ids, so nothing doubles. A reading matching one you typed in by hand that day is skipped.</div>
     </>}
   </div>;
 }

@@ -4,6 +4,7 @@
 import * as db from './db.js';
 import * as C from './calc.js';
 import { startOfDayAgo, bucketsByDay, sleepNights, sourceLabel } from './healthcore.js';
+import { saveReadings, type Reading } from './bodyreadings.js';
 
 const cap = () => (window as any).Capacitor;
 export const isNative = () => !!(cap() && typeof cap().isNativePlatform === 'function' && cap().isNativePlatform());
@@ -13,7 +14,7 @@ export function plug() {
   if (!plugin && isNative()) plugin = typeof cap().registerPlugin === 'function' ? cap().registerPlugin('Health') : cap().Plugins && cap().Plugins.Health;
   return plugin;
 }
-export const READ_TYPES = () => (platform() === 'ios' ? ['steps', 'distance', 'calories', 'exerciseTime', 'sleep'] : ['steps', 'distance', 'calories', 'sleep']);
+export const READ_TYPES = () => (platform() === 'ios' ? ['steps', 'distance', 'calories', 'exerciseTime', 'sleep', 'weight', 'bodyFat'] : ['steps', 'distance', 'calories', 'sleep', 'weight', 'bodyFat']);
 export const NAME = () => (platform() === 'ios' ? 'Apple Health' : 'Health Connect');
 
 export async function availability(): Promise<{ available: boolean; reason?: string }> {
@@ -30,7 +31,7 @@ export async function connect(pid: string) {
 }
 export async function disconnect(pid: string) { await db.setMeta(enabledKey(pid), false); }
 
-export interface SyncSummary { days: number; stepDays: number; sleepNights: number; errors: string[]; at: string }
+export interface SyncSummary { days: number; stepDays: number; sleepNights: number; scale?: number; errors: string[]; at: string }
 let running: Promise<SyncSummary> | null = null;
 
 /** Read the last few days (30 on the first run) and upsert activity_daily / sleep_daily rows that changed. */
@@ -75,8 +76,17 @@ export function syncHealth(pid: string, opts: { days?: number } = {}): Promise<S
       if (same(old, row, ['asleep_min', 'deep_min', 'rem_min', 'light_min', 'awake_min']) && old.bed_at === row.bed_at) continue;
       await db.save('sleep_daily', pid, { ...(old || {}), ...row, synced_at: now, deleted: false });
     }
+    // Smart-scale readings (e.g. Eufy → Apple Health / Health Connect): one row per weigh-in, deleted ones stay deleted.
+    let scale = 0;
+    try {
+      const readS = async (dataType: string) => { try { const r = await H.readSamples({ dataType, startDate: startOfDayAgo(Math.max(days, 14)), endDate: end, limit: 2000, ascending: true }); return (r && r.samples) || []; } catch (e: any) { errors.push(dataType + ': ' + String((e && e.message) || e)); return []; } };
+      const ws = await readS('weight'), fs = await readS('bodyFat'), by: Record<string, Reading> = {};
+      const put = (list: any[], f: 'kg' | 'fat') => list.forEach((x: any) => { const ms = Date.parse(x.startDate || x.endDate); const v = Number(x.value); if (isNaN(ms) || !isFinite(v)) return; const k = String(ms); by[k] = by[k] || { ms, off: -new Date(ms).getTimezoneOffset(), src: x.sourceName || '' }; (by[k] as any)[f] = v; });
+      put(ws, 'kg'); put(fs, 'fat');
+      scale = (await saveReadings(pid, plat === 'ios' ? 'hk' : 'hc', Object.values(by))).added;
+    } catch (e: any) { errors.push('scale: ' + String((e && e.message) || e)); }
     await db.setMeta(lastKey(pid), now);
-    return { days, stepDays, sleepNights: nights, errors, at: now };
+    return { days, stepDays, sleepNights: nights, scale, errors, at: now };
   })();
   return running.finally(() => { running = null; });
 }

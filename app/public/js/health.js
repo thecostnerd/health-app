@@ -1,6 +1,7 @@
 import * as db from './db.js';
 import * as C from './calc.js';
 import { startOfDayAgo, bucketsByDay, sleepNights, sourceLabel } from './healthcore.js';
+import { saveReadings } from './bodyreadings.js';
 const cap = () => window.Capacitor;
 export const isNative = () => !!(cap() && typeof cap().isNativePlatform === 'function' && cap().isNativePlatform());
 export const platform = () => (isNative() ? cap().getPlatform() : 'web');
@@ -10,7 +11,7 @@ export function plug() {
         plugin = typeof cap().registerPlugin === 'function' ? cap().registerPlugin('Health') : cap().Plugins && cap().Plugins.Health;
     return plugin;
 }
-export const READ_TYPES = () => (platform() === 'ios' ? ['steps', 'distance', 'calories', 'exerciseTime', 'sleep'] : ['steps', 'distance', 'calories', 'sleep']);
+export const READ_TYPES = () => (platform() === 'ios' ? ['steps', 'distance', 'calories', 'exerciseTime', 'sleep', 'weight', 'bodyFat'] : ['steps', 'distance', 'calories', 'sleep', 'weight', 'bodyFat']);
 export const NAME = () => (platform() === 'ios' ? 'Apple Health' : 'Health Connect');
 export async function availability() {
     if (!isNative())
@@ -90,8 +91,28 @@ export function syncHealth(pid, opts = {}) {
                 continue;
             await db.save('sleep_daily', pid, { ...(old || {}), ...row, synced_at: now, deleted: false });
         }
+        let scale = 0;
+        try {
+            const readS = async (dataType) => { try {
+                const r = await H.readSamples({ dataType, startDate: startOfDayAgo(Math.max(days, 14)), endDate: end, limit: 2000, ascending: true });
+                return (r && r.samples) || [];
+            }
+            catch (e) {
+                errors.push(dataType + ': ' + String((e && e.message) || e));
+                return [];
+            } };
+            const ws = await readS('weight'), fs = await readS('bodyFat'), by = {};
+            const put = (list, f) => list.forEach((x) => { const ms = Date.parse(x.startDate || x.endDate); const v = Number(x.value); if (isNaN(ms) || !isFinite(v))
+                return; const k = String(ms); by[k] = by[k] || { ms, off: -new Date(ms).getTimezoneOffset(), src: x.sourceName || '' }; by[k][f] = v; });
+            put(ws, 'kg');
+            put(fs, 'fat');
+            scale = (await saveReadings(pid, plat === 'ios' ? 'hk' : 'hc', Object.values(by))).added;
+        }
+        catch (e) {
+            errors.push('scale: ' + String((e && e.message) || e));
+        }
         await db.setMeta(lastKey(pid), now);
-        return { days, stepDays, sleepNights: nights, errors, at: now };
+        return { days, stepDays, sleepNights: nights, scale, errors, at: now };
     })();
     return running.finally(() => { running = null; });
 }

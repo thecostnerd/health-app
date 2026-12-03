@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0 — 3 Dec 2026
+- **Motion:** pages slide and zoom in by direction (forward, back, tab left/right) with a springy overshoot and blur; cards cascade in; tiles pop in with a tilt and their illustrations float in; the calorie arc draws itself, the number counts up and a shine sweeps the card; macro cards fill and chart bars grow; sheets spring up and slide away; the tab bar's glow glides to the active tab and the + spins and pulses; toasts bounce. All of it is off when the phone's Reduce Motion is on.
+- **Smart scale (Eufy A1 and others):** readings come from Apple Health / Health Connect, one row per weigh-in with body fat and lean body mass. Android reads them directly; iPhone via the Shortcut (`weight_samples`, `fat_samples`, `lean_samples`) and the history import. Deleted readings never come back; readings that match a hand-typed weight that day are skipped. New measurement: Lean body mass.
+- Scanner: typing a barcode stops the camera, so it can't jump away while you type.
+- Redeploy `Code.gs` for the Shortcut scale fields.
+
+## 0.8.4 — 2 Dec 2026
+- **Fixed imported body fat readings stuck as "waiting".** Their ids contained an underscore, which the Sheet refuses. The import now uses accepted ids, and rows already waiting with a bad id are renamed automatically on the next sync and upload.
+- If the Sheet ever refuses a change, tapping the sync status now says which table and why, instead of only "waiting".
+
 ## 0.8.3 — 2 Dec 2026
 - **Import Apple Health history** (Me → Watch & health): pick the Health app's `export.zip` (or `export.xml`). It's read on the phone, streaming, and only daily totals are saved: steps, active energy, distance, exercise minutes, sleep (with stages), weight, body fat and waist. Same merge rules as the Shortcut, so totals match the Health app; days already logged by hand keep your own weight/measurements; importing again updates the same days.
 - **Photo estimates no longer time out at 25 s.** "Couldn't reach your Sheet: Fetch is aborted" meant the app stopped waiting while Gemini was still working. It now waits up to 2 minutes, explains a timeout in plain words, and sends a slightly smaller photo (896 px).

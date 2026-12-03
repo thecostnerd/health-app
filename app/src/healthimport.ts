@@ -1,3 +1,4 @@
+import { planRows, type Reading } from './bodyreadings.js';
 /**
  * Apple Health history import. Reads the export.zip (or export.xml) that the Health app makes with
  * "Export All Health Data", entirely on the phone, streaming so a large file never sits in memory at once.
@@ -11,7 +12,7 @@
 
 export type Rec = { a: number; b: number; n: number; src: string; off: number };
 export type SleepRec = { a: number; b: number; v: string; src: string; off: number };
-export type Parsed = { steps: Rec[]; active: Rec[]; dist: Rec[]; exercise: Rec[]; sleep: SleepRec[]; weight: Rec[]; fat: Rec[]; waist: Rec[]; first: string; last: string; records: number };
+export type Parsed = { steps: Rec[]; active: Rec[]; dist: Rec[]; exercise: Rec[]; sleep: SleepRec[]; weight: Rec[]; fat: Rec[]; lean: Rec[]; waist: Rec[]; first: string; last: string; records: number };
 
 const T: Record<string, keyof Parsed> = {
   HKQuantityTypeIdentifierStepCount: 'steps',
@@ -21,6 +22,7 @@ const T: Record<string, keyof Parsed> = {
   HKCategoryTypeIdentifierSleepAnalysis: 'sleep',
   HKQuantityTypeIdentifierBodyMass: 'weight',
   HKQuantityTypeIdentifierBodyFatPercentage: 'fat',
+  HKQuantityTypeIdentifierLeanBodyMass: 'lean',
   HKQuantityTypeIdentifierWaistCircumference: 'waist',
 };
 
@@ -38,7 +40,7 @@ const nextDay = (d: string) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCD
 const attr = (line: string, name: string) => { const i = line.indexOf(' ' + name + '="'); if (i < 0) return ''; const j = line.indexOf('"', i + name.length + 3); return line.slice(i + name.length + 3, j); };
 const unesc = (s: string) => s.replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 
-export function emptyParsed(): Parsed { return { steps: [], active: [], dist: [], exercise: [], sleep: [], weight: [], fat: [], waist: [], first: '', last: '', records: 0 }; }
+export function emptyParsed(): Parsed { return { steps: [], active: [], dist: [], exercise: [], sleep: [], weight: [], fat: [], lean: [], waist: [], first: '', last: '', records: 0 }; }
 
 /** Adds one <Record …> line to the parsed set. Values are converted to: steps, kcal, metres, minutes, kg, %, cm. */
 export function addLine(p: Parsed, line: string, from = '') {
@@ -56,7 +58,7 @@ export function addLine(p: Parsed, line: string, from = '') {
   if (k === 'active' && /kj/i.test(unit)) n = n / 4.184;
   if (k === 'dist') n = /mi/i.test(unit) ? n * 1609.344 : /^m$/i.test(unit) ? n : /cm/i.test(unit) ? n / 100 : n * 1000;
   if (k === 'exercise' && /^s/i.test(unit)) n = n / 60;
-  if (k === 'weight') n = /lb/i.test(unit) ? n * 0.45359237 : /^g$/i.test(unit) ? n / 1000 : n;
+  if (k === 'weight' || k === 'lean') n = /lb/i.test(unit) ? n * 0.45359237 : /^g$/i.test(unit) ? n / 1000 : n;
   if (k === 'fat' && n <= 1) n = n * 100;
   if (k === 'waist') n = /in/i.test(unit) ? n * 2.54 : /^m$/i.test(unit) ? n * 100 : n;
   (p[k] as Rec[]).push({ a: a.ms, b: Math.max(a.ms, b.ms), n, src, off: a.off });
@@ -184,8 +186,9 @@ export async function readExport(file: Blob & { name?: string }, from = '', onPr
   return p;
 }
 
-/** Turns parsed records into rows for Chichay's tables. Days already holding a weight or measurement are left alone. */
-export function buildRows(p: Parsed, pid: string, existing: { weights: Set<string>; fat: Set<string>; waist: Set<string> }, pick: { activity: boolean; sleep: boolean; body: boolean }) {
+/** Turns parsed records into rows for Chichay's tables. Scale readings become one row per weigh-in (same ids as the
+ *  Shortcut sends), deleted readings stay deleted, and the one-per-day rows made by v0.8.3's import are retired. */
+export function buildRows(p: Parsed, pid: string, raw: { weights: any[]; measures: any[] }, pick: { activity: boolean; sleep: boolean; body: boolean }) {
   const t = new Date().toISOString(), rows: Record<string, any[]> = { activity_daily: [], sleep_daily: [], weights: [], measures: [] };
   if (pick.activity) {
     const st = dailyTotals(p.steps), ac = dailyTotals(p.active), di = dailyTotals(p.dist), ex = dailyTotals(p.exercise);
@@ -196,11 +199,20 @@ export function buildRows(p: Parsed, pid: string, existing: { weights: Set<strin
     const ns = nightlySleep(p.sleep);
     Object.keys(ns).forEach((d) => { const n = ns[d]; rows.sleep_daily.push({ id: 'slp-shortcut-' + pid + '-' + d, date: d, source: 'apple_health', asleep_min: n.asleep, deep_min: n.deep, rem_min: n.rem, light_min: n.core, awake_min: n.awake, bed_at: n.bed, wake_at: n.wake, synced_at: t }); });
   }
+  let skippedDeleted = 0, skippedManual = 0;
   if (pick.body) {
-    const w = lastOfDay(p.weight), f = lastOfDay(p.fat), wa = lastOfDay(p.waist);
-    Object.keys(w).forEach((d) => { if (!existing.weights.has(d)) rows.weights.push({ id: 'w-ahk-' + pid + '-' + d, date: d, kg: Math.round(w[d] * 100) / 100, note: 'Apple Health' }); });
-    Object.keys(f).forEach((d) => { if (!existing.fat.has(d)) rows.measures.push({ id: 'm-ahk-' + pid + '-body_fat-' + d, date: d, site: 'body_fat', value: Math.round(f[d] * 10) / 10 }); });
-    Object.keys(wa).forEach((d) => { if (!existing.waist.has(d)) rows.measures.push({ id: 'm-ahk-' + pid + '-waist-' + d, date: d, site: 'waist', value: Math.round(wa[d] * 10) / 10 }); });
+    // group by exact time so one weigh-in's weight, body fat and lean mass share an id stamp
+    const by: Record<string, Reading> = {};
+    const put = (list: Rec[], f: 'kg' | 'fat' | 'lean') => list.forEach((r) => { const k = r.a + ':' + r.off; by[k] = by[k] || { ms: r.a, off: r.off, src: r.src }; (by[k] as any)[f] = r.n; });
+    put(p.weight, 'kg'); put(p.fat, 'fat'); put(p.lean, 'lean');
+    const plan = planRows(pid, 'hk', Object.values(by), raw.weights, raw.measures);
+    rows.weights = plan.weights; rows.measures = plan.measures; skippedDeleted = plan.skippedDeleted; skippedManual = plan.skippedManual;
+    // retire v0.8.3's one-per-day imported rows (w-ahk / m-ahk) now that each weigh-in has its own row
+    raw.weights.filter((w) => !w.deleted && String(w.id).startsWith('w-ahk-')).forEach((w) => rows.weights.push({ ...w, deleted: true }));
+    raw.measures.filter((m) => !m.deleted && /^m-ahk-.*-(bodyfat|body_fat)-/.test(String(m.id))).forEach((m) => rows.measures.push({ ...m, deleted: true }));
+    const wa = lastOfDay(p.waist), byId: Record<string, any> = {}; raw.measures.forEach((m) => (byId[m.id] = m));
+    const manualWaist = new Set(raw.measures.filter((m) => !m.deleted && m.site === 'waist' && !/^m-(ahk|hk|hc)-/.test(String(m.id))).map((m) => m.date));
+    Object.keys(wa).forEach((d) => { const id = 'm-ahk-' + pid + '-waist-' + d; if (manualWaist.has(d) || (byId[id] && byId[id].deleted)) return; rows.measures.push({ id, date: d, site: 'waist', value: Math.round(wa[d] * 10) / 10 }); });
   }
-  return rows;
+  return Object.assign(rows, { skippedDeleted, skippedManual }) as any;
 }

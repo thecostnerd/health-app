@@ -105,6 +105,7 @@ export function HealthSettings() {
     if (!st.ready)
         return null;
     return h("div", { className: "col gap12" },
+        h(ScaleCard, null),
         h(HistoryImport, null),
         HL.isNative() ? h("div", { className: "card col gap12" },
             h("div", { className: "row", style: { gap: 12 } },
@@ -123,6 +124,7 @@ export function HealthSettings() {
                 pl(res.stepDays, 'day'),
                 ", sleep on ",
                 pl(res.sleepNights, 'night'),
+                res.scale ? ', ' + pl(res.scale, 'new scale reading') : '',
                 ".",
                 res.errors.length ? ' Some data couldn\'t be read: ' + res.errors.join('; ') : '') : null,
             plat === 'android' ? h("div", { className: "col gap8" },
@@ -240,14 +242,13 @@ function HistoryImport() {
         try {
             const p = await HI.readExport(file, from, (f, n) => { setFrac(f); setRecs(n); });
             setPhase('save');
-            const [ws, ms] = await Promise.all([db.all('weights', pid), db.all('measures', pid)]);
-            const live = (x) => !x.deleted && !String(x.id).startsWith('w-ahk-') && !String(x.id).startsWith('m-ahk-');
-            const rows = HI.buildRows(p, pid, { weights: new Set(ws.filter(live).map((w) => w.date)), fat: new Set(ms.filter((m) => live(m) && m.site === 'body_fat').map((m) => m.date)), waist: new Set(ms.filter((m) => live(m) && m.site === 'waist').map((m) => m.date)) }, pick);
+            const [ws, ms] = await Promise.all([db.allRaw('weights', pid), db.allRaw('measures', pid)]);
+            const rows = HI.buildRows(p, pid, { weights: ws, measures: ms }, pick);
             let n = 0;
-            for (const t of Object.keys(rows))
+            for (const t of ['activity_daily', 'sleep_daily', 'weights', 'measures'])
                 n += await db.saveMany(t, pid, rows[t]);
             sync.syncSoon(300);
-            setDone({ days: rows.activity_daily.length, nights: rows.sleep_daily.length, weights: rows.weights.length, measures: rows.measures.length, first: p.first, last: p.last, n, records: p.records });
+            setDone({ days: rows.activity_daily.length, nights: rows.sleep_daily.length, weights: rows.weights.filter((w) => !w.deleted).length, measures: rows.measures.filter((m) => !m.deleted).length, skipped: rows.skippedDeleted, first: p.first, last: p.last, n, records: p.records });
             setPhase('');
         }
         catch (e) {
@@ -286,7 +287,7 @@ function HistoryImport() {
             h("label", { className: "f" },
                 "Import from (leave empty for everything)",
                 h("input", { className: "inp", type: "date", value: from, max: C.today(), onChange: (e) => setFrom(e.target.value) })),
-            h("div", { className: "col", style: { gap: 8 } }, [['activity', 'Steps, active energy, distance, exercise minutes'], ['sleep', 'Sleep'], ['body', 'Weight, body fat, waist (days you already logged are kept)']].map(([k, l]) => h("label", { key: k, className: "row", style: { gap: 10 } },
+            h("div", { className: "col", style: { gap: 8 } }, [['activity', 'Steps, active energy, distance, exercise minutes'], ['sleep', 'Sleep'], ['body', 'Smart scale: every weigh-in with body fat and lean mass, plus waist']].map(([k, l]) => h("label", { key: k, className: "row", style: { gap: 10 } },
                 h("input", { type: "checkbox", checked: pick[k], onChange: (e) => setPick({ ...pick, [k]: e.target.checked }) }),
                 h("span", { className: "sm" }, l)))),
             h("button", { className: "btn", disabled: !file || !!phase || !(pick.activity || pick.sleep || pick.body), onClick: run }, phase === 'read' ? 'Reading… ' + Math.round(frac * 100) + '%' : phase === 'save' ? 'Saving…' : 'Import'),
@@ -308,6 +309,92 @@ function HistoryImport() {
                 C.fmt0(done.weights),
                 " weigh-ins, ",
                 C.fmt0(done.measures),
-                " measurements. They upload to your Sheet over the next few syncs. Days the Shortcut also sends are simply updated, never doubled.") : null,
+                " body readings",
+                done.skipped ? ' (' + done.skipped + ' you deleted were left out)' : '',
+                ". They upload to your Sheet over the next few syncs. Days the Shortcut also sends are simply updated, never doubled.") : null,
             h("div", { className: "lbl xs" }, "Same rules as the Shortcut: the Watch counts first and the iPhone only fills gaps, so totals match the Health app. Importing again just updates the same days.")));
+}
+function ScaleCard() {
+    const [open, setOpen] = useState(false);
+    return h("div", { className: "card col gap12" },
+        h("div", { className: "row", style: { gap: 12 } },
+            h("span", { className: "av", style: { background: 'color-mix(in srgb,var(--green) 16%,transparent)', color: 'var(--green)' } },
+                h(Icon, { d: I.scale })),
+            h("div", { className: "f1" },
+                h("div", { className: "h2", style: { fontSize: 16 } }, "Smart scale (Eufy and others)"),
+                h("div", { className: "lbl sm" }, "Every weigh-in with body fat and lean mass, no typing. Delete any reading in Weight or Body; it won't come back."))),
+        !open ? h("button", { className: "btn2", onClick: () => setOpen(true) }, "Show setup") : h(Fragment, null,
+            h("div", { className: "b sm" }, "1. Let the scale app share"),
+            h("div", { className: "sm", style: { lineHeight: 1.55 } },
+                "In ",
+                h("b", null, "EufyLife"),
+                " \u2192 ",
+                h("b", null, "Me"),
+                " \u2192 ",
+                h("b", null, "Third-party service"),
+                ": on iPhone turn on ",
+                h("b", null, "Apple Health"),
+                "; on Android connect ",
+                h("b", null, "Google Fit"),
+                " (it syncs through ",
+                h("b", null, "Health Connect"),
+                "). After each weigh-in Eufy writes weight, body fat %, BMI and lean body mass there."),
+            h("div", { className: "b sm" }, "2a. Android app"),
+            h("div", { className: "sm", style: { lineHeight: 1.55 } },
+                "Nothing else to do: Chichay reads weight and body fat from Health Connect when it opens (allow ",
+                h("b", null, "Weight"),
+                " and ",
+                h("b", null, "Body fat"),
+                " when asked; if you connected before, tap Connect again)."),
+            h("div", { className: "b sm" }, "2b. iPhone (Shortcut)"),
+            h("ol", { className: "sm", style: { margin: 0, paddingLeft: 18, lineHeight: 1.6 } },
+                h("li", null,
+                    "In your Shortcut add ",
+                    h("b", null, "Find Health Samples"),
+                    ": Type ",
+                    h("b", null, "Weight"),
+                    ", Start Date ",
+                    h("b", null, "is in the last 7 days"),
+                    ", Unit ",
+                    h("b", null, "kg"),
+                    "."),
+                h("li", null,
+                    h("b", null, "Repeat with Each"),
+                    " \u2192 ",
+                    h("b", null, "Text"),
+                    " ",
+                    h("code", null, "Start Date|End Date|Value|Source"),
+                    " (dates ISO 8601 with time, like steps) \u2192 ",
+                    h("b", null, "Add to Variable"),
+                    " ",
+                    h("i", null, "WeightLines"),
+                    "."),
+                h("li", null,
+                    "Same for ",
+                    h("b", null, "Body Fat Percentage"),
+                    " (Unit ",
+                    h("b", null, "%"),
+                    ") into ",
+                    h("i", null, "FatLines"),
+                    ", and optionally ",
+                    h("b", null, "Lean Body Mass"),
+                    " (Unit ",
+                    h("b", null, "kg"),
+                    ") into ",
+                    h("i", null, "LeanLines"),
+                    "."),
+                h("li", null,
+                    "In ",
+                    h("b", null, "Get Contents of URL"),
+                    " add ",
+                    h("code", null, "weight_samples"),
+                    ", ",
+                    h("code", null, "fat_samples"),
+                    ", ",
+                    h("code", null, "lean_samples"),
+                    ".")),
+            h("div", { className: "lbl xs" },
+                "The summary then says e.g. \"Scale: 3 weigh-ins received, 2 new\". For older readings use ",
+                h("b", null, "Import Apple Health history"),
+                " below; both use the same reading ids, so nothing doubles. A reading matching one you typed in by hand that day is skipped.")));
 }

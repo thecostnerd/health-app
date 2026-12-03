@@ -150,7 +150,7 @@ function WeightSheet({ open, row, onClose }) {
 }
 export const SITES = {
     waist: { l: 'Waist', kind: 'len', lowGood: true }, hip: { l: 'Hip', kind: 'len', lowGood: true }, chest: { l: 'Chest', kind: 'len', lowGood: true }, thigh: { l: 'Thigh', kind: 'len', lowGood: true }, arm: { l: 'Arm', kind: 'len', lowGood: false }, neck: { l: 'Neck', kind: 'len', lowGood: true },
-    body_fat: { l: 'Body fat', kind: 'pct', lowGood: true }, muscle: { l: 'Muscle mass', kind: 'kg', lowGood: false }, visceral: { l: 'Visceral fat', kind: 'level', lowGood: true }, body_water: { l: 'Body water', kind: 'pct', lowGood: false }, bone: { l: 'Bone mass', kind: 'kg', lowGood: false },
+    body_fat: { l: 'Body fat', kind: 'pct', lowGood: true }, muscle: { l: 'Muscle mass', kind: 'kg', lowGood: false }, visceral: { l: 'Visceral fat', kind: 'level', lowGood: true }, body_water: { l: 'Body water', kind: 'pct', lowGood: false }, bone: { l: 'Bone mass', kind: 'kg', lowGood: false }, lean: { l: 'Lean body mass', kind: 'kg', lowGood: false },
 };
 const LEN = ['waist', 'hip', 'chest', 'thigh', 'arm', 'neck'], COMP = ['body_fat', 'muscle', 'visceral', 'body_water', 'bone'];
 function siteInfo(site) { return SITES[site] || { l: site.replace(/^custom:/, ''), kind: 'num', lowGood: true }; }

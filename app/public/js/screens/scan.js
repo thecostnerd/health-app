@@ -9,7 +9,7 @@ import * as db from '../db.js';
 export function Scan() {
     const app = useApp(), u = app.units;
     const meal = app.params.meal || defaultMeal();
-    const video = useRef(null), stream = useRef(null), timer = useRef(null);
+    const video = useRef(null), stream = useRef(null), timer = useRef(null), typing = useRef(false);
     const [cam, setCam] = useState('starting');
     const [code, setCode] = useState(''), [typed, setTyped] = useState('');
     const [state, setState] = useState(null);
@@ -27,6 +27,11 @@ export function Scan() {
         }
         try {
             stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+            if (typing.current) {
+                stop();
+                setCam('off');
+                return;
+            }
             const v = video.current;
             v.srcObject = stream.current;
             v.setAttribute('playsinline', '');
@@ -69,6 +74,8 @@ export function Scan() {
                         ctx.drawImage(v, 0, v.videoHeight * 0.25, v.videoWidth, v.videoHeight * 0.5, 0, 0, w, hh);
                         got = decodeImage(ctx.getImageData(0, 0, w, hh).data, w, hh);
                     }
+                    if (got && typing.current)
+                        return;
                     if (got) {
                         stop();
                         setCam('off');
@@ -165,7 +172,7 @@ export function Scan() {
         h("div", { className: "card col gap8", style: { padding: 12 } },
             h("label", { className: "f" },
                 "Or type the barcode number",
-                h("input", { className: "inp num", id: "bc-typed", inputMode: "numeric", placeholder: "e.g. 4800016644504", value: typed, onChange: (e) => setTyped(e.target.value) })),
+                h("input", { className: "inp num", id: "bc-typed", inputMode: "numeric", placeholder: "e.g. 4800016644504", value: typed, onFocus: () => { typing.current = true; stop(); setCam('off'); }, onChange: (e) => setTyped(e.target.value) })),
             typed && !manual ? h("div", { className: "warn" }, "That isn't a valid EAN-13, UPC-A or EAN-8 number yet.") : null,
             h("button", { className: "btn2", disabled: !manual, onClick: () => { stop(); setCam('off'); found(manual); } }, "Look it up")));
 }

@@ -51,7 +51,7 @@ async function offStub(page) {
   log('second scan of the same pack opens it from the library (no lookup)');
 
   // ---- B. unknown barcode → nutrition label → next time it's found ----
-  await page.click('button[aria-label="Back"]');
+  await page.click('nav >> text=Today'); await page.waitForTimeout(600);
   await page.click('button[aria-label="Log food or a measurement"]'); await page.click('.sheet button.way:has-text("Scan")');
   await page.fill('#bc-typed', '4806502181201'); await page.click('button:has-text("Look it up")');
   await page.waitForSelector('text=Not on Open Food Facts yet');
@@ -64,7 +64,7 @@ async function offStub(page) {
   await page.waitForSelector('h1:has-text("Add food")'); await page.waitForSelector('text=Pandesal');
   await page.fill('#bc-typed', '').catch(() => {});
   log('unknown barcode → entered from the label once → the next scan finds "Pandesal" in the shared library');
-  await page.click('button[aria-label="Back"]');
+  await page.click('nav >> text=Today'); await page.waitForTimeout(600);
 
   // ---- C. photo estimate (the Apps Script reply is stood in for; its checks are in backend.test.js) ----
   await page.route(API + '**', async (r) => {

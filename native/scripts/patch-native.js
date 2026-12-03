@@ -12,7 +12,8 @@ if (which === 'android') {
   edit('android/app/src/main/AndroidManifest.xml', (s) => {
     must(s, '<uses-permission android:name="android.permission.INTERNET" />', 'AndroidManifest.xml');
     if (s.includes('android.permission.CAMERA')) return s + '\n';
-    return s.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />');
+    // Health Connect reads for the smart scale (weight and body fat, e.g. Eufy via Health Connect).
+    return s.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.health.READ_WEIGHT" />\n    <uses-permission android:name="android.permission.health.READ_BODY_FAT" />');
   });
   // Release signing from the CI keystore (only when KS_FILE is set; otherwise a debug build is made).
   edit('android/app/build.gradle', (s) => s + `
@@ -36,7 +37,7 @@ if (System.getenv("KS_FILE")) {
     if (!/<\/dict>\s*<\/plist>\s*$/.test(s)) throw new Error('Info.plist: expected it to end with </dict></plist>');
     if (s.includes('NSHealthShareUsageDescription')) return s + '\n';
     const add = `	<key>NSHealthShareUsageDescription</key>
-	<string>Reads steps, distance, active energy, exercise minutes and sleep from Apple Health so they show up in your tracker.</string>
+	<string>Reads steps, distance, active energy, exercise minutes, sleep, weight and body fat from Apple Health so they show up in your tracker.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>This app does not write to Apple Health.</string>
 `;

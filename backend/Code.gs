@@ -313,7 +313,13 @@ function ingest_(pid, req) {
     report.push(d + ': slept ' + Math.floor(n.asleep / 60) + ' h ' + ('0' + (n.asleep % 60)).slice(-2) + ' m from ' + n.from);
   });
   if (fromSamples.sleepInfo) report.push(fromSamples.sleepInfo);
-  if (!changes.activity_daily && !changes.sleep_daily) return { ok: false, error: 'nothing_to_save', summary: report.join('\n') };
+  // Smart-scale readings from Apple Health (e.g. Eufy): one row per weigh-in; deleted readings stay deleted.
+  var scale = scaleSamples_(pid, req.weight_samples, req.fat_samples, req.lean_samples, t);
+  if (scale.error) return { ok: false, error: scale.error, received: scale.received || '' };
+  if (scale.weights.length) changes.weights = scale.weights;
+  if (scale.measures.length) changes.measures = scale.measures;
+  if (scale.info) report.push(scale.info);
+  if (!changes.activity_daily && !changes.sleep_daily && !changes.weights && !changes.measures) return { ok: false, error: 'nothing_to_save', summary: report.join('\n') };
   var r = push_(pid, changes);
   if (r.rejected.length) {
     var bad = String(r.rejected[0].reason || ''), key = bad.split(':')[1] || '';
@@ -322,6 +328,65 @@ function ingest_(pid, req) {
   return { ok: true, saved: r.accepted.length, date: day, summary: report.length ? report.join('\n') : undefined };
 }
 
+
+/** All rows of a table for one profile, deleted ones included (they are tombstones). */
+function rowsOf_(table, pid) {
+  var sh = sheet_(table), cols = SCHEMA[table], data = sh.getDataRange().getValues(), out = [];
+  for (var i = 1; i < data.length; i++) if (String(data[i][1]) === pid) { var o = {}; cols.forEach(function (c, j) { o[c] = data[i][j]; }); o.deleted = o.deleted === true || o.deleted === 'TRUE' || o.deleted === 'true'; o.date = o.date instanceof Date ? Utilities.formatDate(o.date, 'UTC', 'yyyy-MM-dd') : String(o.date); out.push(o); }
+  return out;
+}
+
+/**
+ * Scale readings: weight_samples / fat_samples / lean_samples, one "start|end|value|source" line per reading
+ * (start in ISO 8601 with time). Readings taken at the same moment share an id stamp. Rows already deleted in the
+ * app are skipped (so they never come back), and a reading that matches a weight or body fat you typed by hand
+ * that day (within 0.2 kg / 0.3 %) is skipped as a duplicate.
+ */
+function scaleSamples_(pid, wRaw, fRaw, lRaw, t) {
+  var out = { weights: [], measures: [], info: '' };
+  if ([wRaw, fRaw, lRaw].every(function (x) { return x === undefined || x === null || x === ''; })) return out;
+  var by = {}, bad = null;
+  var read = function (raw, field) {
+    if (raw === undefined || raw === null || raw === '') return;
+    (Array.isArray(raw) ? raw : String(raw).split(/[\r\n]+/)).forEach(function (line) {
+      line = String(line || '').trim(); if (!line || bad) return;
+      var f = line.split('|').map(function (x) { return x.trim(); }), m = f[0] && f[0].match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/);
+      var v = Number(String(f[2] || '').replace(/[^\d.\-]/g, ''));
+      if (f.length < 3 || !m || !parseIso_(f[0]) || !isFinite(v)) { bad = { error: field + '_samples_format', received: line.slice(0, 80) }; return; }
+      if (field === 'weight' && /lb/i.test(f[2])) v = v * 0.45359237;
+      var ts = m[1] + m[2] + m[3] + m[4] + m[5] + (m[6] || '00');
+      by[ts] = by[ts] || { ts: ts, date: m[1] + '-' + m[2] + '-' + m[3], src: f.slice(3).join('|') }; by[ts][field] = v;
+    });
+  };
+  read(wRaw, 'weight'); read(fRaw, 'fat'); read(lRaw, 'lean');
+  if (bad) return bad;
+  var ws = rowsOf_('weights', pid), ms = rowsOf_('measures', pid), byId = {};
+  ws.concat(ms).forEach(function (r) { byId[String(r.id)] = r; });
+  var synced = function (id) { return /^[wm]-(hk|hc|ahk)-/.test(String(id)); };
+  var manualW = ws.filter(function (w) { return !w.deleted && !synced(w.id); }), manualF = ms.filter(function (m) { return !m.deleted && !synced(m.id) && m.site === 'body_fat'; });
+  var added = 0, skippedDel = 0, skippedMan = 0;
+  var consider = function (list, row, field, nearManual) {
+    var old = byId[row.id];
+    if (old && old.deleted) { skippedDel++; return; }
+    if (!old && nearManual) { skippedMan++; return; }
+    if (old && Math.abs(Number(old[field]) - Number(row[field])) < 1e-6) return;
+    row.updated_at = t; row.deleted = false; list.push(row); added++;
+  };
+  Object.keys(by).sort().forEach(function (ts) {
+    var r = by[ts], note = ('Scale' + (r.src ? ' · ' + r.src : '')).slice(0, 120);
+    if (r.weight !== undefined && r.weight >= 20 && r.weight <= 400) {
+      var kg = Math.round(r.weight * 100) / 100;
+      consider(out.weights, { id: 'w-hk-' + pid + '-' + ts, date: r.date, kg: kg, note: note }, 'kg', manualW.some(function (w) { return w.date === r.date && Math.abs(Number(w.kg) - kg) < 0.2; }));
+    }
+    if (r.fat !== undefined) {
+      var bf = Math.round((r.fat <= 1 ? r.fat * 100 : r.fat) * 10) / 10;
+      if (bf > 0 && bf < 80) consider(out.measures, { id: 'm-hk-' + pid + '-bf-' + ts, date: r.date, site: 'body_fat', value: bf }, 'value', manualF.some(function (m) { return m.date === r.date && Math.abs(Number(m.value) - bf) < 0.3; }));
+    }
+    if (r.lean !== undefined && r.lean > 5 && r.lean < 300) consider(out.measures, { id: 'm-hk-' + pid + '-lean-' + ts, date: r.date, site: 'lean', value: Math.round(r.lean * 10) / 10 }, 'value', false);
+  });
+  out.info = 'Scale: ' + Object.keys(by).length + ' weigh-ins received, ' + added + ' new or changed' + (skippedDel ? ', ' + skippedDel + ' you deleted left out' : '') + (skippedMan ? ', ' + skippedMan + ' already typed in by hand' : '');
+  return out;
+}
 
 /** Reads one existing row (as an object) so a partial update can keep the other fields. */
 function existingRow_(table, id, pid) {

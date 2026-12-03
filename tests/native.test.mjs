@@ -20,7 +20,7 @@ test('Android patch: minSdk 26 and env-based release signing', () => {
   const g = fs.readFileSync(path.join(d, 'android/app/build.gradle'), 'utf8');
   assert.match(g, /if \(System.getenv\("KS_FILE"\)\)/); assert.match(g, /keyAlias "healthapp"/);
   const m = fs.readFileSync(path.join(d, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
-  assert.match(m, /android.permission.CAMERA/); assert.match(m, /android.permission.POST_NOTIFICATIONS/);
+  assert.match(m, /android.permission.CAMERA/); assert.match(m, /android.permission.POST_NOTIFICATIONS/); assert.match(m, /health.READ_WEIGHT/); assert.match(m, /health.READ_BODY_FAT/);
 });
 test('iOS patch: Health usage text added inside the plist dict', () => {
   const d = project(); run(d, 'ios');

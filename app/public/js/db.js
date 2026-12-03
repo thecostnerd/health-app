@@ -29,6 +29,11 @@ export function onChange(fn) { listeners.add(fn); return () => listeners.delete(
 function emit(t) { listeners.forEach((f) => f(t)); }
 export const SHARED = { foods: true };
 export const mine = (i, profileId) => SHARED[i.table] || i.row.profile_id === profileId;
+export async function allRaw(table, profileId) {
+    const db = await open();
+    const store = db.transaction(table).objectStore(table);
+    return await req(SHARED[table] ? store.getAll() : store.index('profile_id').getAll(profileId));
+}
 export async function all(table, profileId) {
     const db = await open();
     const store = db.transaction(table).objectStore(table);
@@ -48,13 +53,34 @@ export async function save(table, profileId, row) {
     emit(table);
     return r;
 }
+export async function repairIds() {
+    const ok = /^[A-Za-z0-9-]{8,64}$/, items = (await outbox()).filter((i) => i.row && typeof i.row.id === 'string' && !ok.test(i.row.id));
+    if (!items.length)
+        return 0;
+    const db = await open();
+    const tables = Array.from(new Set(items.map((i) => i.table)));
+    const tx = db.transaction(tables.concat(['outbox']), 'readwrite');
+    for (const it of items) {
+        let nid = it.row.id.replace(/[^A-Za-z0-9-]/g, '').slice(0, 64);
+        if (nid.length < 8)
+            nid = (nid + '-fixed-id').slice(0, 64);
+        const r = { ...it.row, id: nid };
+        tx.objectStore(it.table).delete(it.row.id);
+        tx.objectStore('outbox').delete(it.key);
+        tx.objectStore(it.table).put(r);
+        tx.objectStore('outbox').put({ key: it.table + ':' + nid, table: it.table, row: r });
+    }
+    await done(tx);
+    tables.forEach((t) => emit(t));
+    return items.length;
+}
 export async function saveMany(table, profileId, rows) {
     if (!rows.length)
         return 0;
     const db = await open(), now = new Date().toISOString();
     const tx = db.transaction([table, 'outbox'], 'readwrite');
     for (const row of rows) {
-        const r = { ...row, id: row.id || uid(), profile_id: profileId, updated_at: now, deleted: false };
+        const r = { ...row, id: row.id || uid(), profile_id: profileId, updated_at: now, deleted: row.deleted === true };
         tx.objectStore(table).put(r);
         tx.objectStore('outbox').put({ key: table + ':' + r.id, table, row: r });
     }

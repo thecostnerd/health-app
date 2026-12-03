@@ -40,6 +40,7 @@ export async function syncNow(): Promise<void> {
     if (!s) { setState({ status: 'signed_out' }); return; }
     setState({ status: 'syncing' }); dbg('start');
     try {
+      await db.repairIds();
       const items = (await db.outbox()).filter((i) => db.mine(i, s.profileId));
       for (let i = 0; i < items.length; i += 200) {
         const batch = items.slice(i, i + 200), changes: Record<string, any[]> = {}, expected: Record<string, string> = {};
@@ -49,7 +50,7 @@ export async function syncNow(): Promise<void> {
         const done = res.accepted.map((a: any) => a.table + ':' + a.id).concat(res.rejected.filter((r: any) => r.reason === 'stale' || r.reason === 'forbidden').map((r: any) => r.table + ':' + r.id));
         await db.clearOutbox(done, expected);
         const bad = res.rejected.filter((r: any) => r.reason !== 'stale' && r.reason !== 'forbidden');
-        if (bad.length) await db.setMeta('syncRejected', bad);
+        if (bad.length) await db.setMeta('syncRejected', bad); else if (i === 0) await db.setMeta('syncRejected', null);
       }
       dbg('pushed');
       // PULL_V bumps force one full pull (v2: the food library became shared, so other profiles' older foods must come down once).

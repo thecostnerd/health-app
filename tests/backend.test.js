@@ -412,3 +412,35 @@ test('Shortcut steps: an iPhone and a third-party app recording the same walk co
   assert.match(r.summary, /2026-12-02: 1600 steps saved \(Watch first\)/);
   assert.match(r.summary, /raw by source: .*Hebeanx 640/);
 });
+
+test('Shortcut scale readings: one row per weigh-in, deleted ones never come back, hand-typed duplicates skipped', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  const sc = g.call({ action: 'shortcutToken', token: a.token });
+  const pid = g.call({ action: 'pull', token: a.token }).profile ? undefined : undefined;
+  // a weight typed by hand on 1 Dec
+  const now = new Date().toISOString();
+  g.call({ action: 'push', token: a.token, changes: { weights: [{ id: 'manual-weight-01', date: '2026-12-01', kg: 84.6, note: '', updated_at: now }] } });
+  const S = 'eufy Life';
+  const w = [`2026-12-01T07:00:12+08:00|2026-12-01T07:00:12+08:00|84.65|${S}`, `2026-12-02T07:05:00+08:00|2026-12-02T07:05:00+08:00|84.3|${S}`, `2026-12-02T19:30:00+08:00|2026-12-02T19:30:00+08:00|85.1|${S}`].join('\n');
+  const f = [`2026-12-02T07:05:00+08:00|2026-12-02T07:05:00+08:00|0.268|${S}`, `2026-12-02T19:30:00+08:00|2026-12-02T19:30:00+08:00|27.1|${S}`].join('\n');
+  const l = `2026-12-02T07:05:00+08:00|2026-12-02T07:05:00+08:00|61.7|${S}`;
+  let r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', weight_samples: w, fat_samples: f, lean_samples: l });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.match(r.summary, /Scale: 3 weigh-ins received, 5 new or changed, 1 already typed in by hand/);
+  let rows = g.call({ action: 'pull', token: a.token }).rows;
+  const scaleW = rows.weights.filter((x) => String(x.id).startsWith('w-hk-'));
+  assert.deepEqual(scaleW.map((x) => [x.date, x.kg]).sort(), [['2026-12-02', 84.3], ['2026-12-02', 85.1]]);
+  assert.ok(scaleW.every((x) => /^w-hk-.+-20261202(070500|193000)$/.test(x.id)));
+  assert.equal(rows.measures.find((x) => x.id.endsWith('-bf-20261202070500')).value, 26.8);
+  assert.equal(rows.measures.find((x) => x.site === 'lean').value, 61.7);
+  // the user deletes the evening reading in the app; the next Shortcut run must not bring it back
+  const ev = scaleW.find((x) => x.id.endsWith('193000'));
+  g.call({ action: 'push', token: a.token, changes: { weights: [{ ...ev, deleted: true, updated_at: new Date(Date.now() + 1000).toISOString() }] } });
+  r = g.call({ action: 'ingest', token: sc.token, date: '2026-12-02', weight_samples: w });
+  assert.match(r.summary, /1 you deleted left out/);
+  rows = g.call({ action: 'pull', token: a.token }).rows;
+  assert.equal(rows.weights.find((x) => x.id === ev.id).deleted, true);
+  // bad line → clear error
+  assert.equal(g.call({ action: 'ingest', token: sc.token, weight_samples: 'Dec 2|x|84' }).error, 'weight_samples_format');
+});

@@ -48,17 +48,50 @@ export function Stepper({ value, onMinus, onPlus, label, sub = '' }) {
             h(Icon, { d: I.plus, size: 22 })));
 }
 export function Sheet({ open, onClose, title, children }) {
+    const [shown, setShown] = useState(open);
+    const [closing, setClosing] = useState(false);
+    const last = useRef(children);
+    if (open)
+        last.current = children;
+    useEffect(() => { if (open) {
+        setShown(true);
+        setClosing(false);
+        return;
+    } if (!shown)
+        return; setClosing(true); const t = setTimeout(() => { setShown(false); setClosing(false); }, 260); return () => clearTimeout(t); }, [open]);
     useEffect(() => { if (!open)
         return; const f = (e) => { if (e.key === 'Escape')
         onClose(); }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [open]);
-    if (!open)
+    if (!open && !shown)
         return null;
-    return createPortal(h("div", { className: "scrim", onClick: (e) => { if (e.target === e.currentTarget)
+    return createPortal(h("div", { className: 'scrim' + (closing ? ' closing' : ''), onClick: (e) => { if (e.target === e.currentTarget && open)
             onClose(); }, role: "dialog", "aria-modal": "true", "aria-label": title },
         h("div", { className: "sheet" },
             h("div", { className: "grab" }),
             title ? h("div", { className: "b", style: { fontSize: 18, marginBottom: 12 } }, title) : null,
-            children)), document.body);
+            open ? children : last.current)), document.body);
+}
+export function CountUp({ value, format = (v) => String(Math.round(v)), ms = 900 }) {
+    const [shown, setShown] = useState(0);
+    const from = useRef(0);
+    useEffect(() => {
+        const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const a = from.current, b = Number(value) || 0;
+        if (reduce || a === b) {
+            setShown(b);
+            from.current = b;
+            return;
+        }
+        let raf = 0;
+        const t0 = performance.now();
+        const step = (t) => { const k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(2, -10 * k); setShown(a + (b - a) * (k >= 1 ? 1 : e)); if (k < 1)
+            raf = requestAnimationFrame(step);
+        else
+            from.current = b; };
+        raf = requestAnimationFrame(step);
+        return () => { cancelAnimationFrame(raf); from.current = b; };
+    }, [value]);
+    return h(Fragment, null, format(shown));
 }
 export function useScrub(n) {
     const [sel, setSel] = useState(null);

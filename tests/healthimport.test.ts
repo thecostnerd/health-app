@@ -21,6 +21,7 @@ const xml = ['<?xml version="1.0" encoding="UTF-8"?>', '<HealthData locale="en_P
   rec('HKQuantityTypeIdentifierAppleExerciseTime', W, '2026-12-01 08:00:00 +0800', '2026-12-01 08:20:00 +0800', 20, 'min'),
   rec('HKQuantityTypeIdentifierBodyMass', 'Scale', '2026-12-01 07:00:00 +0800', '2026-12-01 07:00:00 +0800', 186.5, 'lb'),
   rec('HKQuantityTypeIdentifierBodyMass', 'Scale', '2026-11-20 07:00:00 +0800', '2026-11-20 07:00:00 +0800', 85.2, 'kg'),
+  rec('HKQuantityTypeIdentifierLeanBodyMass', 'eufy Life', '2026-11-20 07:00:00 +0800', '2026-11-20 07:00:00 +0800', 61.9, 'kg'),
   rec('HKQuantityTypeIdentifierBodyFatPercentage', 'Scale', '2026-12-01 07:00:00 +0800', '2026-12-01 07:00:00 +0800', 0.274, '%'),
   rec('HKQuantityTypeIdentifierWaistCircumference', 'Health', '2026-12-01 07:00:00 +0800', '2026-12-01 07:00:00 +0800', 34.5, 'in'),
   // night to Dec 2: watch stages 23:10–06:21 with 10 min awake = 7 h 01 m; iPhone "Asleep" + In Bed ignored when watch present
@@ -56,18 +57,30 @@ test('reads export.xml out of the Health export zip and rebuilds days like the H
   const st = HI.dailyTotals(p.steps);
   assert.equal(Math.round(st['2026-12-01']), 1736 + 149 + 100);   // watch + phone-only gap + half of the midnight walk
   assert.equal(Math.round(st['2026-12-02']), 100);
-  const rows = HI.buildRows(p, 'P1', { weights: new Set(['2026-11-20']), fat: new Set(), waist: new Set() }, { activity: true, sleep: true, body: true });
+  const raw = { weights: [{ id: 'manual-w-1', date: '2026-11-20', kg: 85.2 }, { id: 'w-ahk-P1-2026-11-18', date: '2026-11-18', kg: 86 }], measures: [{ id: 'm-hk-P1-bf-20261201070000', date: '2026-12-01', site: 'body_fat', value: 27.4, deleted: true }] };
+  const rows = HI.buildRows(p, 'P1', raw, { activity: true, sleep: true, body: true });
   const a = rows.activity_daily.find((r) => r.date === '2026-12-01');
   assert.equal(a.id, 'act-shortcut-P1-2026-12-01'); assert.equal(a.active_kcal, 100); assert.equal(a.distance_m, 1200); assert.equal(a.exercise_min, 20);
   const n = rows.sleep_daily.find((r) => r.date === '2026-12-02');
   assert.equal(n.asleep_min, 421); assert.equal(n.deep_min, 60); assert.equal(n.rem_min, 90); assert.equal(n.light_min, 271); assert.equal(n.awake_min, 10);
   assert.equal(rows.sleep_daily.find((r) => r.date === '2026-11-26').asleep_min, 407);
-  assert.deepEqual(rows.weights.map((w) => [w.date, w.kg]), [['2026-12-01', 84.59]]);   // 186.5 lb; 20 Nov kept (already logged)
-  assert.deepEqual(rows.measures.map((m) => [m.site, m.value]).sort(), [['body_fat', 27.4], ['waist', 87.6]]);
+  // 186.5 lb → 84.59 kg as its own weigh-in; 20 Nov matches a hand-typed weight so it's skipped; the old per-day row is retired
+  assert.deepEqual(rows.weights.map((w) => [w.id, w.kg, !!w.deleted]), [['w-hk-P1-20261201070000', 84.59, false], ['w-ahk-P1-2026-11-18', 86, true]]);
+  assert.equal(rows.skippedManual, 1); assert.equal(rows.skippedDeleted, 1);   // the body fat reading was deleted by the user: stays deleted
+  assert.deepEqual(rows.measures.map((m) => [m.site, m.value]).sort(), [['lean', 61.9], ['waist', 87.6]]);
+  for (const t of ['activity_daily', 'sleep_daily', 'weights', 'measures']) for (const r of rows[t]) assert.match(r.id, /^[A-Za-z0-9-]{8,64}$/, 'id accepted by the Sheet');
 });
 
 test('"from" date skips older records; a plain export.xml works too', async () => {
   const p = await HI.readExport(new File([xml], 'export.xml'), '2026-12-02');
   assert.equal(p.steps.length, 1);   // only the midnight walk ends on Dec 2
   assert.ok(p.sleep.every((r) => r.b >= Date.parse('2026-12-01T16:00:00Z')));
+});
+
+test('lean body mass from the scale is kept as its own reading', async () => {
+  const p = await HI.readExport(new File([xml], 'export.xml'));
+  const rows = HI.buildRows(p, 'P1', { weights: [], measures: [] }, { activity: false, sleep: false, body: true });
+  const lean = rows.measures.find((m: any) => m.site === 'lean');
+  assert.equal(lean.value, 61.9); assert.equal(lean.id, 'm-hk-P1-lean-20261120070000');
+  for (const t of ['weights', 'measures']) for (const r of rows[t]) assert.match(r.id, /^[A-Za-z0-9-]{8,64}$/);
 });
