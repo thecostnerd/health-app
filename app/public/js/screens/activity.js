@@ -1,10 +1,11 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, targetsOn } from '../store.js';
-import { Ring, Bars, Sheet, NumField, Empty } from '../ui.js';
+import { Icon, I, Ring, Bars, Sheet, NumField, Empty } from '../ui.js';
 import { useRange, RangeBar, bucket } from '../range.js';
 import { ProgressTabs } from './body.js';
 import { HealthCard } from './health.js';
 import * as C from '../calc.js';
+import { scoreAll, SLEEP_PARTS, SLEEP_BANDS } from '../sleepscore.js';
 function Tabs() { return h(ProgressTabs, null); }
 export function Activity() {
     const app = useApp(), rows = useRows('activity_daily', app.profileId), targets = useRows('targets', app.profileId);
@@ -13,7 +14,7 @@ export function Activity() {
     if (!rows || !targets)
         return null;
     const tg = targetsOn(targets, C.today()).steps;
-    const byDay = (d) => { const x = rows.filter((s) => s.date === d).sort((a, b) => (a.source === 'manual' ? 1 : 0) - (b.source === 'manual' ? 1 : 0))[0]; return x || null; };
+    const byDay = (d) => C.pickDaily(rows, d, 'steps');
     const days = r.days, vals = days.map(byDay).filter(Boolean);
     const today = byDay(C.today());
     return h("div", { className: "col gap12" },
@@ -62,12 +63,13 @@ export function Sleep() {
     if (!rows || !targets)
         return null;
     const tg = targetsOn(targets, C.today()).sleep_min;
-    const days = r.days, byDay = (d) => rows.filter((s) => s.date === d).sort((a, b) => String(b.synced_at || b.updated_at).localeCompare(String(a.synced_at || a.updated_at)))[0] || null, vals = days.map(byDay).filter(Boolean);
+    const days = r.days, byDay = (d) => C.pickDaily(rows, d, 'asleep_min'), vals = days.map(byDay).filter(Boolean);
     const last = rows.length ? byDay(rows.slice().sort((a, b) => b.date.localeCompare(a.date))[0].date) : null;
     const STG = [['deep_min', 'Deep', 'var(--pro)'], ['rem_min', 'REM', 'var(--fat)'], ['light_min', 'Light / Core', 'var(--fib)'], ['awake_min', 'Awake', 'var(--amber)']];
     return h("div", { className: "col gap12" },
         h(Tabs, null),
         h(HealthCard, { what: "sleep" }),
+        h(SleepScoreCard, { rows: rows, targets: targets }),
         last ? h("div", { className: "card col gap12" },
             h("div", { className: "lbl sm" },
                 "Latest night \u00B7 ",
@@ -119,4 +121,94 @@ function ManualSheet({ open, onClose, table }) {
                 "Date",
                 h("input", { className: "inp", type: "date", value: d, max: C.today(), onChange: (e) => setD(e.target.value) })),
             h("button", { className: "btn", disabled: !(v >= 0 && v <= 200000), onClick: async () => { await app.save(table, { id: 'manual-' + d.replace(/-/g, '') + '-' + app.profileId.slice(0, 8), date: d, source: 'manual', steps: Math.round(v), synced_at: new Date().toISOString() }); app.toast('Steps saved (manual)'); onClose(); } }, "Save")));
+}
+export function SleepScoreCard({ rows, targets }) {
+    const [info, setInfo] = useState(false);
+    const scores = scoreAll(rows, (d) => targetsOn(targets, d).sleep_min), dates = Object.keys(scores).sort();
+    if (!dates.length)
+        return null;
+    const d = dates[dates.length - 1], s = scores[d];
+    const avgIn = (from, to) => { const v = dates.filter((x) => x >= from && x <= to).map((x) => scores[x].score); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const a7 = avgIn(C.addDays(d, -6), d), p7 = avgIn(C.addDays(d, -13), C.addDays(d, -7));
+    const n30 = C.dateRange(C.addDays(d, -29), d).map((x) => ({ v: scores[x] ? scores[x].score : 0, l: String(Number(x.slice(8))), title: C.fmtDay(x) + ' ' + C.fmtDate(x) }));
+    const a30 = avgIn(C.addDays(d, -29), d), p30 = avgIn(C.addDays(d, -59), C.addDays(d, -30));
+    const shared = SLEEP_PARTS.filter((p) => s.parts[p.k].pts == null);
+    const tr = (v, p) => (v == null || p == null ? null : Math.round(v - p));
+    const Trend = ({ v }) => v == null ? null : h("span", { className: 'sstr ' + (v > 0 ? 'up' : v < 0 ? 'dn' : '') },
+        v > 0 ? '▲ ' : v < 0 ? '▼ ' : '± ',
+        Math.abs(v));
+    return h("div", { className: "card col gap12 sscard" },
+        h("div", { className: "row between" },
+            h("div", null,
+                h("div", { className: "b" }, "Chichay Sleep Score"),
+                h("div", { className: "lbl sm" },
+                    d === C.today() ? 'Last night' : 'Night ending ' + C.fmtDay(d),
+                    " \u00B7 ",
+                    C.fmtDate(d))),
+            h("button", { className: "chip s", onClick: () => setInfo(true) },
+                h(Icon, { d: I.info, size: 14 }),
+                "How it\u2019s scored")),
+        h("div", { className: "row", style: { gap: 16 } },
+            h(Ring, { size: 118, r: 49, w: 12, pct: s.score / 100, color: s.color },
+                h("div", { className: "num", style: { fontSize: 34, fontWeight: 800, lineHeight: 1 } }, s.score),
+                h("div", { className: "sb", style: { fontSize: 13, color: s.color } }, s.band)),
+            h("div", { className: "col gap8 f1" },
+                h("div", null,
+                    h("div", { className: "lbl sm" }, "7-day average"),
+                    h("div", { className: "row", style: { gap: 8, alignItems: 'baseline' } },
+                        h("span", { className: "num b", style: { fontSize: 22 } }, a7 != null ? Math.round(a7) : '—'),
+                        h(Trend, { v: tr(a7, p7) })),
+                    h("div", { className: "lbl xs" }, "vs the 7 nights before")),
+                h("div", null,
+                    h("div", { className: "lbl sm" }, "30-day average"),
+                    h("div", { className: "row", style: { gap: 8, alignItems: 'baseline' } },
+                        h("span", { className: "num b", style: { fontSize: 22 } }, a30 != null ? Math.round(a30) : '—'),
+                        h(Trend, { v: tr(a30, p30) }))))),
+        h("div", { className: "col", style: { gap: 10 } }, SLEEP_PARTS.map((p) => {
+            const x = s.parts[p.k];
+            return h("div", { key: p.k, className: "sspart" },
+                h("div", { className: "row between" },
+                    h("span", { className: "sb", style: { fontSize: 14 } }, p.l),
+                    h("span", { className: "num sb", style: { fontSize: 14 } },
+                        x.pts == null ? '—' : Math.round(x.pts),
+                        h("span", { className: "lbl sm" },
+                            " / ",
+                            x.max))),
+                h("div", { className: "ssbar" },
+                    h("i", { style: { width: (x.pts == null ? 0 : (x.pts / x.max) * 100) + '%', background: s.color } })),
+                h("div", { className: "lbl xs" }, x.note));
+        })),
+        shared.length ? h("div", { className: "gnote" },
+            h(Icon, { d: I.info, size: 14 }),
+            shared.map((p) => p.l.toLowerCase()).join(' and '),
+            ": no data for this night, so ",
+            shared.length > 1 ? 'their' : 'its',
+            " points were shared out over the other parts.") : null,
+        h("div", null,
+            h("div", { className: "row between" },
+                h("span", { className: "sb", style: { fontSize: 14 } }, "Last 30 nights"),
+                h("span", { className: "lbl sm" }, "dashed line: Good (80)")),
+            h("div", { style: { marginTop: 8 } },
+                h(Bars, { data: n30, target: 80, color: "var(--indigo)", fmt: (v) => String(Math.round(v)), dimBelow: false }))),
+        h(SleepScoreInfo, { open: info, onClose: () => setInfo(false) }));
+}
+export function SleepScoreInfo({ open, onClose }) {
+    const R = [['Duration', 45, 'Time asleep vs. your sleep target (Me → Targets, 8 h unless you change it). Full points at or above target, falling to 0 at 4 h.'],
+        ['Continuity', 20, 'Minutes awake after first falling asleep. Full points up to 10 min, falling to 0 at 70 min.'],
+        ['Regularity', 20, 'How far the middle of your night is from your usual (median of the previous 13 nights). Full points within 15 min, 0 at 90 min.'],
+        ['Sleep stages', 15, 'Half for deep sleep (13–23% of the night), half for REM (20–25%). Points fall off gradually outside those ranges.']];
+    return h(Sheet, { open: open, onClose: onClose, title: "How Chichay scores sleep" },
+        h("div", { className: "col gap12" },
+            h("div", { className: "sm", style: { lineHeight: 1.5 } }, "One score for both of you, whether the night came from an Apple Watch or a Garmin. It uses only what both watches send, so the numbers can be compared."),
+            h("div", { className: "card list" }, R.map(([l, pts, t]) => h("div", { key: l, className: "li", style: { cursor: 'default', alignItems: 'flex-start' } },
+                h("span", { className: "ssp num" }, pts),
+                h("div", { className: "f1" },
+                    h("div", { className: "sb" }, l),
+                    h("div", { className: "lbl sm", style: { lineHeight: 1.45 } }, t))))),
+            h("div", { className: "row wrap", style: { gap: 6 } }, SLEEP_BANDS.map(([min, l, c], i) => h("span", { key: l, className: "ssband", style: { background: c + '1F', color: c } },
+                h("i", { style: { background: c } }),
+                l,
+                " ",
+                i === 0 ? '90–100' : i === 1 ? '80–89' : i === 2 ? '60–79' : 'below 60'))),
+            h("div", { className: "lbl sm", style: { lineHeight: 1.5 } }, "Nights with no stage or bed-time data: those points are shared out over the other parts. Left out on purpose: heart-rate variability and \u201Crecovery\u201D (Garmin doesn\u2019t pass them to Health Connect), and naps. General wellness information, not a medical assessment.")));
 }

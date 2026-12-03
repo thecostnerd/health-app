@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0 — 3 Dec 2026
+- **Chichay Sleep Score:** one 0–100 score for Apple Watch and Garmin nights, using only data both send. Duration 45 (time asleep vs each person's sleep target in Targets, default 8 h; 0 at 4 h), Continuity 20 (awake after falling asleep: full to 10 min, 0 at 70), Regularity 20 (middle of the night vs the previous 13 nights: full within 15 min, 0 at 90), Sleep stages 15 (deep 13–23 %, REM 20–25 %). Missing parts are shared out; shown parts add up to the score. Sleep screen card with 7- and 30-day averages, 30-night chart and an explanation; score badge on the Today Sleep tile; Hours / Score switch on Trends → Sleep.
+- **Chichay Stress Score:** 0–100 from heart rate, resting heart rate, steps and sleep times. 15-minute blocks while still and awake are compared with your usual resting heart rate (+8 bpm = 25 … +32 = 100); daytime 75 %, raised sleeping heart rate 25 %; baseline = your previous 30 days (7 needed). New Stress tab and Today tile. The installed apps now read heart rate and resting heart rate (asked once on the next Sync now). New Sheet tab `stress_daily`.
+- **Meal plan:** Log tab → Meal plan. Plan meals from the shared food library, tick what you ate (logged in the food log), Skip what you didn't, change the amount, remove; "Also eaten" lists food that wasn't planned; copy the day before's plan. The Calories card shows the plan (band and marker on the arc, plan line with items eaten and extra calories, "planned" number). New Sheet tab `meal_plan`, `diary.plan_id`.
+- **Me redesign:** profile card with goal progress, one Daily targets card, grouped settings rows showing their current value. Appearance has its own screen with a live preview, **40 app colours** grouped by family (20 new) and **28 calorie-arc colours** (16 new).
+- **Calories card:** silog plate illustration replaces the apple.
+- **App icon:** new "C for Chichay" logo with a yellow heart (web, iPhone, Android, splash screens).
+- **Fixed: Trends steps totals and averages** were wrong when a day had two step rows (watch app plus a Shortcut row with only active energy, or a manual entry): the empty row was counted as 0. Each day now uses the row that really has steps (newest sync; manual only if nothing synced). Same rule for sleep, the Steps and Sleep screens, Today tiles and the calorie card's active energy.
+- **Fixed: Trends bars disappearing** on long ranges (e.g. Year by day). More than 62 bars are drawn as thin daily columns with a 7-day average line and month labels.
+- Data export adds Steps & activity, Sleep, Stress scores and Meal plans.
+- **Redeploy `Code.gs` and run `setup` once.**
+
 ## 0.9.1 — 3 Dec 2026
 - **Body composition trends:** Trends → Body now has Body fat, Lean body mass, BMI and Waist, each as a line with one dot per reading (hold to read). BMI is worked out from every weigh-in and your height. The Body tile shows the body-fat change when there are body-fat readings.
 

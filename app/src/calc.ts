@@ -152,3 +152,14 @@ export function uid() {
   if (c && c.randomUUID) return c.randomUUID();
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => { const r = (Math.random() * 16) | 0; return (ch === 'x' ? r : (r & 3) | 8).toString(16); });
 }
+
+/** The one row to use for a day when several sources wrote one (watch app, Shortcut, history import, manual):
+ *  only rows that really have this value; a manual entry only when nothing synced it; otherwise the most recently synced. */
+export function pickDaily(rows: any[] | null | undefined, date: string, field: string): any {
+  let best: any = null;
+  const has = (r: any) => r && !r.deleted && r.date === date && r[field] !== null && r[field] !== undefined && r[field] !== '' && !isNaN(Number(r[field]));
+  const rank = (r: any) => [r.source === 'manual' ? 0 : 1, String(r.synced_at || r.updated_at || '')];
+  for (const r of rows || []) { if (!has(r)) continue; if (!best) { best = r; continue; } const a = rank(r), b = rank(best); if (a[0] > b[0] || (a[0] === b[0] && a[1] > b[1])) best = r; }
+  return best;
+}
+export function dailyValue(rows: any[] | null | undefined, date: string, field: string): number | null { const r = pickDaily(rows, date, field); return r ? Number(r[field]) : null; }

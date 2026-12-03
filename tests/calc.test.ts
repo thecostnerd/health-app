@@ -33,3 +33,20 @@ test('moving average uses a 7-day calendar window', () => { const m = C.movingAv
 test('dates', () => { assert.equal(C.addDays('2026-12-01', -1), '2026-11-30'); assert.equal(C.daysBetween('2026-11-01', '2026-12-01'), 30); assert.equal(C.dateRange('2026-02-27', '2026-03-01').length, 3); });
 test('unit round trips', () => { const u = { ...C.DEFAULT_UNITS, en: 'kJ' as const, w: 'lb' as const, len: 'in' as const, vol: 'fl oz' as const }; close(C.fromEnergy(C.toEnergy(1800, u), u), 1800); close(C.fromW(C.toW(78.5, u), u), 78.5); close(C.toLen(2.54, u), 1); close(C.toVol(29.5735295625, u), 1); close(C.toEnergy(100, u), 418.4); });
 test('formatting', () => { assert.equal(C.fmt0(1234.6), '1,235'); assert.equal(C.fmt1(143.333), '143.3'); assert.equal(C.fmtX(150), '150'); assert.equal(C.fmt0(null), '—'); assert.equal(C.fmtHm(412), '6 h 52 m'); });
+
+test('pickDaily: one row per day, empty rows ignored, synced beats manual, newest sync wins (v0.10)', () => {
+  const rows = [
+    { date: '2026-12-01', source: 'apple', steps: 7000, synced_at: '2026-12-01T10:00:00Z' },
+    { date: '2026-12-01', source: 'shortcut', steps: null, active_kcal: 400, synced_at: '2026-12-02T10:00:00Z' },
+    { date: '2026-12-01', source: 'manual', steps: 9999, synced_at: '2026-12-03T10:00:00Z' },
+    { date: '2026-12-02', source: 'manual', steps: 5000 },
+    { date: '2026-12-03', source: 'apple', steps: 4000, synced_at: '2026-12-03T08:00:00Z' },
+    { date: '2026-12-03', source: 'shortcut', steps: 4100, synced_at: '2026-12-03T09:00:00Z' },
+    { date: '2026-12-04', source: 'apple', steps: '', synced_at: '2026-12-04T08:00:00Z' },
+  ];
+  assert.equal(C.dailyValue(rows, '2026-12-01', 'steps'), 7000);
+  assert.equal(C.dailyValue(rows, '2026-12-01', 'active_kcal'), 400);
+  assert.equal(C.dailyValue(rows, '2026-12-02', 'steps'), 5000);
+  assert.equal(C.dailyValue(rows, '2026-12-03', 'steps'), 4100);
+  assert.equal(C.dailyValue(rows, '2026-12-04', 'steps'), null);
+});

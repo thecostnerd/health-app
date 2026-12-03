@@ -18,20 +18,22 @@ import { Library, AddFood, FoodEditor, Recipe } from './screens/food.js';
 import { Weight, Body } from './screens/body.js';
 import { Water } from './screens/water.js';
 import { Targets, Calculator } from './screens/targets.js';
-import { Profile, ProfileEdit, Units, Privacy, ProfilePicture } from './screens/profile.js';
+import { Profile, ProfileEdit, Units, Privacy, ProfilePicture, Appearance } from './screens/profile.js';
 import { Reminders } from './screens/reminders.js';
 import { Analytics } from './screens/analytics.js';
 import { Activity, Sleep } from './screens/activity.js';
+import { StressScreen } from './screens/stressscr.js';
+import { Plan } from './screens/plan.js';
 
 const SCREENS: Record<string, [any, string, string]> = {
-  home: [Home, 'Today', 'home'], diary: [Diary, 'Food log', 'diary'], library: [Library, 'Food library', 'diary'], add: [AddFood, 'Add food', 'diary'], food: [FoodEditor, 'Food', 'diary'], recipe: [Recipe, 'Recipe calculator', 'diary'],
+  home: [Home, 'Today', 'home'], diary: [Diary, 'Food log', 'diary'], plan: [Plan, 'Meal plan', 'diary'], library: [Library, 'Food library', 'diary'], add: [AddFood, 'Add food', 'diary'], food: [FoodEditor, 'Food', 'diary'], recipe: [Recipe, 'Recipe calculator', 'diary'],
   label: [Label, 'Nutrition label', 'diary'], quick: [QuickAdd, 'Quick add', 'diary'], scan: [Scan, 'Scan barcode', 'diary'], photo: [Photo, 'Photo estimate', 'diary'],
-  activity: [Activity, 'Steps', 'trends'], sleep: [Sleep, 'Sleep', 'trends'], weight: [Weight, 'Weight', 'trends'], body: [Body, 'Body', 'trends'], analytics: [Analytics, 'Trends', 'trends'],
+  activity: [Activity, 'Steps', 'trends'], sleep: [Sleep, 'Sleep', 'trends'], stress: [StressScreen, 'Stress', 'trends'], weight: [Weight, 'Weight', 'trends'], body: [Body, 'Body', 'trends'], analytics: [Analytics, 'Trends', 'trends'],
   water: [Water, 'Water', 'home'], profile: [Profile, 'Me', 'profile'], profileEdit: [ProfileEdit, 'Personal details', 'profile'], targets: [Targets, 'Daily targets', 'profile'], calc: [Calculator, 'Calorie calculator', 'profile'],
-  units: [Units, 'Units', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'],
+  units: [Units, 'Units', 'profile'], appearance: [Appearance, 'Appearance', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'],
 };
 const tabOf = (screen: string) => { const x: any = SCREENS[screen]; const t = x ? x[2] : 'home'; return t === 'trends' ? 'analytics' : t; };
-const ROOTS = { home: 1, diary: 1, analytics: 1, profile: 1, activity: 1, sleep: 1, weight: 1, body: 1 } as any;
+const ROOTS = { home: 1, diary: 1, plan: 1, analytics: 1, profile: 1, activity: 1, sleep: 1, stress: 1, weight: 1, body: 1 } as any;
 const TABS: [string, string, string][] = [['home', I.home, 'Today'], ['diary', I.book, 'Log'], ['', '', ''], ['analytics', I.chart, 'Trends'], ['profile', I.user, 'Me']];
 
 function SyncPill() {

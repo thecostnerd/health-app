@@ -1,4 +1,5 @@
 import { h, useState } from '../react.js';
+import { LogSwitch } from './plan.js';
 import { useApp, useRows, targetsOn } from '../store.js';
 import { Icon, I, MEAL_IC, MEAL_COL, MEALS, Sheet, SrcTag, Empty, NumField, Chips } from '../ui.js';
 import { DateBar, MacroTiles, SmileArc } from './home.js';
@@ -24,6 +25,7 @@ export function Diary() {
   const SRC: any = { usda: ['Imported', I.imp], off: ['Imported', I.imp], imported: ['Imported', I.imp], recipe: ['Recipe', I.pot], ai: ['AI', I.spark], label: ['Label', I.label], quick: ['Quick', I.bolt], synced: ['Synced', I.sync], calculated: ['Calculated', I.sigma] };
   const used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
   return <div className="col gap12">
+    <LogSwitch on="diary" />
     <DateBar />
     <button className="logsum" onClick={() => app.nav('targets')} aria-label={'Eaten ' + C.fmtE(tot.kcal, u) + ' of ' + C.fmtE(tg.kcal, u) + ' ' + eu + '. Open targets'}>
       <div className="row between"><div><div className="lsk num">{C.fmtE(tot.kcal, u)} <span>of {C.fmtE(tg.kcal, u)} {eu}</span></div><div className="lss">{remain >= 0 ? C.fmtE(remain, u) + ' left' : C.fmtE(-remain, u) + ' over'} · tap for targets</div></div>

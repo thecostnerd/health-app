@@ -23,7 +23,29 @@ export const GRADS: [string, string, string][] = [
   ['lime', 'Lime', 'linear-gradient(135deg,#D9F99D 0%,#84CC16 50%,#15803D 100%)'],
   ['ember', 'Ember', 'linear-gradient(135deg,#FCD34D 0%,#EF4444 55%,#7F1D1D 100%)'],
   ['glacier', 'Glacier', 'linear-gradient(135deg,#E0F2FE 0%,#93C5FD 50%,#6366F1 100%)'],
+  ['ube', 'Ube', 'linear-gradient(135deg,#D8B4FE 0%,#9333EA 50%,#581C87 100%)'],
+  ['nebula', 'Nebula', 'linear-gradient(135deg,#1E1B4B 0%,#7C3AED 50%,#F472B6 100%)'],
+  ['sky', 'Sky', 'linear-gradient(135deg,#BAE6FD 0%,#38BDF8 50%,#0284C7 100%)'],
+  ['aqua', 'Aqua', 'linear-gradient(135deg,#A5F3FC 0%,#22D3EE 50%,#0891B2 100%)'],
+  ['deepteal', 'Deep teal', 'linear-gradient(135deg,#5EEAD4 0%,#0F766E 50%,#134E4A 100%)'],
+  ['emerald', 'Emerald', 'linear-gradient(135deg,#6EE7B7 0%,#10B981 50%,#065F46 100%)'],
+  ['tropical', 'Tropical', 'linear-gradient(135deg,#FDE047 0%,#34D399 50%,#0EA5E9 100%)'],
+  ['calamansi', 'Calamansi', 'linear-gradient(135deg,#ECFCCB 0%,#A3E635 50%,#F59E0B 100%)'],
+  ['honey', 'Honey', 'linear-gradient(135deg,#FEF3C7 0%,#FBBF24 50%,#B45309 100%)'],
+  ['sunrise', 'Sunrise', 'linear-gradient(135deg,#FEF08A 0%,#FDBA74 50%,#F472B6 100%)'],
+  ['cocoa', 'Cocoa', 'linear-gradient(135deg,#E7C9A9 0%,#A47148 50%,#5B3A1E 100%)'],
+  ['flamingo', 'Flamingo', 'linear-gradient(135deg,#FBCFE8 0%,#F472B6 50%,#DB2777 100%)'],
+  ['cherry', 'Cherry', 'linear-gradient(135deg,#FDA4AF 0%,#E11D48 50%,#881337 100%)'],
+  ['plum', 'Plum', 'linear-gradient(135deg,#F0ABFC 0%,#A21CAF 50%,#4A044E 100%)'],
+  ['mauve', 'Mauve', 'linear-gradient(135deg,#F5D0FE 0%,#C084FC 50%,#9D174D 100%)'],
+  ['slate', 'Slate', 'linear-gradient(135deg,#CBD5E1 0%,#64748B 50%,#334155 100%)'],
+  ['graphite', 'Graphite', 'linear-gradient(135deg,#9CA3AF 0%,#4B5563 50%,#111827 100%)'],
+  ['storm', 'Storm', 'linear-gradient(135deg,#94A3B8 0%,#475569 50%,#0F172A 100%)'],
+  ['sand', 'Sand', 'linear-gradient(135deg,#F5E6CC 0%,#C9A87A 50%,#8B6F47 100%)'],
+  ['pearl', 'Pearl', 'linear-gradient(135deg,#F1F5F9 0%,#A5B4C8 50%,#5B6B82 100%)'],
 ];
+/** Colour families for the Appearance picker. */
+export const GRAD_GROUPS: [string, string[]][] = [['Purple & blue', ['aurora', 'berry', 'lavender', 'glacier', 'midnight', 'twilight', 'ocean', 'candy', 'ube', 'nebula', 'sky']], ['Green & teal', ['lagoon', 'forest', 'mint', 'lime', 'aqua', 'deepteal', 'emerald', 'tropical', 'calamansi']], ['Warm', ['citrus', 'peach', 'sorbet', 'ember', 'honey', 'sunrise', 'cocoa']], ['Pink & red', ['sunset', 'coral', 'rosegold', 'flamingo', 'cherry', 'plum', 'mauve']], ['Neutral & deep', ['mono', 'slate', 'graphite', 'storm', 'sand', 'pearl']]];
 const LEGACY: Record<string, string> = { green: 'forest', blue: 'lagoon', teal: 'lagoon', purple: 'aurora', orange: 'sunset', rose: 'berry' };
 export const gradKey = (accent: string) => { const a = LEGACY[accent] || accent; return GRADS.some((g) => g[0] === a) ? a : 'aurora'; };
 export const gradCss = (k: string) => (GRADS.find((g) => g[0] === gradKey(k)) || GRADS[0])[2];

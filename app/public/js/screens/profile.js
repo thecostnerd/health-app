@@ -1,12 +1,12 @@
-import { h, useState } from '../react.js';
+import { h, Fragment, useState } from '../react.js';
 import { useApp, useRows, targetsOn } from '../store.js';
 import { APP_VERSION } from '../store.js';
 import { Icon, I, Segs, TextField, NumField, Sheet } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import * as C from '../calc.js';
-import { Avatar, GRADS, gradKey, parseAvatar, resizePhoto } from '../theme.js';
-import { ARCS, CARD_STYLES } from './home.js';
+import { Avatar, GRADS, GRAD_GROUPS, gradKey, parseAvatar, resizePhoto } from '../theme.js';
+import { ARCS, CARD_STYLES, CalorieCard } from './home.js';
 function ThemeSwatches() {
     const app = useApp(), cur = gradKey(app.profile.accent || '');
     return h("div", { className: "gthemes", role: "group", "aria-label": "Gradient theme" }, GRADS.map(([k, l, g]) => h("button", { key: k, className: 'gt' + (cur === k ? ' on' : ''), "aria-pressed": cur === k, "aria-label": l + ' theme', onClick: () => app.patchProfile({ accent: k }) },
@@ -70,20 +70,29 @@ export function ProfilePicture() {
             h("b", null, "Calories left")));
 }
 export function Profile() {
-    const app = useApp(), p = app.profile, u = app.units, targets = useRows('targets', app.profileId), weights = useRows('weights', app.profileId);
-    const [allCol, setAllCol] = useState(false);
+    const app = useApp(), p = app.profile, u = app.units, targets = useRows('targets', app.profileId), weights = useRows('weights', app.profileId), rem = useRows('reminders', app.profileId), plan = useRows('meal_plan', app.profileId);
     const tg = targetsOn(targets, C.today()), age = C.ageOn(p.dob, C.today());
     const ws = (weights || []).slice().sort((a, b) => a.date.localeCompare(b.date)), lastW = ws[ws.length - 1], firstW = ws[0];
-    const cur = gradKey(p.accent || '');
     const sub = [p.dob ? age + ' yrs' : null, Number(p.height_cm) > 0 ? C.fmt1(C.toLen(p.height_cm, u)) + ' ' + u.len : null, p.sex ? (p.sex === 'male' ? 'Male' : 'Female') : null].filter(Boolean).join(' · ') || 'Add your details';
-    const TG = [['Energy', C.fmtE(tg.kcal, u), u.en, '#F26B3A'], ['Protein', C.fmt0(tg.p), 'g', 'var(--pro)'], ['Carbs', C.fmt0(tg.c), 'g', 'var(--carb)'], ['Fat', C.fmt0(tg.f), 'g', 'var(--fat)'], ['Fiber', C.fmt0(tg.fib), 'g', 'var(--fib)'], ['Steps', C.fmt0(tg.steps), '', '#4C7CE8'], ['Water', u.vol === 'ml' ? C.fmt1(tg.water_ml / 1000) : C.fmt0(C.toVol(tg.water_ml, u)), u.vol === 'ml' ? 'L' : u.vol, '#0EA5B7'], ['Sleep', C.fmtHm(tg.sleep_min), '', 'var(--indigo)']];
-    const SET = [['Targets & tips', I.target, 'linear-gradient(145deg,#FDBA74,#F26B3A)', 'targets'], ['Calorie calculator', I.sigma, 'linear-gradient(145deg,#C4B5FD,#6C5CE7)', 'calc'], ['Watch & health', I.watch, 'linear-gradient(145deg,#F9A8D4,#DB2777)', 'health'], ['Units', I.ruler, 'linear-gradient(145deg,#86EFAC,#16A34A)', 'units'], ['Reminders', I.bell, 'linear-gradient(145deg,#FDE68A,#EAB308)', 'reminders'], ['Privacy & backup', I.shield, 'linear-gradient(145deg,#93C5FD,#2563EB)', 'privacy']];
-    const cols = allCol ? GRADS : GRADS.slice(0, 7);
+    const toGo = lastW && tg.goal_kg ? Number(lastW.kg) - Number(tg.goal_kg) : null;
+    const prog = lastW && firstW && tg.goal_kg && Number(firstW.kg) !== Number(tg.goal_kg) ? Math.max(0, Math.min(1, (Number(firstW.kg) - Number(lastW.kg)) / (Number(firstW.kg) - Number(tg.goal_kg)))) : null;
+    const goal = (C.GOALS.find((g) => g.id === (p.goal || 'moderate')) || C.GOALS[0]).l;
+    const remOn = (rem || []).filter((r) => r.enabled && !r.deleted).length;
+    const planN = (plan || []).filter((x) => x.date === C.today() && !x.deleted).length;
+    const gname = (GRADS.find((g) => g[0] === gradKey(p.accent || '')) || GRADS[0])[1];
+    const mode = { light: 'Light', auto: 'Auto', dark: 'Dark' }[p.theme || 'light'];
+    const M = [['Protein', tg.p, 'var(--pro)'], ['Carbs', tg.c, 'var(--carb)'], ['Fat', tg.f, 'var(--fat)'], ['Fiber', tg.fib, 'var(--fib)']];
+    const G = [
+        ['Plan & goals', [['Targets & tips', I.target, '#F26B3A', tg.isDefault ? 'Defaults' : C.fmtE(tg.kcal, u) + ' ' + u.en, 'targets'], ['Calorie calculator', I.sigma, '#6C5CE7', goal, 'calc'], ['Meal plan', I.cal, '#0EA5B7', planN ? planN + ' items today' : 'Nothing planned today', 'plan']]],
+        ['Devices & alerts', [['Watch & health', I.watch, '#DB2777', 'Steps · sleep · HR', 'health'], ['Reminders', I.bell, '#EAB308', remOn ? remOn + ' on' : 'Off', 'reminders']]],
+        ['Personalise', [['Appearance', I.spark, '#4F46E5', mode + ' · ' + gname, 'appearance'], ['Profile picture', I.camera, '#0D9488', '', 'avatar'], ['Units', I.ruler, '#16A34A', u.en + ' · ' + u.w + ' · ' + u.len, 'units']]],
+        ['Account & data', [['Privacy & backup', I.shield, '#2563EB', 'Export · PIN', 'privacy']]],
+    ];
     return h("div", { className: "col gap12" },
         h("div", { className: "mehero" },
             h("span", { className: "glare" }),
             h("div", { className: "row", style: { gap: 12, position: 'relative' } },
-                h(Avatar, { value: p.avatar, name: app.name, size: 64, ring: true, onClick: () => app.nav('avatar'), label: "Change profile picture" }),
+                h(Avatar, { value: p.avatar, name: app.name, size: 60, ring: true, onClick: () => app.nav('avatar'), label: "Change profile picture" }),
                 h("div", { className: "f1", style: { minWidth: 0 } },
                     h("div", { className: "mename" }, app.name),
                     h("div", { className: "mesub" }, sub)),
@@ -92,57 +101,66 @@ export function Profile() {
                     "Edit")),
             h("div", { className: "mestats" },
                 h("div", null,
-                    h("b", { className: "num" }, lastW ? C.fmt1(C.toW(lastW.kg, u)) + ' ' + u.w : '—'),
+                    h("b", { className: "num" }, lastW ? h(Fragment, null,
+                        C.fmt1(C.toW(lastW.kg, u)),
+                        h("small", null,
+                            " ",
+                            u.w)) : '—'),
                     h("span", null, "now")),
                 h("div", null,
-                    h("b", { className: "num" }, tg.goal_kg ? C.fmt1(C.toW(tg.goal_kg, u)) + ' ' + u.w : '—'),
+                    h("b", { className: "num" }, tg.goal_kg ? h(Fragment, null,
+                        C.fmt1(C.toW(tg.goal_kg, u)),
+                        h("small", null,
+                            " ",
+                            u.w)) : 'Set goal'),
                     h("span", null, "goal")),
                 h("div", null,
-                    h("b", { className: "num" }, lastW && firstW && ws.length > 1 ? (lastW.kg - firstW.kg > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toW(lastW.kg - firstW.kg, u))) + ' ' + u.w : '—'),
-                    h("span", null, "since start")))),
-        h("div", { className: "sec" },
-            h("span", null,
-                "Daily targets",
-                tg.isDefault ? ' (defaults)' : ''),
-            h("button", { className: "link", onClick: () => app.nav('targets') }, "Edit")),
-        h("div", { className: "tgg" }, TG.map(([l, v, un, c]) => h("button", { key: l, className: "tg1", style: { '--tc': c }, onClick: () => app.nav('targets') },
-            h("i", null),
-            h("span", null, l),
-            h("b", { className: "num" },
-                v,
-                un ? h("small", null,
-                    " ",
-                    un) : null)))),
-        h("div", { className: "sec" },
-            h("span", null, "Settings")),
-        h("div", { className: "setg" }, SET.map(([l, d, g, go]) => h("button", { key: go, className: "set1", onClick: () => app.nav(go) },
-            h("span", { className: "seti", style: { background: g } },
-                h("i", null),
-                h(Icon, { d: d, size: 20 })),
-            h("b", null, l)))),
-        h("div", { className: "sec" },
-            h("span", null, "Appearance"),
-            h("button", { className: "link", onClick: () => app.nav('avatar') }, "Picture & theme")),
-        h("div", { className: "card col gap12", style: { padding: 14 } },
-            h(Segs, { label: "Appearance", items: [['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']], value: p.theme || 'light', onPick: (v) => app.patchProfile({ theme: v }) }),
-            h("div", null,
-                h("div", { className: "lbl sm", style: { marginBottom: 8 } }, "App colour"),
-                h("div", { className: "accrow", role: "group", "aria-label": "App colour" },
-                    cols.map(([k, l, g]) => h("button", { key: k, className: 'accsw' + (cur === k ? ' on' : ''), "aria-pressed": cur === k, "aria-label": l + ' theme', title: l, style: { background: g }, onClick: () => app.patchProfile({ accent: k }) },
-                        h("i", null),
-                        cur === k ? h(Icon, { d: I.check, size: 14 }) : null)),
-                    !allCol ? h("button", { className: "accsw more", onClick: () => setAllCol(true), "aria-label": "Show all colours" },
-                        "+",
-                        GRADS.length - 7) : null)),
-            h("div", null,
-                h("div", { className: "lbl sm", style: { marginBottom: 8 } }, "Calorie card"),
-                h("div", { className: "chipsrow" }, CARD_STYLES.map(([k, l]) => h("button", { key: k, className: (p.cal_card || 'accent') === k ? 'on' : '', "aria-pressed": (p.cal_card || 'accent') === k, onClick: () => app.patchProfile({ cal_card: k }) }, l)))),
-            h("div", null,
-                h("div", { className: "lbl sm", style: { marginBottom: 8 } }, "Calorie arc"),
-                h("div", { className: "arcrow", role: "group", "aria-label": "Calorie arc colour" }, ARCS.map(([k, l, stops, solid]) => h("button", { key: k, className: 'arcsw' + ((p.cal_arc || 'glow') === k ? ' on' : ''), "aria-pressed": (p.cal_arc || 'glow') === k, "aria-label": l + ' arc', title: l, onClick: () => app.patchProfile({ cal_arc: k }) },
-                    h("span", { style: { background: stops ? 'linear-gradient(90deg,' + stops.join(',') + ')' : solid } }),
-                    h("em", null, l))))),
-            h("div", { className: "lbl sm" }, "The app colour tints buttons, charts and the calorie card. Macro and warning colours stay fixed so their meaning never changes.")),
+                    h("b", { className: "num" }, toGo != null ? h(Fragment, null,
+                        C.fmt1(Math.abs(C.toW(toGo, u))),
+                        h("small", null,
+                            " ",
+                            u.w)) : '—'),
+                    h("span", null, toGo != null && toGo < 0 ? 'to gain' : 'to go'))),
+            prog != null ? h("div", { className: "meprog", "aria-label": Math.round(prog * 100) + '% of the way to your goal' },
+                h("i", { style: { width: prog * 100 + '%' } })) : null),
+        h("button", { className: "card metg", onClick: () => app.nav('targets'), "aria-label": "Daily targets. Open targets" },
+            h("div", { className: "row between" },
+                h("span", { className: "sb", style: { fontSize: 15 } }, "Daily targets"),
+                h("span", { className: "lbl sm row", style: { gap: 2 } },
+                    tg.isDefault ? 'Defaults · set yours' : 'Edit',
+                    h(Icon, { d: I.right, size: 15 }))),
+            h("div", { className: "row", style: { gap: 14, alignItems: 'flex-end', marginTop: 8 } },
+                h("div", null,
+                    h("div", { className: "num", style: { fontSize: 30, fontWeight: 800, lineHeight: 1 } }, C.fmtE(tg.kcal, u)),
+                    h("div", { className: "lbl xs" },
+                        u.en,
+                        " a day")),
+                h("div", { className: "f1 metgm" }, M.map(([l, v, c]) => h("div", { key: l },
+                    h("i", { style: { background: c } }),
+                    h("b", { className: "num" },
+                        C.fmt0(v),
+                        h("small", null, "g")),
+                    h("span", null, l))))),
+            h("div", { className: "metgx" },
+                h("span", null,
+                    h(Icon, { d: I.feet, size: 14 }),
+                    C.fmt0(tg.steps),
+                    " steps"),
+                h("span", null,
+                    h(Icon, { d: I.drop, size: 14 }),
+                    u.vol === 'ml' ? C.fmt1(tg.water_ml / 1000) + ' L' : C.fmt0(C.toVol(tg.water_ml, u)) + ' ' + u.vol),
+                h("span", null,
+                    h(Icon, { d: I.moon, size: 14 }),
+                    C.fmtHm(tg.sleep_min).replace(' 00 m', ''),
+                    " sleep"))),
+        G.map(([t, rows]) => h("div", { key: t },
+            h("div", { className: "megl" }, t),
+            h("div", { className: "card list megr" }, rows.map(([l, ic, c, v, go]) => h("button", { key: go, className: "li", onClick: () => app.nav(go) },
+                h("span", { className: "megi", style: { background: c } },
+                    h(Icon, { d: ic, size: 17 })),
+                h("span", { className: "f1 sb" }, l),
+                v ? h("span", { className: "megv" }, v) : null,
+                h(Icon, { d: I.right, size: 16 })))))),
         h("button", { className: "acts", style: { color: 'var(--red)' }, onClick: app.signOut },
             h(Icon, { d: I.close, size: 16 }),
             "Sign out"),
@@ -150,6 +168,41 @@ export function Profile() {
             "Version ",
             APP_VERSION,
             " \u00B7 For personal tracking and general wellness. Not for diagnosis or treatment."));
+}
+export function Appearance() {
+    const app = useApp(), p = app.profile, cur = gradKey(p.accent || '');
+    return h("div", { className: "col gap12" },
+        h("div", { className: "appv" },
+            h(CalorieCard, { tot: { kcal: 1290, p: 70, c: 140, f: 40, fib: 14, partial: {} }, tg: { kcal: 2000 }, burned: 420, compact: true, onClick: () => { } })),
+        h("div", { className: "lbl sm", style: { textAlign: 'center', marginTop: -4 } }, "Preview \u00B7 changes apply straight away"),
+        h("div", { className: "card col gap12", style: { padding: 14 } },
+            h("div", null,
+                h("div", { className: "sb", style: { fontSize: 14, marginBottom: 8 } }, "Mode"),
+                h(Segs, { label: "Appearance", items: [['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']], value: p.theme || 'light', onPick: (v) => app.patchProfile({ theme: v }) })),
+            h("div", null,
+                h("div", { className: "sb", style: { fontSize: 14, marginBottom: 8 } },
+                    "App colour ",
+                    h("span", { className: "lbl sm" }, "buttons, charts, calorie card")),
+                GRAD_GROUPS.map(([gl, keys]) => h("div", { key: gl, className: "accfam" },
+                    h("div", { className: "lbl xs" }, gl),
+                    h("div", { className: "accgrid", role: "group", "aria-label": 'App colour: ' + gl }, keys.map((k) => { const g = GRADS.find((x) => x[0] === k); return h("button", { key: k, className: 'accsw' + (cur === k ? ' on' : ''), "aria-pressed": cur === k, "aria-label": g[1] + ' theme', title: g[1], style: { background: g[2] }, onClick: () => app.patchProfile({ accent: k }) },
+                        h("i", null),
+                        cur === k ? h(Icon, { d: I.check, size: 14 }) : null); })))),
+                h("div", { className: "lbl sm", style: { marginTop: 6 } },
+                    (GRADS.find((g) => g[0] === cur) || GRADS[0])[1],
+                    " \u00B7 ",
+                    GRADS.length,
+                    " colours"))),
+        h("div", { className: "card col gap12", style: { padding: 14 } },
+            h("div", null,
+                h("div", { className: "sb", style: { fontSize: 14, marginBottom: 8 } }, "Calorie card"),
+                h("div", { className: "chipsrow" }, CARD_STYLES.map(([k, l]) => h("button", { key: k, className: (p.cal_card || 'accent') === k ? 'on' : '', "aria-pressed": (p.cal_card || 'accent') === k, onClick: () => app.patchProfile({ cal_card: k }) }, l)))),
+            h("div", null,
+                h("div", { className: "sb", style: { fontSize: 14, marginBottom: 8 } }, "Calorie arc"),
+                h("div", { className: "arcrow", role: "group", "aria-label": "Calorie arc colour" }, ARCS.map(([k, l, stops, solid]) => h("button", { key: k, className: 'arcsw' + ((p.cal_arc || 'glow') === k ? ' on' : ''), "aria-pressed": (p.cal_arc || 'glow') === k, "aria-label": l + ' arc', title: l, onClick: () => app.patchProfile({ cal_arc: k }) },
+                    h("span", { style: { background: stops ? 'linear-gradient(90deg,' + stops.join(',') + ')' : solid } }),
+                    h("em", null, l)))))),
+        h("div", { className: "lbl sm" }, "Macro and warning colours stay fixed so their meaning never changes. Profile picture is under Me \u2192 Profile picture."));
 }
 export function ProfileEdit() {
     const app = useApp(), u = app.units;
@@ -186,7 +239,8 @@ export function Units() {
 }
 function download(name, text, type = 'text/csv') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 export function toCSV(rows, cols) { const esc = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return '\uFEFF' + cols.join(',') + '\n' + rows.map((r) => cols.map((c) => esc(r[c])).join(',')).join('\n'); }
-export const CSV_COLS = { diary: ['date', 'meal', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'origin'], weights: ['date', 'kg', 'note'], measures: ['date', 'site', 'value'], water: ['date', 'time', 'ml'], foods: ['name', 'kind', 'ref_qty', 'ref_unit', 'kcal', 'p', 'c', 'f', 'fib', 'sugar', 'sodium', 'piece_g', 'tbsp_g', 'tsp_g', 'cup_g', 'origin'], activity_daily: ['date', 'source', 'steps', 'distance_m', 'active_kcal', 'exercise_min'], sleep_daily: ['date', 'source', 'asleep_min', 'deep_min', 'rem_min', 'light_min', 'awake_min'], targets: ['effective_from', 'kcal', 'p', 'c', 'f', 'fib', 'steps', 'water_ml', 'sleep_min', 'goal_kg'] };
+export const CSV_COLS = { diary: ['date', 'meal', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'origin', 'plan_id'], weights: ['date', 'kg', 'note'], measures: ['date', 'site', 'value'], water: ['date', 'time', 'ml'], foods: ['name', 'kind', 'ref_qty', 'ref_unit', 'kcal', 'p', 'c', 'f', 'fib', 'sugar', 'sodium', 'piece_g', 'tbsp_g', 'tsp_g', 'cup_g', 'origin'], activity_daily: ['date', 'source', 'steps', 'distance_m', 'active_kcal', 'exercise_min'], sleep_daily: ['date', 'source', 'asleep_min', 'deep_min', 'rem_min', 'light_min', 'awake_min'], targets: ['effective_from', 'kcal', 'p', 'c', 'f', 'fib', 'steps', 'water_ml', 'sleep_min', 'goal_kg'],
+    stress_daily: ['date', 'source', 'score', 'day_score', 'night_score', 'rest_min', 'low_min', 'med_min', 'high_min', 'active_min', 'rhr', 'sleep_hr', 'base_rhr', 'base_sleep_hr'], meal_plan: ['date', 'meal', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'status'] };
 export function exportCSV(table, rows, name) { download(name + '-' + table + '-' + C.today() + '.csv', toCSV(rows.slice().sort((a, b) => String(a.date || a.effective_from || a.name).localeCompare(String(b.date || b.effective_from || b.name))), CSV_COLS[table])); }
 export function Privacy() {
     const app = useApp();
@@ -240,7 +294,7 @@ export function Privacy() {
             h("div", { className: "sb" }, "Where your data lives"),
             h("div", { className: "sm", style: { lineHeight: 1.5 } }, "Your records are stored in your own Google Sheet, which only the account that deployed the backend can open. This phone keeps a copy so the app works offline. Photos are never stored. Nothing is sent to anyone else.")),
         h("div", { className: "lbl" }, "Export (opens in Excel or Google Sheets)"),
-        h("div", { className: "card list" }, [['diary', 'Food diary'], ['weights', 'Weight'], ['measures', 'Body measurements'], ['water', 'Water'], ['foods', 'Food library'], ['targets', 'Target history']].map(([t, l]) => h("button", { key: t, className: "li", onClick: () => doExport(t) },
+        h("div", { className: "card list" }, [['diary', 'Food diary'], ['weights', 'Weight'], ['measures', 'Body measurements'], ['water', 'Water'], ['foods', 'Food library'], ['targets', 'Target history'], ['activity_daily', 'Steps & activity'], ['sleep_daily', 'Sleep'], ['stress_daily', 'Stress scores'], ['meal_plan', 'Meal plans']].map(([t, l]) => h("button", { key: t, className: "li", onClick: () => doExport(t) },
             h(Icon, { d: I.exp }),
             h("span", { className: "f1" },
                 l,

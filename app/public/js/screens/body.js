@@ -5,8 +5,8 @@ import { useRange, RangeBar } from '../range.js';
 import * as C from '../calc.js';
 export function ProgressTabs() {
     const app = useApp();
-    const T = [['analytics', I.chart, 'Overview'], ['weight', I.scale, 'Weight'], ['body', I.tape, 'Body'], ['activity', I.feet, 'Steps'], ['sleep', I.moon, 'Sleep']];
-    return h("div", { className: "grid5", style: { gap: 6 }, role: "tablist", "aria-label": "Trends sections" }, T.map(([k, d, l]) => { const on = app.screen === k; return h("button", { key: k, role: "tab", "aria-selected": on, className: "mini", style: on ? { background: 'var(--g)', color: '#fff', borderColor: 'transparent' } : undefined, onClick: () => app.nav(k) },
+    const T = [['analytics', I.chart, 'Overview'], ['weight', I.scale, 'Weight'], ['body', I.tape, 'Body'], ['activity', I.feet, 'Steps'], ['sleep', I.moon, 'Sleep'], ['stress', I.heart, 'Stress']];
+    return h("div", { className: "grid6", style: { gap: 6 }, role: "tablist", "aria-label": "Trends sections" }, T.map(([k, d, l]) => { const on = app.screen === k; return h("button", { key: k, role: "tab", "aria-selected": on, className: "mini", style: on ? { background: 'var(--g)', color: '#fff', borderColor: 'transparent' } : undefined, onClick: () => app.nav(k) },
         h(Icon, { d: d, size: 18 }),
         l); }));
 }

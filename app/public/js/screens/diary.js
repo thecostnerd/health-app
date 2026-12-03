@@ -1,4 +1,5 @@
 import { h, useState } from '../react.js';
+import { LogSwitch } from './plan.js';
 import { useApp, useRows, targetsOn } from '../store.js';
 import { Icon, I, MEAL_IC, MEAL_COL, MEALS, Sheet, NumField, Chips } from '../ui.js';
 import { DateBar, MacroTiles, SmileArc } from './home.js';
@@ -26,6 +27,7 @@ export function Diary() {
     const SRC = { usda: ['Imported', I.imp], off: ['Imported', I.imp], imported: ['Imported', I.imp], recipe: ['Recipe', I.pot], ai: ['AI', I.spark], label: ['Label', I.label], quick: ['Quick', I.bolt], synced: ['Synced', I.sync], calculated: ['Calculated', I.sigma] };
     const used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
     return h("div", { className: "col gap12" },
+        h(LogSwitch, { on: "diary" }),
         h(DateBar, null),
         h("button", { className: "logsum", onClick: () => app.nav('targets'), "aria-label": 'Eaten ' + C.fmtE(tot.kcal, u) + ' of ' + C.fmtE(tg.kcal, u) + ' ' + eu + '. Open targets' },
             h("div", { className: "row between" },

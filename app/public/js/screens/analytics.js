@@ -5,12 +5,14 @@ import { useRange, RangeBar, bucket } from '../range.js';
 import { exportCSV } from './profile.js';
 import { LineChart } from './body.js';
 import * as C from '../calc.js';
+import { scoreAll } from '../sleepscore.js';
 export function Analytics() {
     const app = useApp(), u = app.units, pid = app.profileId;
     const diary = useRows('diary', pid), targets = useRows('targets', pid), water = useRows('water', pid), weights = useRows('weights', pid), steps = useRows('activity_daily', pid), sleep = useRows('sleep_daily', pid), measures = useRows('measures', pid);
     const [tab, setTab] = useState('nutrition');
     const [macro, setMacro] = useState('kcal');
     const [bm, setBm] = useState('');
+    const [sv, setSv] = useState('h');
     const r = useRange('30d');
     if (!diary || !targets || !water || !weights || !steps || !sleep || !measures)
         return null;
@@ -38,21 +40,26 @@ export function Analytics() {
         exportT = 'diary';
     }
     else if (tab === 'steps') {
-        const by = (d) => { const x = steps.filter((s) => s.date === d)[0]; return x ? Number(x.steps) : null; };
+        const by = (d) => C.dailyValue(steps, d, 'steps');
         const vals = days.map(by).filter((v) => v != null);
         const tg = targetsOn(targets, r.to).steps;
         title = 'Steps';
-        tiles = [['Total steps', C.fmt0(vals.reduce((a, b) => a + b, 0))], ['Daily average', vals.length ? C.fmt0(avg(vals)) : '—'], ['Days at target', vals.filter((v) => v >= tg).length + ' of ' + vals.length], ['Days with data', vals.length + ' of ' + days.length]];
+        tiles = [['Total steps', C.fmt0(vals.reduce((a, b) => a + b, 0))], ['Daily average' + (vals.length && vals.length < days.length ? ' (' + vals.length + ' days with data)' : ''), vals.length ? C.fmt0(avg(vals)) : '—'], ['Days at target', vals.filter((v) => v >= tg).length + ' of ' + vals.length], ['Days with data', vals.length + ' of ' + days.length]];
         chart = vals.length ? h(Bars, { data: bucket(days, by), target: tg, unit: "steps", fmt: (v) => C.fmt0(v) }) : h("div", { className: "lbl" }, "No step data yet. Watch sync arrives in Phase 5.");
         exportT = 'activity_daily';
     }
     else if (tab === 'sleep') {
-        const by = (d) => { const x = sleep.filter((s) => s.date === d)[0]; return x ? Number(x.asleep_min) / 60 : null; };
+        const by = (d) => { const v = C.dailyValue(sleep, d, 'asleep_min'); return v == null ? null : v / 60; };
+        const scores = scoreAll(sleep, (d) => targetsOn(targets, d).sleep_min), sOf = (d) => (scores[d] ? scores[d].score : null);
         const vals = days.map(by).filter((v) => v != null);
         const tg = targetsOn(targets, r.to).sleep_min / 60;
-        title = 'Hours asleep';
-        tiles = [['Average sleep', vals.length ? C.fmtHm(avg(vals) * 60) : '—'], ['Nights at target', vals.filter((v) => v >= tg).length + ' of ' + vals.length], ['Shortest night', vals.length ? C.fmtHm(Math.min(...vals) * 60) : '—'], ['Nights with data', vals.length + ' of ' + days.length]];
-        chart = vals.length ? h(Bars, { data: bucket(days, by), target: tg, color: "var(--indigo)", fmt: (v) => C.fmtHm(v * 60) }) : h("div", { className: "lbl" }, "No sleep data yet. Watch sync arrives in Phase 5.");
+        const sv2 = days.map(sOf).filter((v) => v != null);
+        title = sv === 's' ? 'Chichay Sleep Score' : 'Hours asleep';
+        tiles = sv === 's' ? [['Average score', sv2.length ? String(Math.round(avg(sv2))) : '—'], ['Good or better (80+)', sv2.filter((v) => v >= 80).length + ' of ' + sv2.length], ['Lowest', sv2.length ? String(Math.min(...sv2)) : '—'], ['Highest', sv2.length ? String(Math.max(...sv2)) : '—']]
+            : [['Average sleep', vals.length ? C.fmtHm(avg(vals) * 60) : '—'], ['Nights at target', vals.filter((v) => v >= tg).length + ' of ' + vals.length], ['Shortest night', vals.length ? C.fmtHm(Math.min(...vals) * 60) : '—'], ['Nights with data', vals.length + ' of ' + days.length]];
+        chart = vals.length ? h("div", null,
+            h(Chips, { items: [['h', 'Hours'], ['s', 'Score']], value: sv, onPick: setSv }),
+            h("div", { style: { marginTop: 12 } }, sv === 's' ? h(Bars, { data: bucket(days, sOf), target: 80, color: "var(--indigo)", dimBelow: false, fmt: (v) => String(Math.round(v)) }) : h(Bars, { data: bucket(days, by), target: tg, color: "var(--indigo)", fmt: (v) => C.fmtHm(v * 60) }))) : h("div", { className: "lbl" }, "No sleep data yet.");
         exportT = 'sleep_daily';
     }
     else if (tab === 'body') {
@@ -106,8 +113,8 @@ export function Analytics() {
     const rowsFor = { diary, activity_daily: steps, sleep_daily: sleep, weights, water, measures };
     const sparkOf = (f) => { const b = bucket(days, f, days.length <= 14 ? 'day' : days.length <= 120 ? 'week' : 'month').slice(-10); const mx = Math.max(1e-9, ...b.map((x) => x.v)); return b.map((x) => (x.v ? Math.max(8, (x.v / mx) * 100) : 4)); };
     const kOf = (d) => { const it = diary.filter((x) => x.date === d); return it.length ? C.sumNut(it).kcal : null; };
-    const sOf = (d) => { const x = steps.filter((q) => q.date === d)[0]; return x ? Number(x.steps) : null; };
-    const slOf = (d) => { const x = sleep.filter((q) => q.date === d)[0]; return x ? Number(x.asleep_min) : null; };
+    const sOf = (d) => C.dailyValue(steps, d, 'steps');
+    const slOf = (d) => C.dailyValue(sleep, d, 'asleep_min');
     const wOf = (d) => { const x = weights.filter((q) => q.date === d); return x.length ? Number(x[x.length - 1].kg) : null; };
     const waOf = (d) => { const x = water.filter((q) => q.date === d); return x.length ? x.reduce((a, q) => a + Number(q.ml), 0) : null; };
     const msOf = (d) => { const x = measures.filter((q) => q.site === 'waist' && q.date === d); return x.length ? Number(x[x.length - 1].value) : null; };

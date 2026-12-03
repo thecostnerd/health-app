@@ -53,7 +53,16 @@ const orbit = svg(150, 150, 'right:-34px;top:-34px', `<ellipse cx="78" cy="76" r
 const person = S(`<circle cx="48" cy="24" r="14" fill="url(#psA)"/><path d="M22 90 C22 60 32 46 48 46 C64 46 74 60 74 90z" fill="url(#psA)"/>${shine(42, 18, 5, 3, -30, .8)}${shine(36, 62, 4, 12, 10, .5)}<path d="M84 14 V90 M80 14 H88 M80 33 H86 M80 52 H88 M80 71 H86 M80 90 H88" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".85"/>`, rg('psA', [[0, '#FFFFFF'], [.35, '#E9D5FF'], [1, '#7E22CE']]));
 const moon = svg(112, 112, 'right:-16px;top:-18px', `<circle cx="58" cy="54" r="40" fill="url(#mnA)" mask="url(#mnM)"/>${shine(36, 40, 8, 4, -40, .7)}
   <path d="M18 22 l2.4 6 6 2.4 -6 2.4 -2.4 6 -2.4 -6 -6 -2.4 6 -2.4z" fill="#fff"/><path d="M28 62 l1.4 3.6 3.6 1.4 -3.6 1.4 -1.4 3.6 -1.4 -3.6 -3.6 -1.4 3.6 -1.4z" fill="#fff" opacity=".85"/>`, rg('mnA', [[0, '#FFFFFF'], [.3, '#C7C4FF'], [1, '#6D64E8']], '34%', '30%') + '<mask id="mnM"><rect width="112" height="112" fill="#fff"/><circle cx="78" cy="38" r="32" fill="#000"/></mask>');
-const ART = { steps, water, weight, flame, tape, pie, glass, dumbbell, stopwatch, bolt, pin, heart, dial, calcheck, bowl, drumstick, wheat, oil, leaf, plate, apple, orbit, person, moon };
+const stones = svg(116, 120, 'right:-14px;top:-14px', `<ellipse cx="58" cy="100" rx="40" ry="15" fill="url(#stA)"/><ellipse cx="56" cy="74" rx="31" ry="13" fill="url(#stB)"/><ellipse cx="60" cy="52" rx="22" ry="10" fill="url(#stC)"/><ellipse cx="58" cy="34" rx="13" ry="7" fill="url(#stA)"/>
+   ${shine(40, 96, 10, 3, -8, .7)}${shine(44, 70, 8, 2.6, -8, .75)}${shine(52, 49, 6, 2, -8, .8)}${shine(53, 32, 4, 1.6, -8, .85)}
+   <path d="M70 26 C74 10 92 4 104 8 C100 22 86 30 70 26z" fill="url(#stL)"/><path d="M72 25 L96 12" stroke="#ECFDF5" stroke-width="1.6" opacity=".8"/>`, rg('stA', [[0, '#FFFFFF'], [.4, '#CCFBF1'], [1, '#0F766E']]) + rg('stB', [[0, '#FFFFFF'], [.4, '#E0E7FF'], [1, '#4F46E5']]) + rg('stC', [[0, '#FFFFFF'], [.4, '#FCE7F3'], [1, '#DB2777']]) + rg('stL', [[0, '#fff'], [.3, '#BBF7D0'], [1, '#15803D']]));
+const silog = svg(160, 140, 'right:-20px;top:4px', `<ellipse cx="80" cy="80" rx="72" ry="46" fill="url(#sgP)"/><ellipse cx="80" cy="78" rx="56" ry="34" fill="url(#sgQ)"/>
+   <path d="M34 82 C36 58 62 50 74 54 C82 70 72 92 46 96 C38 94 34 88 34 82z" fill="url(#sgR)"/>
+   ${[[46, 70], [56, 64], [64, 72], [50, 82], [60, 84], [42, 78]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="3.6" ry="2" fill="#fff" stroke="#CBD5E1" stroke-width=".7"/>`).join('')}
+   <path d="M84 60 C96 48 124 54 126 70 C130 88 110 98 94 94 C78 92 74 72 84 60z" fill="url(#sgE)" stroke="#E2C48A" stroke-width="2.5"/><circle cx="103" cy="73" r="11" fill="url(#sgY)"/>${shine(99, 69, 4, 2.4, -30, .9)}
+   <circle cx="86" cy="100" r="9" fill="url(#sgT)"/><circle cx="104" cy="104" r="8" fill="url(#sgT)"/>${shine(60, 46, 16, 4, -12, .6)}`, rg('sgP', [[0, '#E0F2FE'], [.6, '#7DD3FC'], [1, '#0369A1']], '45%', '35%') + rg('sgQ', [[0, '#F0F9FF'], [1, '#BAE6FD']], '50%', '40%') + rg('sgR', [[0, '#FFFBEB'], [.6, '#FEF3C7'], [1, '#D6B370']], '40%', '30%') +
+    rg('sgE', [[0, '#FFFFFF'], [.8, '#FFFFFF'], [1, '#CBD5E1']]) + rg('sgY', [[0, '#FEF9C3'], [.4, '#FBBF24'], [1, '#EA580C']]) + rg('sgT', [[0, '#fff'], [.3, '#FCA5A5'], [1, '#DC2626']]));
+const ART = { steps, water, weight, flame, tape, pie, glass, dumbbell, stopwatch, bolt, pin, heart, dial, calcheck, bowl, drumstick, wheat, oil, leaf, plate, apple, orbit, person, moon, stones, silog };
 let seq = 0;
 export function artHtml(name) {
     const s = ART[name];

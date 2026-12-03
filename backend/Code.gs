@@ -15,13 +15,17 @@ var SCHEMA = {
   profiles: ['id', 'profile_id', 'name', 'dob', 'sex', 'height_cm', 'activity', 'goal', 'units', 'theme', 'accent', 'dash', 'avatar', 'favs', 'cal_card', 'cal_arc', 'created_at', 'updated_at', 'deleted', 'server_at'],
   targets: ['id', 'profile_id', 'effective_from', 'kcal', 'p', 'c', 'f', 'fib', 'steps', 'water_ml', 'sleep_min', 'goal_kg', 'src', 'updated_at', 'deleted', 'server_at'],
   foods: ['id', 'profile_id', 'name', 'kind', 'ref_qty', 'ref_unit', 'kcal', 'p', 'c', 'f', 'fib', 'sugar', 'satfat', 'sodium', 'piece_g', 'tbsp_g', 'tsp_g', 'cup_g', 'custom_name', 'custom_g', 'origin', 'barcode', 'fav', 'recipe_json', 'updated_at', 'deleted', 'server_at'],
-  diary: ['id', 'profile_id', 'date', 'meal', 'food_id', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'origin', 'logged_at', 'updated_at', 'deleted', 'server_at'],
+  diary: ['id', 'profile_id', 'date', 'meal', 'food_id', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'origin', 'plan_id', 'logged_at', 'updated_at', 'deleted', 'server_at'],
   weights: ['id', 'profile_id', 'date', 'kg', 'note', 'updated_at', 'deleted', 'server_at'],
   measures: ['id', 'profile_id', 'date', 'site', 'value', 'updated_at', 'deleted', 'server_at'],
   water: ['id', 'profile_id', 'date', 'time', 'ml', 'updated_at', 'deleted', 'server_at'],
   reminders: ['id', 'profile_id', 'title', 'category', 'time', 'days', 'start', 'end', 'enabled', 'updated_at', 'deleted', 'server_at'],
   activity_daily: ['id', 'profile_id', 'date', 'source', 'steps', 'distance_m', 'active_kcal', 'exercise_min', 'synced_at', 'updated_at', 'deleted', 'server_at'],
-  sleep_daily: ['id', 'profile_id', 'date', 'source', 'asleep_min', 'deep_min', 'rem_min', 'light_min', 'awake_min', 'bed_at', 'wake_at', 'synced_at', 'updated_at', 'deleted', 'server_at']
+  sleep_daily: ['id', 'profile_id', 'date', 'source', 'asleep_min', 'deep_min', 'rem_min', 'light_min', 'awake_min', 'bed_at', 'wake_at', 'synced_at', 'updated_at', 'deleted', 'server_at'],
+  // v0.10: Chichay Stress Score per day (worked out on the phone from heart rate, steps and sleep times)
+  stress_daily: ['id', 'profile_id', 'date', 'source', 'score', 'day_score', 'night_score', 'rest_min', 'low_min', 'med_min', 'high_min', 'active_min', 'blocks', 'rhr', 'sleep_hr', 'base_rhr', 'base_sleep_hr', 'baseline_days', 'synced_at', 'updated_at', 'deleted', 'server_at'],
+  // v0.10: meal plan items; eaten items are linked from diary.plan_id
+  meal_plan: ['id', 'profile_id', 'date', 'meal', 'food_id', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'status', 'updated_at', 'deleted', 'server_at']
 };
 var PRIVATE = {
   _auth: ['profile_id', 'salt', 'pin_hash', 'failed', 'locked_until', 'updated_at'],
@@ -35,11 +39,13 @@ var NUM = {
   height_cm: [50, 260], activity: [1, 2.5], ref_qty: [0.001, 100000], kcal: [0, 100000], p: [0, 10000], c: [0, 10000], f: [0, 10000], fib: [0, 10000], sugar: [0, 10000], satfat: [0, 10000], sodium: [0, 100000],
   piece_g: [0, 100000], tbsp_g: [0, 1000], tsp_g: [0, 1000], cup_g: [0, 5000], custom_g: [0, 100000], qty: [0, 100000], grams: [0, 100000],
   steps: [0, 200000], water_ml: [0, 20000], sleep_min: [0, 1440], goal_kg: [20, 400], kg: [20, 400], value: [0, 1000], ml: [1, 10000],
-  distance_m: [0, 500000], active_kcal: [0, 20000], exercise_min: [0, 1440], asleep_min: [0, 1440], deep_min: [0, 1440], rem_min: [0, 1440], light_min: [0, 1440], awake_min: [0, 1440]
+  distance_m: [0, 500000], active_kcal: [0, 20000], exercise_min: [0, 1440], asleep_min: [0, 1440], deep_min: [0, 1440], rem_min: [0, 1440], light_min: [0, 1440], awake_min: [0, 1440],
+  score: [0, 100], day_score: [0, 100], night_score: [0, 100], rest_min: [0, 1440], low_min: [0, 1440], med_min: [0, 1440], high_min: [0, 1440], active_min: [0, 1440],
+  rhr: [20, 250], sleep_hr: [20, 250], base_rhr: [20, 250], base_sleep_hr: [20, 250], baseline_days: [0, 1000]
 };
 var BOOL = { deleted: 1, fav: 1, enabled: 1 };
 var DATE_FIELDS = { date: 1, dob: 1, effective_from: 1, start: 1, end: 1 };
-var ENUMS = { kind: ['prepared', 'ingredient'], ref_unit: ['g', 'ml'], sex: ['male', 'female', ''], meal: ['Breakfast', 'Lunch', 'Dinner', 'Snacks', 'Other'] };
+var ENUMS = { kind: ['prepared', 'ingredient'], ref_unit: ['g', 'ml'], sex: ['male', 'female', ''], meal: ['Breakfast', 'Lunch', 'Dinner', 'Snacks', 'Other'], status: ['planned', 'eaten', 'skipped'] };
 
 // ---------------- HTTP entry points ----------------
 function doGet() { return json_({ ok: true, app: 'health-app', api: API_VERSION }); }

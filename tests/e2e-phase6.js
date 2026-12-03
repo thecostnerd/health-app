@@ -93,7 +93,7 @@ async function offStub(page) {
   log('photo estimate: consent first, then 2 items; adobo halved to 90 g = 195 kcal; crackers matched to the library (226 kcal, not Gemini\'s 999); saved as "AI estimate"');
 
   // ---- D. reminders → calendar file; push needs setup ----
-  await page.click('nav >> text=Me'); await page.click('button.set1:has-text("Reminders")');
+  await page.click('nav >> text=Me'); await page.click('.megr button:has-text("Reminders")');
   await page.waitForSelector('text=Phone notifications need a one-time setup');
   await page.click('button:has-text("New reminder")'); await page.fill('#rem-title', 'Vitamin D'); await page.click('.sheet button:has-text("Save reminder")');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#ics')]);
@@ -101,7 +101,7 @@ async function offStub(page) {
   assert.match(ics, /SUMMARY:Vitamin D/); assert.match(ics, /RRULE:FREQ=DAILY/); assert.match(ics, /BEGIN:VALARM/);
   log('reminder → calendar file downloaded with a daily alert');
   await fetch(API + '__prop?k=VAPID_PUBLIC&v=BPUBLIC'); await page.reload(); await page.waitForSelector('h1:has-text("Hi,")');
-  await page.click('nav >> text=Me'); await page.click('button.set1:has-text("Reminders")'); await page.waitForSelector('#push-on');
+  await page.click('nav >> text=Me'); await page.click('.megr button:has-text("Reminders")'); await page.waitForSelector('#push-on');
   log('once keys are in Apps Script, the web app offers "Turn on notifications"');
   await page.screenshot({ path: shots + '/20-reminders.png', fullPage: true });
 
@@ -116,7 +116,7 @@ async function offStub(page) {
     window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: (n) => (n === 'LocalNotifications' ? LN : null) };
   };
   const an = await newUser(browser, 'Andi', fakeAndroid); errs.push(an.errors);
-  await an.page.click('nav >> text=Me'); await an.page.click('button.set1:has-text("Reminders")');
+  await an.page.click('nav >> text=Me'); await an.page.click('.megr button:has-text("Reminders")');
   await an.page.click('button:has-text("New reminder")'); await an.page.fill('#rem-title', 'Blood pressure tablet');
   await an.page.fill('.sheet input[type=time]', '07:30'); for (const d of [5, 6]) await an.page.click('.sheet .row.between button.chip >> nth=' + d);
   await an.page.click('.sheet button:has-text("Save reminder")');

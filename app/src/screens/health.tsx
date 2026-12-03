@@ -25,7 +25,7 @@ function useHealthState() {
 export function HealthCard({ what }: any) {
   const app = useApp(); const [st, load] = useHealthState(); const [busy, setBusy] = useState(false);
   if (!st.ready) return null;
-  const run = async () => { setBusy(true); try { if (!st.on) await HL.connect(app.profileId); const s = await HL.syncHealth(app.profileId); app.toast(s.errors.length ? 'Synced with gaps: ' + s.errors[0] : 'Synced ' + pl(s.stepDays, 'day') + ' of activity, ' + pl(s.sleepNights, 'night') + ' of sleep'); } catch (e: any) { app.toast('Couldn\'t read ' + HL.NAME() + ': ' + String(e && e.message || e)); } finally { setBusy(false); load(); } };
+  const run = async () => { setBusy(true); try { if (!st.on || await HL.needsReauth(app.profileId)) await HL.connect(app.profileId); const s = await HL.syncHealth(app.profileId); app.toast(s.errors.length ? 'Synced with gaps: ' + s.errors[0] : 'Synced ' + pl(s.stepDays, 'day') + ' of activity, ' + pl(s.sleepNights, 'night') + ' of sleep' + (s.stressDays ? ', ' + pl(s.stressDays, 'stress day') : '')); } catch (e: any) { app.toast('Couldn\'t read ' + HL.NAME() + ': ' + String(e && e.message || e)); } finally { setBusy(false); load(); } };
   if (!HL.isNative()) return <button className="quick" onClick={() => app.nav('health')}><span className="qi" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.watch} size={18} /></span><span className="f1"><b>Get {what} from your watch</b><span>iPhone: an iPhone Shortcut sends it here. Android: the installed app. Tap to set up.</span></span><Icon d={I.right} size={18} /></button>;
   if (!st.avail || !st.avail.available) return <button className="quick" onClick={() => app.nav('health')}><span className="qi" style={{ background: '#FEF3C7', color: '#D97706' }}><Icon d={I.watch} size={18} /></span><span className="f1"><b>{HL.NAME()} isn't available</b><span>{st.avail && st.avail.reason ? st.avail.reason : 'Tap for details'}</span></span><Icon d={I.right} size={18} /></button>;
   return <div className="quick" style={{ cursor: 'default' }}><span className="qi" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.watch} size={18} /></span>
@@ -38,7 +38,7 @@ export function HealthSettings() {
   const app = useApp(), pid = app.profileId; const [st, load] = useHealthState();
   const [busy, setBusy] = useState(false), [res, setRes] = useState<any>(null), [tok, setTok] = useState(''), [err, setErr] = useState('');
   const plat = HL.platform();
-  const doSync = async (days?: number) => { setBusy(true); setErr(''); try { if (!st.on) await HL.connect(pid); setRes(await HL.syncHealth(pid, days ? { days } : {})); } catch (e: any) { setErr(String(e && e.message || e)); } finally { setBusy(false); load(); } };
+  const doSync = async (days?: number) => { setBusy(true); setErr(''); try { if (!st.on || await HL.needsReauth(pid)) await HL.connect(pid); setRes(await HL.syncHealth(pid, days ? { days } : {})); } catch (e: any) { setErr(String(e && e.message || e)); } finally { setBusy(false); load(); } };
   const makeToken = async () => { setErr(''); try { const s = await db.meta<sync.Session>('session'); const r = await sync.call({ action: 'shortcutToken', token: s && s.token }); if (!r.ok) throw new Error(r.error); setTok(r.token); } catch (e: any) { setErr('Couldn\'t create the code: ' + String(e && e.message || e)); } };
   const copy = (t: string) => { try { navigator.clipboard.writeText(t); app.toast('Copied'); } catch (e) { app.toast('Select and copy it by hand'); } };
   if (!st.ready) return null;
@@ -51,7 +51,7 @@ export function HealthSettings() {
         <button className="btn" disabled={busy} onClick={() => doSync()}>{busy ? 'Reading…' : st.on ? 'Sync now' : 'Connect'}</button>
         {st.on ? <button className="btn2" disabled={busy} onClick={() => doSync(60)}>Re-read 60 days</button> : <span />}
       </div> : null}
-      {res ? <div className="sm" aria-live="polite">Read {pl(res.days, 'day')}: activity on {pl(res.stepDays, 'day')}, sleep on {pl(res.sleepNights, 'night')}{res.scale ? ', ' + pl(res.scale, 'new scale reading') : ''}.{res.errors.length ? ' Some data couldn\'t be read: ' + res.errors.join('; ') : ''}</div> : null}
+      {res ? <div className="sm" aria-live="polite">Read {pl(res.days, 'day')}: activity on {pl(res.stepDays, 'day')}, sleep on {pl(res.sleepNights, 'night')}{res.scale ? ', ' + pl(res.scale, 'new scale reading') : ''}{res.stressDays ? ', stress score on ' + pl(res.stressDays, 'day') : ''}.{res.errors.length ? ' Some data couldn\'t be read: ' + res.errors.join('; ') : ''}</div> : null}
       {plat === 'android' ? <div className="col gap8">
         <div className="lbl sm" style={{ lineHeight: 1.5 }}><b>For Garmin:</b> in the Garmin Connect app, turn on Health Connect sharing (Settings → Connected apps → Health Connect). Then, in Health Connect, put <b>Garmin Connect first</b> under Data and access → Steps (and Sleep) → Data sources and priority, so the phone's own step counter isn't counted instead.</div>
         <button className="btn2" onClick={() => HL.plug().openHealthConnectSettings()}>Open Health Connect settings</button>

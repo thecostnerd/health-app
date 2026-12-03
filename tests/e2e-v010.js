@@ -1,0 +1,71 @@
+// v0.10 end-to-end checks in headless Chrome against the real Code.gs (dev-server.js must be running):
+// meal plan (plan from library, tick, skip, extra, copy the day before, calorie card), Me + Appearance,
+// Trends steps totals with two rows per day, dense year chart, sleep score and stress screen.
+const { chromium } = require(require('child_process').execSync('npm root -g').toString().trim() + '/playwright');
+const assert = require('assert');
+const APP = 'http://localhost:8080/', API = 'http://localhost:8081/';
+let step = 0; const log = (m) => console.log(String(++step).padStart(2, '0'), m);
+const sheets = async () => (await fetch(API + '__sheets')).json();
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(APP); await page.fill('#apiurl', API); await page.click('button:has-text("Connect")');
+  await page.waitForSelector('text=/Create a profile|New profile/'); if (await page.isVisible('button:has-text("New profile")')) await page.click('button:has-text("New profile")');
+  const code = (await (await fetch(API + '__setupcode')).json()).code;
+  await page.fill('#name', 'Vee'); await page.fill('#newpin', '1357'); await page.fill('#newpin2', '1357'); await page.fill('#code', code); await page.click('button:has-text("Create profile")');
+  await page.waitForSelector('h1:has-text("Hi,")');
+  const synced = () => page.waitForFunction(() => { const i = window.__syncInternals(); return !i.timer && !i.running && i.state.status === 'idle' && i.state.pending === 0; }, null, { timeout: 20000, polling: 250 });
+  // Seed: foods in the shared library, a year of steps (plus an empty Shortcut row on each of the last 7 days) and sleep
+  await page.evaluate(async () => {
+    const db = await new Promise((r) => { const q = indexedDB.open('healthapp'); q.onsuccess = () => r(q.result); });
+    const pid = (await new Promise((r) => { const q = db.transaction('meta').objectStore('meta').get('session'); q.onsuccess = () => r(q.result); })).profileId;
+    const pad = (n) => String(n).padStart(2, '0'), iso = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), t = new Date().toISOString();
+    const put = (tb, rows) => new Promise((r) => { const tx = db.transaction(tb, 'readwrite'); rows.forEach((x) => tx.objectStore(tb).put({ profile_id: pid, updated_at: t, deleted: false, ...x })); tx.oncomplete = r; });
+    await put('foods', [{ id: 'food-e2e-adobo', name: 'Chicken adobo E2E', kind: 'ingredient', ref_qty: 100, ref_unit: 'g', kcal: 210, p: 20, c: 3, f: 13, fib: 0.3, fav: true }, { id: 'food-e2e-banana', name: 'Banana E2E', kind: 'ingredient', ref_qty: 100, ref_unit: 'g', kcal: 89, p: 1, c: 23, f: 0.3, fib: 2.6, piece_g: 118 }]);
+    const act = [], slp = [];
+    for (let i = 0; i < 365; i++) { const d = new Date(); d.setDate(d.getDate() - i); const ds = iso(d); act.push({ id: 'act-apple-' + pid + '-' + ds, date: ds, source: 'apple', steps: 8000, synced_at: '2026-01-01T00:00:00Z' });
+      if (i < 7) act.push({ id: 'act-shortcut-' + pid + '-' + ds, date: ds, source: 'shortcut', steps: null, active_kcal: 300, synced_at: '2026-12-31T00:00:00Z' });
+      const b = new Date(d); b.setDate(b.getDate() - 1); b.setHours(23, 0, 0, 0); slp.push({ id: 'slp-apple-' + pid + '-' + ds, date: ds, source: 'apple', asleep_min: 450, deep_min: 80, rem_min: 100, light_min: 270, awake_min: 15, bed_at: b.toISOString(), wake_at: new Date(b.getTime() + 465 * 60000).toISOString(), synced_at: t }); }
+    await put('activity_daily', act); await put('sleep_daily', slp);
+  });
+  await page.reload(); await page.waitForSelector('h1:has-text("Hi,")');
+  // Steps: 7 days with an empty second row per day → total 56,000
+  await page.click('nav >> text=Trends'); await page.click('.metg button:has-text("Steps")');
+  await page.click('.per .pm'); await page.click('.pc:has-text("7 days")'); await page.click('.sheet button.btn:has-text("Apply")');
+  await page.waitForSelector('.st:has-text("56,000")'); log('Trends → Steps, 7 days: total 56,000 and average 8,000 even with an empty Shortcut row on each day');
+  // Dense year chart: 365 day columns drawn
+  await page.click('.metg button:has-text("Sleep")'); await page.click('.per .pm'); await page.click('.pc:has-text("Year")'); await page.click('.sheet .segs button:has-text("D")'); await page.click('.sheet button.btn:has-text("Apply")');
+  const cols = await page.locator('.bars.dense svg rect').count(); assert.ok(cols >= 360, 'columns ' + cols);
+  await page.click('.chip:has-text("Score")'); await page.waitForSelector('text=Chichay Sleep Score'); log('Year by day: ' + cols + ' visible columns with a 7-day average line; Sleep chart switches to Score');
+  // Sleep score card
+  await page.click('main button:has-text("Sleep details")'); await page.waitForSelector('.sscard'); const sc = await page.textContent('.sscard'); assert.match(sc, /Duration[\s\S]*Continuity[\s\S]*Regularity[\s\S]*Sleep stages/);
+  await page.click('.sscard button:has-text("How it")'); await page.waitForSelector('text=How Chichay scores sleep'); await page.keyboard.press('Escape');
+  log('Sleep screen shows the Chichay Sleep Score with its four parts and the explanation');
+  await page.click('button[role=tab]:has-text("Stress")'); await page.waitForSelector('text=No stress score yet'); log('Stress tab explains what it needs when there is no heart rate yet');
+  // Meal plan
+  await page.click('nav >> text=Log'); await page.click('.lsw button:has-text("Meal plan")'); await page.waitForSelector('text=Nothing planned for this day');
+  await page.click('.pmeal:has(b:has-text("Lunch")) .pmadd'); await page.click('.li:has-text("Chicken adobo E2E") button:has-text("Add")'); await page.keyboard.press('Escape');
+  await page.click('.pmeal:has(b:has-text("Snacks")) .pmadd'); await page.click('.li:has-text("Banana E2E") button:has-text("Add")'); await page.keyboard.press('Escape');
+  await page.waitForSelector('text=0 of 2');
+  await page.click('.prow:has-text("Chicken adobo E2E") .pchk'); await page.waitForSelector('text=1 of 2');
+  await page.click('.prow:has-text("Banana E2E") .pskip'); await page.waitForSelector('.prow.sk:has-text("Banana E2E")');
+  log('Meal plan: 2 foods planned from the library; ticking logs adobo, Skip crosses out the banana');
+  await page.click('.lsw button:has-text("Food log")'); await page.waitForSelector('text=Chicken adobo E2E');
+  await page.goto(APP); await page.waitForSelector('h1:has-text("Hi,")');
+  await page.waitForSelector('.calplan:has-text("Plan 315")'); await page.waitForSelector('.calplan:has-text("1 of 2 eaten")'); await page.waitForSelector('.cstats.c4:has-text("planned")');
+  log('Calories card: plan band, “Plan 315 · 1 of 2 eaten”, and planned in the numbers row');
+  await synced(); const sh = await sheets(), col = (t, c) => sh[t][0].indexOf(c);
+  const plans = sh.meal_plan.slice(1), eatenRow = sh.diary.slice(1).find((r) => r[col('diary', 'name')] === 'Chicken adobo E2E');
+  assert.equal(plans.length, 2); assert.deepEqual(plans.map((r) => r[col('meal_plan', 'status')]).sort(), ['eaten', 'skipped']);
+  assert.ok(eatenRow && plans.some((r) => r[col('meal_plan', 'id')] === eatenRow[col('diary', 'plan_id')]));
+  log('meal plan (eaten + skipped) and the plan-linked diary entry synced to the Sheet');
+  // Me + Appearance
+  await page.click('nav >> text=Me'); await page.waitForSelector('text=Daily targets'); for (const r of ['Targets & tips', 'Calorie calculator', 'Meal plan', 'Watch & health', 'Reminders', 'Appearance', 'Profile picture', 'Units', 'Privacy & backup']) assert.ok(await page.isVisible('.megr button:has-text("' + r + '")'), r);
+  await page.click('.megr button:has-text("Appearance")'); assert.equal(await page.locator('.accsw').count(), 40); assert.equal(await page.locator('.arcsw').count(), 28);
+  await page.click('button[aria-label="Calamansi theme"]'); await page.waitForFunction(() => document.body.className.includes('g-calamansi'));
+  await page.click('button[aria-label="Rainbow arc"]');
+  log('Me: every setting row present; Appearance has 40 app colours and 28 arc colours; Calamansi applied');
+  assert.deepEqual(errors, []); log('no script errors');
+  console.log('V0.10 E2E PASSED'); await browser.close();
+})().catch(async (e) => { console.error('V0.10 E2E FAILED:', e.message); process.exit(1); });

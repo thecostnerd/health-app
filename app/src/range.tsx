@@ -78,7 +78,7 @@ export function bucket(days: string[], valueOf: (d: string) => number | null, gr
   const n = days.length;
   const mode = group !== 'auto' ? group : n <= 31 ? 'day' : n <= 120 ? 'week' : 'month';
   const avg = (sl: (number | null)[]) => { const v = sl.filter((x) => x != null) as number[]; return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
-  if (mode === 'day') return days.map((d) => ({ v: valueOf(d) || 0, l: n > 14 ? String(Number(d.slice(8))) : C.fmtDay(d).slice(0, 2), title: C.fmtDate(d) }));
+  if (mode === 'day') return days.map((d, i) => ({ v: valueOf(d) || 0, l: n > 14 ? String(Number(d.slice(8))) : C.fmtDay(d).slice(0, 2), title: C.fmtDay(d) + ' ' + C.fmtDate(d), m: d.slice(8) === '01' || i === 0 ? C.monthName(d) : '' }));
   if (mode === 'week') { const out: any[] = []; for (let i = 0; i < n; i += 7) out.push({ v: avg(days.slice(i, i + 7).map(valueOf)), l: C.fmtDate(days[i]), title: 'Week of ' + C.fmtDate(days[i]) }); return out; }
   const months: Record<string, (number | null)[]> = {}; days.forEach((d) => { const m = d.slice(0, 7); (months[m] = months[m] || []).push(valueOf(d)); });
   return Object.keys(months).map((m) => ({ v: avg(months[m]), l: C.monthName(m + '-01'), title: m }));

@@ -145,3 +145,21 @@ export function uid() {
         return c.randomUUID();
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => { const r = (Math.random() * 16) | 0; return (ch === 'x' ? r : (r & 3) | 8).toString(16); });
 }
+export function pickDaily(rows, date, field) {
+    let best = null;
+    const has = (r) => r && !r.deleted && r.date === date && r[field] !== null && r[field] !== undefined && r[field] !== '' && !isNaN(Number(r[field]));
+    const rank = (r) => [r.source === 'manual' ? 0 : 1, String(r.synced_at || r.updated_at || '')];
+    for (const r of rows || []) {
+        if (!has(r))
+            continue;
+        if (!best) {
+            best = r;
+            continue;
+        }
+        const a = rank(r), b = rank(best);
+        if (a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]))
+            best = r;
+    }
+    return best;
+}
+export function dailyValue(rows, date, field) { const r = pickDaily(rows, date, field); return r ? Number(r[field]) : null; }

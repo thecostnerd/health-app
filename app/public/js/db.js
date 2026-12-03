@@ -1,6 +1,6 @@
 import { uid } from './calc.js';
-export const TABLES = ['profiles', 'targets', 'foods', 'diary', 'weights', 'measures', 'water', 'reminders', 'activity_daily', 'sleep_daily'];
-const DB_NAME = 'healthapp', VER = 1;
+export const TABLES = ['profiles', 'targets', 'foods', 'diary', 'weights', 'measures', 'water', 'reminders', 'activity_daily', 'sleep_daily', 'stress_daily', 'meal_plan'];
+const DB_NAME = 'healthapp', VER = 2;
 let dbp = null;
 function open() {
     if (dbp)

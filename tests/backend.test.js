@@ -444,3 +444,18 @@ test('Shortcut scale readings: one row per weigh-in, deleted ones never come bac
   // bad line → clear error
   assert.equal(g.call({ action: 'ingest', token: sc.token, weight_samples: 'Dec 2|x|84' }).error, 'weight_samples_format');
 });
+
+test('v0.10: stress_daily and meal_plan sync, diary keeps plan_id, values are checked', () => {
+  const { g, code } = fresh();
+  for (const t of ['stress_daily', 'meal_plan']) assert.ok(g.sheets[t], t);
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1234' }), t = now();
+  const plan = { id: 'pl-aaaa-0001', date: '2026-12-03', meal: 'Dinner', food_id: 'f-x', name: 'Sinigang', qty: 1, unit: 'bowl', grams: 400, kcal: 380, p: 28, c: 12, f: 24, fib: 3, status: 'planned', updated_at: t };
+  const stress = { id: 'str-aaaa-2026-12-03', date: '2026-12-03', source: 'apple', score: 48, day_score: 61, night_score: 10, rest_min: 30, low_min: 225, med_min: 45, high_min: 165, active_min: 105, blocks: 'z'.repeat(24) + '0123a-'.repeat(12), rhr: 58, sleep_hr: 55, base_rhr: 59, base_sleep_hr: 54, baseline_days: 30, updated_at: t };
+  const diary = { id: 'd-aaaa-0001', date: '2026-12-03', meal: 'Dinner', name: 'Sinigang', kcal: 380, plan_id: plan.id, origin: 'plan', updated_at: t };
+  const r = g.call({ action: 'push', token: a.token, changes: { meal_plan: [plan], stress_daily: [stress], diary: [diary] } });
+  assert.equal(r.accepted.length, 3, JSON.stringify(r.rejected));
+  const back = g.call({ action: 'pull', token: a.token }).rows;
+  assert.equal(back.diary[0].plan_id, plan.id); assert.equal(back.meal_plan[0].status, 'planned'); assert.equal(back.stress_daily[0].score, 48); assert.equal(back.stress_daily[0].blocks.length, 96);
+  const bad = g.call({ action: 'push', token: a.token, changes: { meal_plan: [{ ...plan, id: 'pl-aaaa-0002', status: 'maybe', updated_at: now() }], stress_daily: [{ ...stress, id: 'str-aaaa-2026-12-04', score: 140, updated_at: now() }] } });
+  assert.deepEqual(bad.rejected.map((x) => x.reason).sort(), ['enum:status', 'range:score']);
+});

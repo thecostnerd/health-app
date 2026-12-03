@@ -27,10 +27,10 @@ export function HealthCard({ what }) {
     if (!st.ready)
         return null;
     const run = async () => { setBusy(true); try {
-        if (!st.on)
+        if (!st.on || await HL.needsReauth(app.profileId))
             await HL.connect(app.profileId);
         const s = await HL.syncHealth(app.profileId);
-        app.toast(s.errors.length ? 'Synced with gaps: ' + s.errors[0] : 'Synced ' + pl(s.stepDays, 'day') + ' of activity, ' + pl(s.sleepNights, 'night') + ' of sleep');
+        app.toast(s.errors.length ? 'Synced with gaps: ' + s.errors[0] : 'Synced ' + pl(s.stepDays, 'day') + ' of activity, ' + pl(s.sleepNights, 'night') + ' of sleep' + (s.stressDays ? ', ' + pl(s.stressDays, 'stress day') : ''));
     }
     catch (e) {
         app.toast('Couldn\'t read ' + HL.NAME() + ': ' + String(e && e.message || e));
@@ -74,7 +74,7 @@ export function HealthSettings() {
     const [busy, setBusy] = useState(false), [res, setRes] = useState(null), [tok, setTok] = useState(''), [err, setErr] = useState('');
     const plat = HL.platform();
     const doSync = async (days) => { setBusy(true); setErr(''); try {
-        if (!st.on)
+        if (!st.on || await HL.needsReauth(pid))
             await HL.connect(pid);
         setRes(await HL.syncHealth(pid, days ? { days } : {}));
     }
@@ -125,6 +125,7 @@ export function HealthSettings() {
                 ", sleep on ",
                 pl(res.sleepNights, 'night'),
                 res.scale ? ', ' + pl(res.scale, 'new scale reading') : '',
+                res.stressDays ? ', stress score on ' + pl(res.stressDays, 'day') : '',
                 ".",
                 res.errors.length ? ' Some data couldn\'t be read: ' + res.errors.join('; ') : '') : null,
             plat === 'android' ? h("div", { className: "col gap8" },

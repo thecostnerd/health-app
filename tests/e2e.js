@@ -148,7 +148,7 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
   log('online search: Open Food Facts result previewed per 100 g and added to the shared library; USDA shows the "needs a free key" note');
 
   // Units
-  await page.click('nav >> text=Me'); await page.click('button.set1:has-text("Units")');
+  await page.click('nav >> text=Me'); await page.click('.megr button:has-text("Units")');
   await page.click('button.seg:has-text("lb")'); await page.click('button.seg:has-text("kJ")');
   await page.click('nav >> text=Trends'); await page.click('.metg button:has-text("Weight")'); await page.click('main button:has-text("Weight details")'); await page.waitForSelector('.huge:has-text("173.1")');
   await page.click('nav >> text=Today'); await page.waitForSelector(`text=${Math.round(kcal * 4.184).toLocaleString('en-US')}`);
@@ -190,7 +190,7 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
   await page.screenshot({ path: shots + '/13-trends.png', fullPage: true });
 
   // Profile picture: upload a photo (resized on the phone), then a gradient style
-  await page.click('nav >> text=Me'); await page.click('main button:has-text("Picture & theme")');
+  await page.click('nav >> text=Me'); await page.click('.megr button:has-text("Profile picture")');
   await page.setInputFiles('#avatar-file', shots + '/01-home-empty.png');
   await page.waitForSelector('header .avt img, main .avt img');
   await synced(page); sh = await sheets();
@@ -231,6 +231,11 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
       },
       readSamples: async (o) => {
         calls.push(['read', o.dataType]);
+        // v0.10 stress score: all-day heart rate (every 5 min, higher in working hours), resting heart rate, a lunchtime walk
+        const a = Date.parse(o.startDate), b = Math.min(Date.parse(o.endDate), Date.now());
+        if (o.dataType === 'heartRate') { const out = []; for (let t = a; t < b; t += 300000) { const h = new Date(t).getHours(); out.push({ startDate: new Date(t).toISOString(), endDate: new Date(t).toISOString(), value: h < 6 ? 52 : h === 12 ? 105 : h >= 9 && h < 17 ? 74 : 62, unit: 'bpm' }); } return { samples: out }; }
+        if (o.dataType === 'restingHeartRate') return { samples: [{ startDate: new Date(a).toISOString(), endDate: new Date(a).toISOString(), value: 58, unit: 'bpm' }] };
+        if (o.dataType === 'steps') { const w = a + 12.1 * 3600e3; return { samples: w < b ? [{ startDate: new Date(w).toISOString(), endDate: new Date(w + 1800e3).toISOString(), value: 3000, unit: 'count' }] : [] }; }
         return { samples: [
           { dataType: 'sleep', value: 430, unit: 'minute', sourceId: 'com.garmin.android.apps.connectmobile', sourceName: 'Garmin Connect', startDate: D(1, 23, 10), endDate: D(0, 6, 20), hasStageData: true, stages: [
             { startDate: D(1, 23, 10), endDate: D(0, 1, 0), stage: 'light' }, { startDate: D(0, 1, 0), endDate: D(0, 2, 30), stage: 'deep' },
@@ -257,10 +262,15 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
   const n = gSlp[0];
   assert.deepEqual([n[col('sleep_daily', 'source')], n[col('sleep_daily', 'asleep_min')], n[col('sleep_daily', 'deep_min')], n[col('sleep_daily', 'rem_min')], n[col('sleep_daily', 'awake_min')]], ['garmin', 420, 90, 90, 10]);
   log('Android/Garmin (stand-in plugin): 30 days of steps saved, today 7,842 steps; last night 7 h 00 m from Garmin with stages (Samsung\'s overlapping record not added)');
+  const gStr = sh.stress_daily.filter((r) => r[col('stress_daily', 'profile_id')] === gid), scored = gStr.filter((r) => r[col('stress_daily', 'score')] !== '');
+  assert.ok(gStr.length >= 29 && scored.length >= 20, 'stress rows ' + gStr.length + ', scored ' + scored.length);
+  assert.ok(scored.every((r) => String(r[col('stress_daily', 'blocks')]).length === 96 && r[col('stress_daily', 'base_rhr')] === 58));
+  assert.ok((await gi.page.evaluate(() => window.__hcCalls.filter((c) => c[0] === 'auth')[0][1])).includes('heartRate'));
+  log('stress score: heart rate read per day, ' + scored.length + ' scored days synced (first 7 days build the baseline); resting heart rate 58 used as usual');
   // Opening Today shows it; syncing again changes nothing (stable row ids)
   await gi.page.click('nav >> text=Today'); await gi.page.waitForSelector('.tile[data-k=steps] .tv:has-text("7,842")'); await gi.page.waitForSelector('.tile[data-k=sleep] .tv:has-text("7 h 00 m")');
   await gi.page.screenshot({ path: shots + '/16-garmin-today.png' });
-  await gi.page.click('nav >> text=Me'); await gi.page.click('button.set1:has-text("Watch & health")');
+  await gi.page.click('nav >> text=Me'); await gi.page.click('.megr button:has-text("Watch & health")');
   await gi.page.click('main button.btn:has-text("Sync now")'); await gi.page.waitForSelector('text=/Read \\d+ days: activity on/');
   await gi.page.screenshot({ path: shots + '/17-health-settings.png' });
   await synced(gi.page); sh = await sheets();

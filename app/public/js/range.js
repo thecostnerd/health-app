@@ -97,7 +97,7 @@ export function bucket(days, valueOf, group = days.group || 'auto') {
     const mode = group !== 'auto' ? group : n <= 31 ? 'day' : n <= 120 ? 'week' : 'month';
     const avg = (sl) => { const v = sl.filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
     if (mode === 'day')
-        return days.map((d) => ({ v: valueOf(d) || 0, l: n > 14 ? String(Number(d.slice(8))) : C.fmtDay(d).slice(0, 2), title: C.fmtDate(d) }));
+        return days.map((d, i) => ({ v: valueOf(d) || 0, l: n > 14 ? String(Number(d.slice(8))) : C.fmtDay(d).slice(0, 2), title: C.fmtDay(d) + ' ' + C.fmtDate(d), m: d.slice(8) === '01' || i === 0 ? C.monthName(d) : '' }));
     if (mode === 'week') {
         const out = [];
         for (let i = 0; i < n; i += 7)

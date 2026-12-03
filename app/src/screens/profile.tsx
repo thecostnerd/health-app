@@ -1,4 +1,4 @@
-import { h, useState } from '../react.js';
+import { h, Fragment, useState } from '../react.js';
 import { useApp, useRows, targetsOn } from '../store.js';
 import { APP_VERSION } from '../store.js';
 import { Icon, I, Switch, Segs, TextField, NumField, Sheet } from '../ui.js';
@@ -6,8 +6,8 @@ import * as db from '../db.js';
 import * as sync from '../sync.js';
 import * as C from '../calc.js';
 
-import { Avatar, GRADS, GLYPHS, gradKey, parseAvatar, resizePhoto } from '../theme.js';
-import { ARCS, CARD_STYLES } from './home.js';
+import { Avatar, GRADS, GRAD_GROUPS, GLYPHS, gradKey, parseAvatar, resizePhoto } from '../theme.js';
+import { ARCS, CARD_STYLES, CalorieCard } from './home.js';
 
 function ThemeSwatches() {
   const app = useApp(), cur = gradKey(app.profile.accent || '');
@@ -51,41 +51,64 @@ export function ProfilePicture() {
   </div>;
 }
 
+/** Me (v0.10 redesign): profile card, one targets card, grouped settings rows with their current value. Appearance moved to its own screen. */
 export function Profile() {
-  const app = useApp(), p = app.profile, u = app.units, targets = useRows('targets', app.profileId), weights = useRows('weights', app.profileId);
-  const [allCol, setAllCol] = useState(false);
+  const app = useApp(), p = app.profile, u = app.units, targets = useRows('targets', app.profileId), weights = useRows('weights', app.profileId), rem = useRows('reminders', app.profileId), plan = useRows('meal_plan', app.profileId);
   const tg = targetsOn(targets, C.today()), age = C.ageOn(p.dob, C.today());
   const ws = (weights || []).slice().sort((a, b) => a.date.localeCompare(b.date)), lastW = ws[ws.length - 1], firstW = ws[0];
-  const cur = gradKey(p.accent || '');
   const sub = [p.dob ? age + ' yrs' : null, Number(p.height_cm) > 0 ? C.fmt1(C.toLen(p.height_cm, u)) + ' ' + u.len : null, p.sex ? (p.sex === 'male' ? 'Male' : 'Female') : null].filter(Boolean).join(' · ') || 'Add your details';
-  const TG: [string, string, string, string][] = [['Energy', C.fmtE(tg.kcal, u), u.en, '#F26B3A'], ['Protein', C.fmt0(tg.p), 'g', 'var(--pro)'], ['Carbs', C.fmt0(tg.c), 'g', 'var(--carb)'], ['Fat', C.fmt0(tg.f), 'g', 'var(--fat)'], ['Fiber', C.fmt0(tg.fib), 'g', 'var(--fib)'], ['Steps', C.fmt0(tg.steps), '', '#4C7CE8'], ['Water', u.vol === 'ml' ? C.fmt1(tg.water_ml / 1000) : C.fmt0(C.toVol(tg.water_ml, u)), u.vol === 'ml' ? 'L' : u.vol, '#0EA5B7'], ['Sleep', C.fmtHm(tg.sleep_min), '', 'var(--indigo)']];
-  const SET: [string, string, string, string][] = [['Targets & tips', I.target, 'linear-gradient(145deg,#FDBA74,#F26B3A)', 'targets'], ['Calorie calculator', I.sigma, 'linear-gradient(145deg,#C4B5FD,#6C5CE7)', 'calc'], ['Watch & health', I.watch, 'linear-gradient(145deg,#F9A8D4,#DB2777)', 'health'], ['Units', I.ruler, 'linear-gradient(145deg,#86EFAC,#16A34A)', 'units'], ['Reminders', I.bell, 'linear-gradient(145deg,#FDE68A,#EAB308)', 'reminders'], ['Privacy & backup', I.shield, 'linear-gradient(145deg,#93C5FD,#2563EB)', 'privacy']];
-  const cols = allCol ? GRADS : GRADS.slice(0, 7);
+  const toGo = lastW && tg.goal_kg ? Number(lastW.kg) - Number(tg.goal_kg) : null;
+  const prog = lastW && firstW && tg.goal_kg && Number(firstW.kg) !== Number(tg.goal_kg) ? Math.max(0, Math.min(1, (Number(firstW.kg) - Number(lastW.kg)) / (Number(firstW.kg) - Number(tg.goal_kg)))) : null;
+  const goal = (C.GOALS.find((g) => g.id === (p.goal || 'moderate')) || C.GOALS[0]).l;
+  const remOn = (rem || []).filter((r) => r.enabled && !r.deleted).length;
+  const planN = (plan || []).filter((x) => x.date === C.today() && !x.deleted).length;
+  const gname = (GRADS.find((g) => g[0] === gradKey(p.accent || '')) || GRADS[0])[1];
+  const mode = ({ light: 'Light', auto: 'Auto', dark: 'Dark' } as any)[p.theme || 'light'];
+  const M = [['Protein', tg.p, 'var(--pro)'], ['Carbs', tg.c, 'var(--carb)'], ['Fat', tg.f, 'var(--fat)'], ['Fiber', tg.fib, 'var(--fib)']];
+  const G: [string, [string, string, string, string, string][]][] = [
+    ['Plan & goals', [['Targets & tips', I.target, '#F26B3A', tg.isDefault ? 'Defaults' : C.fmtE(tg.kcal, u) + ' ' + u.en, 'targets'], ['Calorie calculator', I.sigma, '#6C5CE7', goal, 'calc'], ['Meal plan', I.cal, '#0EA5B7', planN ? planN + ' items today' : 'Nothing planned today', 'plan']]],
+    ['Devices & alerts', [['Watch & health', I.watch, '#DB2777', 'Steps · sleep · HR', 'health'], ['Reminders', I.bell, '#EAB308', remOn ? remOn + ' on' : 'Off', 'reminders']]],
+    ['Personalise', [['Appearance', I.spark, '#4F46E5', mode + ' · ' + gname, 'appearance'], ['Profile picture', I.camera, '#0D9488', '', 'avatar'], ['Units', I.ruler, '#16A34A', u.en + ' · ' + u.w + ' · ' + u.len, 'units']]],
+    ['Account & data', [['Privacy & backup', I.shield, '#2563EB', 'Export · PIN', 'privacy']]],
+  ];
   return <div className="col gap12">
     <div className="mehero"><span className="glare" />
-      <div className="row" style={{ gap: 12, position: 'relative' }}><Avatar value={p.avatar} name={app.name} size={64} ring onClick={() => app.nav('avatar')} label="Change profile picture" />
+      <div className="row" style={{ gap: 12, position: 'relative' }}><Avatar value={p.avatar} name={app.name} size={60} ring onClick={() => app.nav('avatar')} label="Change profile picture" />
         <div className="f1" style={{ minWidth: 0 }}><div className="mename">{app.name}</div><div className="mesub">{sub}</div></div>
         <button className="meedit" onClick={() => app.nav('profileEdit')}><Icon d={I.edit} size={15} />Edit</button></div>
-      <div className="mestats"><div><b className="num">{lastW ? C.fmt1(C.toW(lastW.kg, u)) + ' ' + u.w : '—'}</b><span>now</span></div><div><b className="num">{tg.goal_kg ? C.fmt1(C.toW(tg.goal_kg, u)) + ' ' + u.w : '—'}</b><span>goal</span></div><div><b className="num">{lastW && firstW && ws.length > 1 ? (lastW.kg - firstW.kg > 0 ? '+' : '−') + C.fmt1(Math.abs(C.toW(lastW.kg - firstW.kg, u))) + ' ' + u.w : '—'}</b><span>since start</span></div></div>
+      <div className="mestats"><div><b className="num">{lastW ? <>{C.fmt1(C.toW(lastW.kg, u))}<small> {u.w}</small></> : '—'}</b><span>now</span></div><div><b className="num">{tg.goal_kg ? <>{C.fmt1(C.toW(tg.goal_kg, u))}<small> {u.w}</small></> : 'Set goal'}</b><span>goal</span></div><div><b className="num">{toGo != null ? <>{C.fmt1(Math.abs(C.toW(toGo, u)))}<small> {u.w}</small></> : '—'}</b><span>{toGo != null && toGo < 0 ? 'to gain' : 'to go'}</span></div></div>
+      {prog != null ? <div className="meprog" aria-label={Math.round(prog * 100) + '% of the way to your goal'}><i style={{ width: prog * 100 + '%' }} /></div> : null}
     </div>
-    <div className="sec"><span>Daily targets{tg.isDefault ? ' (defaults)' : ''}</span><button className="link" onClick={() => app.nav('targets')}>Edit</button></div>
-    <div className="tgg">{TG.map(([l, v, un, c]) => <button key={l} className="tg1" style={{ '--tc': c } as any} onClick={() => app.nav('targets')}><i /><span>{l}</span><b className="num">{v}{un ? <small> {un}</small> : null}</b></button>)}</div>
-    <div className="sec"><span>Settings</span></div>
-    <div className="setg">{SET.map(([l, d, g, go]) => <button key={go} className="set1" onClick={() => app.nav(go)}><span className="seti" style={{ background: g }}><i /><Icon d={d} size={20} /></span><b>{l}</b></button>)}</div>
-    <div className="sec"><span>Appearance</span><button className="link" onClick={() => app.nav('avatar')}>Picture &amp; theme</button></div>
-    <div className="card col gap12" style={{ padding: 14 }}>
-      <Segs label="Appearance" items={[['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']]} value={p.theme || 'light'} onPick={(v: string) => app.patchProfile({ theme: v })} />
-      <div><div className="lbl sm" style={{ marginBottom: 8 }}>App colour</div>
-        <div className="accrow" role="group" aria-label="App colour">{cols.map(([k, l, g]) => <button key={k} className={'accsw' + (cur === k ? ' on' : '')} aria-pressed={cur === k} aria-label={l + ' theme'} title={l} style={{ background: g }} onClick={() => app.patchProfile({ accent: k })}><i />{cur === k ? <Icon d={I.check} size={14} /> : null}</button>)}
-          {!allCol ? <button className="accsw more" onClick={() => setAllCol(true)} aria-label="Show all colours">+{GRADS.length - 7}</button> : null}</div></div>
-      <div><div className="lbl sm" style={{ marginBottom: 8 }}>Calorie card</div>
-        <div className="chipsrow">{CARD_STYLES.map(([k, l]) => <button key={k} className={(p.cal_card || 'accent') === k ? 'on' : ''} aria-pressed={(p.cal_card || 'accent') === k} onClick={() => app.patchProfile({ cal_card: k })}>{l}</button>)}</div></div>
-      <div><div className="lbl sm" style={{ marginBottom: 8 }}>Calorie arc</div>
-        <div className="arcrow" role="group" aria-label="Calorie arc colour">{ARCS.map(([k, l, stops, solid]) => <button key={k} className={'arcsw' + ((p.cal_arc || 'glow') === k ? ' on' : '')} aria-pressed={(p.cal_arc || 'glow') === k} aria-label={l + ' arc'} title={l} onClick={() => app.patchProfile({ cal_arc: k })}><span style={{ background: stops ? 'linear-gradient(90deg,' + stops.join(',') + ')' : solid }} /><em>{l}</em></button>)}</div></div>
-      <div className="lbl sm">The app colour tints buttons, charts and the calorie card. Macro and warning colours stay fixed so their meaning never changes.</div>
-    </div>
+    <button className="card metg" onClick={() => app.nav('targets')} aria-label="Daily targets. Open targets">
+      <div className="row between"><span className="sb" style={{ fontSize: 15 }}>Daily targets</span><span className="lbl sm row" style={{ gap: 2 }}>{tg.isDefault ? 'Defaults · set yours' : 'Edit'}<Icon d={I.right} size={15} /></span></div>
+      <div className="row" style={{ gap: 14, alignItems: 'flex-end', marginTop: 8 }}><div><div className="num" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1 }}>{C.fmtE(tg.kcal, u)}</div><div className="lbl xs">{u.en} a day</div></div>
+        <div className="f1 metgm">{M.map(([l, v, c]: any) => <div key={l}><i style={{ background: c }} /><b className="num">{C.fmt0(v)}<small>g</small></b><span>{l}</span></div>)}</div></div>
+      <div className="metgx"><span><Icon d={I.feet} size={14} />{C.fmt0(tg.steps)} steps</span><span><Icon d={I.drop} size={14} />{u.vol === 'ml' ? C.fmt1(tg.water_ml / 1000) + ' L' : C.fmt0(C.toVol(tg.water_ml, u)) + ' ' + u.vol}</span><span><Icon d={I.moon} size={14} />{C.fmtHm(tg.sleep_min).replace(' 00 m', '')} sleep</span></div>
+    </button>
+    {G.map(([t, rows]) => <div key={t}><div className="megl">{t}</div><div className="card list megr">{rows.map(([l, ic, c, v, go]) => <button key={go} className="li" onClick={() => app.nav(go)}><span className="megi" style={{ background: c }}><Icon d={ic} size={17} /></span><span className="f1 sb">{l}</span>{v ? <span className="megv">{v}</span> : null}<Icon d={I.right} size={16} /></button>)}</div></div>)}
     <button className="acts" style={{ color: 'var(--red)' }} onClick={app.signOut}><Icon d={I.close} size={16} />Sign out</button>
     <div className="lbl xs" style={{ textAlign: 'center', lineHeight: 1.5 }}>Version {APP_VERSION} · For personal tracking and general wellness. Not for diagnosis or treatment.</div>
+  </div>;
+}
+
+/** Appearance: light/dark, app colour, calorie card style and arc, with a live preview of the calorie card. */
+export function Appearance() {
+  const app = useApp(), p = app.profile, cur = gradKey(p.accent || '');
+  return <div className="col gap12">
+    <div className="appv"><CalorieCard tot={{ kcal: 1290, p: 70, c: 140, f: 40, fib: 14, partial: {} }} tg={{ kcal: 2000 }} burned={420} compact onClick={() => {}} /></div>
+    <div className="lbl sm" style={{ textAlign: 'center', marginTop: -4 }}>Preview · changes apply straight away</div>
+    <div className="card col gap12" style={{ padding: 14 }}>
+      <div><div className="sb" style={{ fontSize: 14, marginBottom: 8 }}>Mode</div><Segs label="Appearance" items={[['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']]} value={p.theme || 'light'} onPick={(v: string) => app.patchProfile({ theme: v })} /></div>
+      <div><div className="sb" style={{ fontSize: 14, marginBottom: 8 }}>App colour <span className="lbl sm">buttons, charts, calorie card</span></div>
+        {GRAD_GROUPS.map(([gl, keys]) => <div key={gl} className="accfam"><div className="lbl xs">{gl}</div><div className="accgrid" role="group" aria-label={'App colour: ' + gl}>{keys.map((k) => { const g = GRADS.find((x) => x[0] === k)!; return <button key={k} className={'accsw' + (cur === k ? ' on' : '')} aria-pressed={cur === k} aria-label={g[1] + ' theme'} title={g[1]} style={{ background: g[2] }} onClick={() => app.patchProfile({ accent: k })}><i />{cur === k ? <Icon d={I.check} size={14} /> : null}</button>; })}</div></div>)}
+        <div className="lbl sm" style={{ marginTop: 6 }}>{(GRADS.find((g) => g[0] === cur) || GRADS[0])[1]} · {GRADS.length} colours</div></div>
+    </div>
+    <div className="card col gap12" style={{ padding: 14 }}>
+      <div><div className="sb" style={{ fontSize: 14, marginBottom: 8 }}>Calorie card</div><div className="chipsrow">{CARD_STYLES.map(([k, l]) => <button key={k} className={(p.cal_card || 'accent') === k ? 'on' : ''} aria-pressed={(p.cal_card || 'accent') === k} onClick={() => app.patchProfile({ cal_card: k })}>{l}</button>)}</div></div>
+      <div><div className="sb" style={{ fontSize: 14, marginBottom: 8 }}>Calorie arc</div>
+        <div className="arcrow" role="group" aria-label="Calorie arc colour">{ARCS.map(([k, l, stops, solid]) => <button key={k} className={'arcsw' + ((p.cal_arc || 'glow') === k ? ' on' : '')} aria-pressed={(p.cal_arc || 'glow') === k} aria-label={l + ' arc'} title={l} onClick={() => app.patchProfile({ cal_arc: k })}><span style={{ background: stops ? 'linear-gradient(90deg,' + stops.join(',') + ')' : solid }} /><em>{l}</em></button>)}</div></div>
+    </div>
+    <div className="lbl sm">Macro and warning colours stay fixed so their meaning never changes. Profile picture is under Me → Profile picture.</div>
   </div>;
 }
 
@@ -114,7 +137,8 @@ export function Units() {
 
 function download(name: string, text: string, type = 'text/csv') { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 export function toCSV(rows: any[], cols: string[]) { const esc = (v: any) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return '\uFEFF' + cols.join(',') + '\n' + rows.map((r) => cols.map((c) => esc(r[c])).join(',')).join('\n'); }
-export const CSV_COLS: Record<string, string[]> = { diary: ['date', 'meal', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'origin'], weights: ['date', 'kg', 'note'], measures: ['date', 'site', 'value'], water: ['date', 'time', 'ml'], foods: ['name', 'kind', 'ref_qty', 'ref_unit', 'kcal', 'p', 'c', 'f', 'fib', 'sugar', 'sodium', 'piece_g', 'tbsp_g', 'tsp_g', 'cup_g', 'origin'], activity_daily: ['date', 'source', 'steps', 'distance_m', 'active_kcal', 'exercise_min'], sleep_daily: ['date', 'source', 'asleep_min', 'deep_min', 'rem_min', 'light_min', 'awake_min'], targets: ['effective_from', 'kcal', 'p', 'c', 'f', 'fib', 'steps', 'water_ml', 'sleep_min', 'goal_kg'] };
+export const CSV_COLS: Record<string, string[]> = { diary: ['date', 'meal', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'origin', 'plan_id'], weights: ['date', 'kg', 'note'], measures: ['date', 'site', 'value'], water: ['date', 'time', 'ml'], foods: ['name', 'kind', 'ref_qty', 'ref_unit', 'kcal', 'p', 'c', 'f', 'fib', 'sugar', 'sodium', 'piece_g', 'tbsp_g', 'tsp_g', 'cup_g', 'origin'], activity_daily: ['date', 'source', 'steps', 'distance_m', 'active_kcal', 'exercise_min'], sleep_daily: ['date', 'source', 'asleep_min', 'deep_min', 'rem_min', 'light_min', 'awake_min'], targets: ['effective_from', 'kcal', 'p', 'c', 'f', 'fib', 'steps', 'water_ml', 'sleep_min', 'goal_kg'],
+  stress_daily: ['date', 'source', 'score', 'day_score', 'night_score', 'rest_min', 'low_min', 'med_min', 'high_min', 'active_min', 'rhr', 'sleep_hr', 'base_rhr', 'base_sleep_hr'], meal_plan: ['date', 'meal', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'status'] };
 export function exportCSV(table: string, rows: any[], name: string) { download(name + '-' + table + '-' + C.today() + '.csv', toCSV(rows.slice().sort((a, b) => String(a.date || a.effective_from || a.name).localeCompare(String(b.date || b.effective_from || b.name))), CSV_COLS[table])); }
 
 export function Privacy() {
@@ -133,7 +157,7 @@ export function Privacy() {
   return <div className="col gap12">
     <div className="card col gap8"><div className="sb">Where your data lives</div><div className="sm" style={{ lineHeight: 1.5 }}>Your records are stored in your own Google Sheet, which only the account that deployed the backend can open. This phone keeps a copy so the app works offline. Photos are never stored. Nothing is sent to anyone else.</div></div>
     <div className="lbl">Export (opens in Excel or Google Sheets)</div>
-    <div className="card list">{[['diary', 'Food diary'], ['weights', 'Weight'], ['measures', 'Body measurements'], ['water', 'Water'], ['foods', 'Food library'], ['targets', 'Target history']].map(([t, l]) => <button key={t} className="li" onClick={() => doExport(t)}><Icon d={I.exp} /><span className="f1">{l} (CSV)</span></button>)}</div>
+    <div className="card list">{[['diary', 'Food diary'], ['weights', 'Weight'], ['measures', 'Body measurements'], ['water', 'Water'], ['foods', 'Food library'], ['targets', 'Target history'], ['activity_daily', 'Steps & activity'], ['sleep_daily', 'Sleep'], ['stress_daily', 'Stress scores'], ['meal_plan', 'Meal plans']].map(([t, l]) => <button key={t} className="li" onClick={() => doExport(t)}><Icon d={I.exp} /><span className="f1">{l} (CSV)</span></button>)}</div>
     <div className="lbl">Backup</div>
     <div className="card list"><button className="li" onClick={backup}><Icon d={I.exp} /><span className="f1">Download full backup (JSON)</span></button>
       <label className="li"><Icon d={I.imp} /><span className="f1">Restore from a backup file</span><input type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(e: any) => e.target.files[0] && restore(e.target.files[0])} /></label></div>

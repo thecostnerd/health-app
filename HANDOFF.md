@@ -1,0 +1,41 @@
+# Chichay — handoff (v0.10.0, 3 Dec 2026)
+
+v0.10.0 was built in a second Claude account while the original was unavailable. This file says what changed and where, so the original account (or anyone) can continue. Start from this folder: it is the complete project.
+
+## How to work on it
+- Edit TypeScript in `app/src/`, then `node tools/build.js` (writes `app/public/js`, bumps the offline cache). The build is byte-for-byte reproducible.
+- Run locally: `node tools/dev-server.js` (app on :8080, the real `Code.gs` on a mock Sheet on :8081). Setup code: `GET http://localhost:8081/__setupcode`.
+- Tests: see README → Tests. All pass except two that also failed in 0.9.1 in this sandbox (noted there).
+- Before delivering: bump `APP_VERSION` in `app/src/store.tsx` and `native/package.json`, add a CHANGELOG entry, rebuild, run the tests.
+- Mockups and design sources are in `design/` (`mockups/01–17`, `logo/` = the approved logo as SVG layers, `logo-options/` = the 7 candidates).
+
+## Owner decisions in this round
+| Topic | Decision |
+|---|---|
+| Sleep score split | Duration 45 · Continuity 20 · Regularity 20 · Stages 15 ("realistic split" recommended and approved) |
+| Sleep target | Per person in Targets, default 8 h (this already existed) |
+| Stress score | Standard method from heart rate only, so Apple and Garmin compare (Garmin keeps its stress score/HRV out of Health Connect) |
+| Calorie card illustration | Silog plate (approved from 9 options) |
+| App logo | #5 "C for Chichay" with a yellow heart |
+| Me | Redesign approved; Appearance moved to its own screen; 40 app colours; 28 arc colours |
+| Meal plan | Simplified: tick = ate it, Skip button, tap for more; "Also eaten" for unplanned food; no separate review sheet |
+| Calorie card with a plan | Owner picked the fuller version: band + marker on the arc, plan line, "planned" number (minimal variants were rejected) |
+| Trends | Dense chart for > 62 bars with 7-day average line + month labels; Hours/Score switch on Sleep |
+
+## Where things are
+- **Sleep score** — `app/src/sleepscore.ts` (`scoreNight`, `scoreAll`; parts rounded by largest remainder so they add to the score). UI: `SleepScoreCard`/`SleepScoreInfo` in `screens/activity.tsx`; Today badge in `screens/home.tsx` (`tscore`); Trends switch in `screens/analytics.tsx`.
+- **Stress score** — `app/src/stress.ts` (`stressForDay`; constants at the top). Phone reading: `syncStress()` in `app/src/health.ts` (reads `heartRate`, `steps`, `restingHeartRate` one day at a time for the last ≤30 days; row id `str-<tag>-<pid>-<date>`). Existing installs are asked again for permissions once (`needsReauth`, meta `health:perm:<pid>` = 2). UI: `screens/stressscr.tsx` (route `stress`, Trends tab); Today tile `stress` (art `stones`).
+- **Meal plan** — `screens/plan.tsx` (route `plan`; `LogSwitch` also on the diary screen; `planDay()` summary; `ItemSheet`; `PlanAdd` from the shared library). Ticking writes a diary row with `plan_id` + `origin: 'plan'`; "Also eaten" = diary rows that day without a matching plan id. Calorie card: `CalorieCard` `plan` prop and `SmileArc` `plan` in `screens/home.tsx`.
+- **One row per day** — `C.pickDaily` / `C.dailyValue` in `calc.ts`. Use these whenever reading `activity_daily` / `sleep_daily` for a date.
+- **Dense charts** — `Bars` in `ui.tsx` (`DENSE = 62`); `bucket()` in `range.tsx` adds month labels `m`.
+- **Me / Appearance** — `Profile`, `Appearance` in `screens/profile.tsx` (route `appearance`). Colours: `GRADS` + `GRAD_GROUPS` in `theme.tsx`, CSS `.g-<key>` (light + `.t-dark`) at the end of `app/public/css/app.css`. Arc colours: `ARCS` in `screens/home.tsx`.
+- **Backend** — `backend/Code.gs`: new tables `stress_daily`, `meal_plan`, column `diary.plan_id`, number ranges and `status` enum. `setup` adds them.
+- **Native** — `native/scripts/patch-native.js` adds `READ_HEART_RATE` and `READ_RESTING_HEART_RATE`; iOS usage text mentions heart rate. Icons/splash in `native/assets/` and `app/public/icons/`.
+- **Local data** — IndexedDB version 2 (adds `stress_daily`, `meal_plan` stores).
+
+## Not done / to check
+- **First device test** of heart rate on both phones: does Garmin pass all-day heart rate to Health Connect (not only workouts)? Does the iPhone app get heart rate on the free signing?
+- Stress through the iPhone **Shortcut**: not supported (would need heart-rate samples and the same algorithm in `Code.gs`).
+- Stress in the Trends overview tiles and a stress Trends chart (only the Stress tab exists).
+- Planned items can't be edited in place beyond the amount presets (remove and re-add to change the food).
+- The profile picture screen still also has the theme picker from 0.9 (kept so nothing was removed; Appearance is the main place now).

@@ -1,0 +1,67 @@
+import { h, useState } from '../react.js';
+import { useApp, useRows } from '../store.js';
+import { Icon, I, Ring, Bars, Sheet, Empty } from '../ui.js';
+import { ProgressTabs } from './body.js';
+import { HealthCard } from './health.js';
+import { STRESS_BANDS, stressBand } from '../stress.js';
+import * as C from '../calc.js';
+
+export const BLOCK_COL: Record<string, [string, string]> = { '0': ['#10B981', 'Rest'], '1': ['#38BDF8', 'Low'], '2': ['#F59E0B', 'Medium'], '3': ['#F43F5E', 'High'], a: ['#C7D2FE', 'Active'], z: ['#4338CA', 'Asleep'], '-': ['var(--soft)', 'No reading'] };
+
+export function StressScreen() {
+  const app = useApp(), rows = useRows('stress_daily', app.profileId);
+  const [info, setInfo] = useState(false);
+  if (!rows) return null;
+  const by = (d: string) => rows.filter((r) => r.date === d && !r.deleted)[0] || null;
+  const dates = rows.filter((r) => r.score != null && r.score !== '').map((r) => r.date).sort(), d = dates[dates.length - 1];
+  const x = d ? by(d) : null;
+  const avgIn = (from: string, to: string) => { const v = dates.filter((q) => q >= from && q <= to).map((q) => Number(by(q).score)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  return <div className="col gap12">
+    <ProgressTabs />
+    <HealthCard what="heart rate" />
+    {!x ? <Empty title="No stress score yet" text="It needs heart rate from your watch (Me → Watch & health → Sync now; allow heart rate when asked) and 7 days to learn your usual resting heart rate. iPhone Shortcut syncs don’t include heart rate." /> : (() => {
+      const b = stressBand(Number(x.score)), blocks = String(x.blocks || '');
+      const a7 = avgIn(C.addDays(d, -6), d), p7 = avgIn(C.addDays(d, -13), C.addDays(d, -7));
+      const n30 = C.dateRange(C.addDays(d, -29), d).map((q) => { const r = by(q); return { v: r && r.score !== '' && r.score != null ? Number(r.score) : 0, l: String(Number(q.slice(8))), title: C.fmtDay(q) + ' ' + C.fmtDate(q) }; });
+      const mins: [string, number, string][] = [['Rest', x.rest_min, '0'], ['Low', x.low_min, '1'], ['Medium', x.med_min, '2'], ['High', x.high_min, '3']];
+      const tot = mins.reduce((a, m) => a + Number(m[1]), 0) || 1;
+      return <div className="col gap12">
+        <div className="card col gap12">
+          <div className="row between"><div><div className="b">Chichay Stress</div><div className="lbl sm">{d === C.today() ? 'Today so far' : C.fmtDay(d) + ' · ' + C.fmtDate(d)}</div></div><button className="chip s" onClick={() => setInfo(true)}><Icon d={I.info} size={14} />How it’s scored</button></div>
+          <div className="row" style={{ gap: 16 }}>
+            <Ring size={118} r={49} w={12} pct={Number(x.score) / 100} color={b[2]}><div className="num" style={{ fontSize: 34, fontWeight: 800, lineHeight: 1 }}>{x.score}</div><div className="sb" style={{ fontSize: 13, color: b[2] }}>{b[1]}</div></Ring>
+            <div className="col gap8 f1">
+              <div><div className="lbl sm">Daytime</div><div className="num b" style={{ fontSize: 18 }}>{x.day_score ?? '—'} <span className="lbl sm">· 75% of score</span></div></div>
+              <div><div className="lbl sm">Overnight</div><div className="num b" style={{ fontSize: 18 }}>{x.night_score ?? '—'} <span className="lbl sm">· 25%</span></div></div>
+              <div><div className="lbl sm">7-day average</div><div className="num b" style={{ fontSize: 18 }}>{a7 != null ? Math.round(a7) : '—'} {a7 != null && p7 != null ? <span className={'sstr ' + (a7 - p7 < 0 ? 'up' : a7 - p7 > 0 ? 'dn' : '')}>{a7 - p7 > 0 ? '▲ ' : a7 - p7 < 0 ? '▼ ' : '± '}{Math.abs(Math.round(a7 - p7))}</span> : null}</div></div>
+            </div></div>
+          <div><div className="row between"><span className="sb" style={{ fontSize: 14 }}>Through the day</span><span className="lbl sm">15-minute blocks</span></div>
+            <div className="sstrip" role="img" aria-label="Stress level through the day">{blocks.split('').map((c, i) => <i key={i} style={{ background: (BLOCK_COL[c] || BLOCK_COL['-'])[0] }} />)}</div>
+            <div className="row between lbl xs" style={{ marginTop: 4 }}><span>12 am</span><span>6 am</span><span>12 pm</span><span>6 pm</span><span>12 am</span></div>
+            <div className="row wrap" style={{ gap: '4px 10px', marginTop: 8 }}>{['0', '1', '2', '3', 'a', 'z'].map((k) => <span key={k} className="lbl xs row" style={{ gap: 4 }}><i className="lgd" style={{ background: BLOCK_COL[k][0] }} />{BLOCK_COL[k][1]}</span>)}</div></div>
+          <div><div className="sb" style={{ fontSize: 14, marginBottom: 6 }}>Time in each level (still, awake)</div>
+            <div className="ssmix">{mins.map(([l, m, k]) => <i key={l} style={{ flex: Number(m), background: BLOCK_COL[k][0] }} />)}</div>
+            <div className="grid4" style={{ marginTop: 8 }}>{mins.map(([l, m, k]) => <div key={l}><div className="lbl xs row" style={{ gap: 4 }}><i className="lgd" style={{ background: BLOCK_COL[k][0] }} />{l}</div><div className="num sb" style={{ fontSize: 14 }}>{C.fmtHm(Number(m)).replace(/^0 h /, '').replace(/ 00 m$/, ' h')}</div><div className="lbl xs">{Math.round((Number(m) / tot) * 100)}%</div></div>)}</div></div>
+          <div className="grid2"><div className="sshr"><Icon d={I.heart} size={16} /><div><div className="lbl xs">Resting heart rate</div><div className="num sb">{x.rhr ?? '—'} bpm <span className="lbl xs">usual {x.base_rhr ?? '—'}</span></div></div></div>
+            <div className="sshr"><Icon d={I.moon} size={16} /><div><div className="lbl xs">Heart rate asleep</div><div className="num sb">{x.sleep_hr ?? '—'} bpm <span className="lbl xs">usual {x.base_sleep_hr ?? '—'}</span></div></div></div></div>
+        </div>
+        <div className="card col gap8"><div className="row between"><span className="b">Last 30 days</span><span className="lbl sm">dashed line: Medium (51)</span></div>
+          <Bars data={n30} target={51} color="#0F766E" fmt={(v: number) => String(Math.round(v))} dimBelow={false} /></div>
+      </div>;
+    })()}
+    <StressInfo open={info} onClose={() => setInfo(false)} />
+  </div>;
+}
+
+export function StressInfo({ open, onClose }: any) {
+  return <Sheet open={open} onClose={onClose} title="How Chichay scores stress">
+    <div className="col gap12">
+      <div className="sm" style={{ lineHeight: 1.5 }}>Apple doesn’t make a stress score, and Garmin keeps its own score (and heart-rate variability) out of Health Connect. So Chichay builds one score from what <b>both</b> watches send: heart rate, resting heart rate, steps and sleep times. 0 is calm, 100 is very stressed.</div>
+      <div className="card list">
+        <div className="li" style={{ cursor: 'default', alignItems: 'flex-start' }}><span className="ssp num">75%</span><div className="f1"><div className="sb">Daytime</div><div className="lbl sm" style={{ lineHeight: 1.45 }}>Your awake day is cut into 15-minute blocks. Blocks where you were walking or exercising are left out. For each still block: average heart rate minus your usual resting heart rate. +8 bpm = 25, +16 = 50, +24 = 75, +32 or more = 100. Needs at least 2 hours of still blocks.</div></div></div>
+        <div className="li" style={{ cursor: 'default', alignItems: 'flex-start' }}><span className="ssp num">25%</span><div className="f1"><div className="sb">Overnight</div><div className="lbl sm" style={{ lineHeight: 1.45 }}>Average heart rate while asleep vs. your usual. Same as usual = 0; 10 bpm or more above = 100. A raised sleeping heart rate often follows a stressful day, alcohol, a late meal or illness.</div></div></div>
+      </div>
+      <div className="row wrap" style={{ gap: 6 }}>{STRESS_BANDS.slice().reverse().map(([min, l, c], i) => <span key={l} className="ssband" style={{ background: c + '1F', color: c }}><i style={{ background: c }} />{l} {['0–25', '26–50', '51–75', '76–100'][i]}</span>)}</div>
+      <div className="lbl sm" style={{ lineHeight: 1.5 }}>“Usual” is the middle value of your previous 30 days, so each of you is compared with yourself. It needs 7 days before the first score. Coffee, heat, standing for long or getting sick can also raise heart rate. General wellness information, not a medical assessment.</div>
+    </div></Sheet>;
+}

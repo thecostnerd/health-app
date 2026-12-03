@@ -3,6 +3,9 @@ import { useApp, useRows, targetsOn, parseJSON } from '../store.js';
 import { Icon, I, Bars, Sheet, MEAL_IC, MEAL_COL, MEALS, CountUp } from '../ui.js';
 import { artHtml } from '../art.js';
 import * as C from '../calc.js';
+import { scoreAll } from '../sleepscore.js';
+import { stressBand } from '../stress.js';
+import { planDay } from './plan.js';
 
 const Art = ({ name, cls = '' }: any) => <span className={'artw ' + cls} aria-hidden="true" dangerouslySetInnerHTML={{ __html: artHtml(name) }} />;
 
@@ -31,11 +34,15 @@ export const ARCS: [string, string, string[] | null, string][] = [
   ['glow', 'Glow', ['#E9D5FF', '#F472B6', '#FDBA74'], ''], ['white', 'White', null, '#FFFFFF'], ['violet', 'Violet', null, '#6C5CE7'], ['coral', 'Coral', null, '#F26B3A'],
   ['lilac', 'Lilac', ['#C4B5FD', '#6C5CE7'], ''], ['sunset', 'Sunset', ['#FDBA74', '#F97316', '#EC4899'], ''], ['ocean', 'Ocean', ['#67E8F9', '#3B82F6', '#4F46E5'], ''], ['mint', 'Mint', ['#BEF264', '#34D399', '#0D9488'], ''],
   ['aurora', 'Aurora', ['#F472B6', '#A78BFA', '#38BDF8'], ''], ['berry', 'Berry', ['#FDA4AF', '#E11D48', '#7E22CE'], ''], ['peach', 'Peach', ['#FDE68A', '#FB923C', '#F43F5E'], ''], ['lagoon', 'Lagoon', ['#A7F3D0', '#22D3EE', '#0EA5E9'], ''],
+  ['ube', 'Ube', ['#E9D5FF', '#A855F7', '#6B21A8'], ''], ['calamansi', 'Calamansi', ['#ECFCCB', '#A3E635', '#F59E0B'], ''], ['tropical', 'Tropical', ['#FDE047', '#34D399', '#0EA5E9'], ''], ['honey', 'Honey', ['#FEF3C7', '#FBBF24', '#D97706'], ''],
+  ['cherry', 'Cherry', ['#FECDD3', '#F43F5E', '#9F1239'], ''], ['ember', 'Ember', ['#FDE68A', '#F97316', '#DC2626'], ''], ['twilight', 'Twilight', ['#F9A8D4', '#8B5CF6', '#1E3A8A'], ''], ['candy', 'Candy', ['#F9A8D4', '#C084FC', '#67E8F9'], ''],
+  ['gold', 'Gold', ['#FFF7AD', '#FACC15', '#CA8A04'], ''], ['ice', 'Ice', ['#FFFFFF', '#BAE6FD', '#7DD3FC'], ''], ['emerald', 'Emerald', ['#D1FAE5', '#10B981', '#047857'], ''], ['rainbow', 'Rainbow', ['#F87171', '#FBBF24', '#34D399', '#60A5FA', '#A78BFA'], ''],
+  ['flamingo', 'Flamingo', ['#FCE7F3', '#F472B6', '#DB2777'], ''], ['sky', 'Sky', ['#E0F2FE', '#38BDF8', '#2563EB'], ''], ['sand', 'Sand', ['#FEF3C7', '#E7C9A9', '#A47148'], ''], ['nebula', 'Nebula', ['#C4B5FD', '#7C3AED', '#F472B6'], ''],
 ];
 export const CARD_STYLES: [string, string][] = [['accent', 'Match app colour'], ['midnight', 'Midnight'], ['peach', 'Peach']];
 let arcSeq = 0;
 /** Shallow "smile" gauge: ends high, middle low; the filled part carries the whole gradient. */
-export function SmileArc({ pct, w = 320, h: ah = 34, sw = 16, arcKey = 'glow', track = 'rgba(255,255,255,.25)' }: any) {
+export function SmileArc({ pct, w = 320, h: ah = 34, sw = 16, arcKey = 'glow', track = 'rgba(255,255,255,.25)', plan = null }: any) {
   const [id] = useState(() => 'arc' + (++arcSeq));
   const r = (w * w / 4 + ah * ah) / (2 * ah) - sw / 2, cx = w / 2, cy = ah + sw / 2 - r;
   const a = Math.asin((w / 2 - sw / 2) / r), x1 = cx - r * Math.sin(a), y1 = cy + r * Math.cos(a), x2 = cx + r * Math.sin(a);
@@ -45,24 +52,28 @@ export function SmileArc({ pct, w = 320, h: ah = 34, sw = 16, arcKey = 'glow', t
   return <svg width="100%" viewBox={`0 0 ${w} ${ah + sw}`} style={{ display: 'block', overflow: 'visible' }} aria-hidden="true">
     {def[2] ? <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={x1} y1="0" x2={x1 + (x2 - x1) * Math.max(p, 8) / 100} y2="0">{def[2].map((c, i, all) => <stop key={i} offset={i / (all.length - 1)} stopColor={c} />)}</linearGradient></defs> : null}
     <path d={d} fill="none" stroke={track} strokeWidth={sw} strokeLinecap="round" pathLength={100} />
+    {plan != null ? <path d={d} fill="none" stroke="#fff" strokeOpacity={0.42} strokeWidth={sw} strokeLinecap="round" pathLength={100} strokeDasharray={Math.max(0, Math.min(100, plan)) + ' 100'} /> : null}
     <path d={d} fill="none" stroke={def[2] ? 'url(#' + id + ')' : def[3]} strokeWidth={sw} strokeLinecap="round" pathLength={100} strokeDasharray={p + ' 100'} className="arcfill" />
+    {plan != null ? (() => { const t = Math.max(0, Math.min(100, plan)) / 100, ph = a - 2 * a * t, mx = cx - r * Math.sin(ph), my = cy + r * Math.cos(ph); return <g><circle cx={mx} cy={my} r={sw / 2 + 3} fill="#fff" /><circle cx={mx} cy={my} r={sw / 2 - 2.5} fill="none" stroke="#4F46E5" strokeWidth={2.5} /></g>; })() : null}
     {over ? <path d={d} fill="none" stroke="#F43F5E" strokeWidth={sw} strokeLinecap="round" pathLength={100} strokeDasharray={'0 94 6 100'} /> : null}
   </svg>;
 }
 
-/** Calories card: glossy gradient (follows the app colour by default), apple illustration, smile arc. */
-export function CalorieCard({ tot, tg, burned = null, onClick, compact = false }: any) {
+/** Calories card: glossy gradient (follows the app colour by default), silog plate illustration, smile arc. */
+export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, plan = null }: any) {
   const app = useApp(), u = app.units, p = app.profile;
   const left = tg.kcal - tot.kcal, used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
   const status = tg.isDefault ? 'Default targets' : used > 1 ? 'Over budget' : used >= 0.9 ? 'Near budget' : 'On track';
   const style = p.cal_card || 'accent', light = style === 'peach';
+  const hasPlan = !!(plan && plan.items.length);
   return <button className={'calcard cs-' + style + (compact ? ' compact' : '')} onClick={onClick} aria-label={'Calories: ' + C.fmtE(Math.abs(left), u) + ' ' + u.en + (left >= 0 ? ' left' : ' over') + '. ' + status + '. Open diary'}>
-    <Art name="apple" cls="calart" /><span className="glare" />
+    <Art name="silog" cls="calart" /><span className="glare" />
     <div className="calt"><div className="ct">Calories</div><div className="cs">{C.fmtE(tot.kcal, u)} of {C.fmtE(tg.kcal, u)} {u.en} eaten{tot.partial.kcal ? ' · some items missing energy' : ''}</div></div>
     <div className="calhead"><div className="cs">{left >= 0 ? 'Remaining' : 'Over budget by'}</div><div className="big num"><CountUp value={Math.abs(left)} format={(v: number) => C.fmtE(v, u)} /> <span>{u.en}</span></div>
       <div className={'gtag' + (used > 1 ? ' bad' : '')}><Icon d={used > 1 ? I.alert : I.check} size={13} />{status}</div></div>
-    <div className="arcw"><SmileArc pct={used * 100} arcKey={p.cal_arc || 'glow'} track={light ? '#FFFFFF' : 'rgba(255,255,255,.25)'} /><div className="arcends"><span>0</span><span className="num">{C.fmtE(tg.kcal, u)}</span></div></div>
-    <div className="cstats"><div><b className="num">{C.fmtE(tg.kcal, u)}</b><span>budget</span></div><div><b className="num">{burned != null ? '+' + C.fmtE(burned, u) : '—'}</b><span>active</span></div><div><b className="num">{tot.kcal ? '−' + C.fmtE(tot.kcal, u) : '0'}</b><span>eaten</span></div></div>
+    <div className="arcw"><SmileArc pct={used * 100} plan={hasPlan ? (plan.planned / tg.kcal) * 100 : null} arcKey={p.cal_arc || 'glow'} track={light ? '#FFFFFF' : 'rgba(255,255,255,.25)'} /><div className="arcends"><span>0</span><span className="num">{C.fmtE(tg.kcal, u)}</span></div></div>
+    {hasPlan ? <div className="calplan" onClick={(e: any) => { e.stopPropagation(); app.nav('plan'); }}><span className="cpdot" /><b>Plan {C.fmtE(plan.planned, u)}</b><span>{plan.done} of {plan.items.length} eaten</span>{plan.extra ? <span className="cpx">+{C.fmtE(plan.extra, u)} extra</span> : null}<Icon d={I.right} size={14} /></div> : null}
+    <div className={'cstats' + (hasPlan ? ' c4' : '')}><div><b className="num">{C.fmtE(tg.kcal, u)}</b><span>budget</span></div>{hasPlan ? <div><b className="num">{C.fmtE(plan.planned, u)}</b><span>planned</span></div> : null}<div><b className="num">{burned != null ? '+' + C.fmtE(burned, u) : '—'}</b><span>active</span></div><div><b className="num">{tot.kcal ? '−' + C.fmtE(tot.kcal, u) : '0'}</b><span>eaten</span></div></div>
   </button>;
 }
 /** Kept for screens that still use the classic hero. */
@@ -95,6 +106,7 @@ export const TILES: TileDef[] = [
   { k: 'body_water', title: 'Body water', cat: 'Body', bg: 'linear-gradient(160deg,#38BDF8,#0284C7)', art: 'glass', src: 'Smart scale', nav: 'body' },
   { k: 'muscle', title: 'Muscle mass', cat: 'Body', bg: 'linear-gradient(160deg,#FB7185,#E11D48)', art: 'dumbbell', src: 'Smart scale', nav: 'body' },
   { k: 'visceral', title: 'Visceral fat', cat: 'Body', bg: 'linear-gradient(160deg,#F472B6,#BE185D)', art: 'dial', src: 'Smart scale', nav: 'body' },
+  { k: 'stress', title: 'Stress', cat: 'Sleep', bg: 'linear-gradient(160deg,#2DD4BF,#0F766E)', art: 'stones', src: 'Watch heart rate', nav: 'stress' },
   { k: 'exercise', title: 'Exercise minutes', cat: 'Activity', bg: 'linear-gradient(160deg,#A3E635,#4D7C0F)', art: 'stopwatch', src: 'Watch · Shortcut', nav: 'activity' },
   { k: 'active', title: 'Active energy', cat: 'Activity', bg: 'linear-gradient(160deg,#FDBA74,#EA580C)', art: 'bolt', src: 'Watch · Shortcut', nav: 'activity' },
   { k: 'distance', title: 'Distance', cat: 'Activity', bg: 'linear-gradient(160deg,#5EEAD4,#0D9488)', art: 'pin', src: 'Watch · Shortcut', nav: 'activity' },
@@ -133,23 +145,25 @@ function Spark({ pts, color = '#fff' }: { pts: number[]; color?: string }) {
 /** Everything the tiles need, computed once. Values are only ever real readings; missing data shows "—". */
 function useTileData() {
   const app = useApp(), u = app.units, pid = app.profileId, p = app.profile;
-  const diary = useRows('diary', pid), targets = useRows('targets', pid), water = useRows('water', pid), weights = useRows('weights', pid), measures = useRows('measures', pid), steps = useRows('activity_daily', pid), sleep = useRows('sleep_daily', pid);
+  const diary = useRows('diary', pid), targets = useRows('targets', pid), water = useRows('water', pid), weights = useRows('weights', pid), measures = useRows('measures', pid), steps = useRows('activity_daily', pid), sleep = useRows('sleep_daily', pid), stress = useRows('stress_daily', pid);
   if (!diary || !targets) return null;
   const tg = targetsOn(targets, app.date);
   const d7 = C.dateRange(C.addDays(app.date, -6), app.date);
   const actOn = (d: string) => (steps || []).filter((s) => s.date === d).sort((a, b) => String(b.synced_at).localeCompare(String(a.synced_at)))[0];
   const num = (v: any) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v));
-  const act7 = (f: string) => d7.map((d) => { const x = actOn(d); return x ? num(x[f]) : null; });
-  const sl = (sleep || []).filter((s) => s.date === app.date)[0];
-  const sl7 = d7.map((d) => { const x = (sleep || []).filter((s) => s.date === d)[0]; return x ? num(x.asleep_min) : null; });
+  const act7 = (f: string) => d7.map((d) => C.dailyValue(steps, d, f));
+  const sl = C.pickDaily(sleep, app.date, 'asleep_min');
+  const sl7 = d7.map((d) => C.dailyValue(sleep, d, 'asleep_min'));
   const wts = (weights || []).slice().sort((a, b) => a.date.localeCompare(b.date)).filter((w) => w.date <= app.date);
   const lastW = wts[wts.length - 1];
   const weekAgo = wts.filter((w) => w.date <= C.addDays(lastW ? lastW.date : app.date, -7)).pop();
   const site = (s: string) => (measures || []).filter((m) => m.site === s && m.date <= app.date).sort((a, b) => a.date.localeCompare(b.date));
   const waterOn = (d: string) => (water || []).filter((w) => w.date === d).reduce((a, w) => a + Number(w.ml), 0);
   const kcal7 = d7.map((d) => { const items = diary.filter((x) => x.date === d); return items.length ? C.sumNut(items).kcal : null; });
+  const scores = scoreAll(sleep || [], (d: string) => targetsOn(targets, d).sleep_min), sc = scores[app.date] || null, sc7 = d7.map((d) => (scores[d] ? scores[d].score : null));
+  const stOn = (d: string) => (stress || []).filter((s) => s.date === d && !s.deleted)[0] || null, st = stOn(app.date), st7 = d7.map((d) => { const x = stOn(d); return x && x.score !== '' && x.score != null ? Number(x.score) : null; });
   let streak = 0; for (let d = app.date; diary.some((x) => x.date === d); d = C.addDays(d, -1)) streak++;
-  return { app, u, p, tg, diary, d7, actOn, act7, sl, sl7, wts, lastW, weekAgo, site, waterOn, kcal7, streak, num };
+  return { steps, app, u, p, tg, diary, d7, actOn, act7, sl, sl7, sc, sc7, st, st7, wts, lastW, weekAgo, site, waterOn, kcal7, streak, num };
 }
 
 /** Local clock time from an ISO timestamp (stored in UTC by the backend). */
@@ -158,7 +172,7 @@ const avgOf = (xs: (number | null)[]) => { const v = xs.filter((x) => x != null)
 
 /** One tile's content. size: s = small, w = wide (adds a 7-day chart), l = large (taller chart + details). */
 function tileBody(k: string, D: any, size: Size) {
-  const { app, u, tg, d7, act7, sl, sl7, wts, lastW, weekAgo, site, waterOn, kcal7, streak } = D;
+  const { app, u, tg, d7, act7, sl, sl7, sc, sc7, st, st7, wts, lastW, weekAgo, site, waterOn, kcal7, streak } = D;
   const dayL = d7.map((d: string) => ({ l: C.fmtDay(d).slice(0, 2), title: C.fmtDay(d) + ' ' + C.fmtDate(d) }));
   const bars = (vals: (number | null)[], target = 0, fmt = (v: number) => C.fmt0(v), unit = '') => <div className="tchart" onClick={(e: any) => e.stopPropagation()}><Bars data={vals.map((v, i) => ({ v: v || 0, ...dayL[i] }))} target={target} height={size === 'l' ? 110 : 56} color="rgba(255,255,255,.85)" tipColor="#fff" dimBelow={false} fmt={fmt} unit={unit} /></div>;
   const details = (vals: (number | null)[], f: (v: number) => string) => { const v = vals.filter((x) => x != null) as number[]; return size === 'l' && v.length ? <div className="tdet"><div><b>{f(v.reduce((a, b) => a + b, 0) / v.length)}</b><span>7-day avg</span></div><div><b>{f(Math.min(...v))}</b><span>lowest</span></div><div><b>{f(Math.max(...v))}</b><span>highest</span></div></div> : null; };
@@ -173,6 +187,7 @@ function tileBody(k: string, D: any, size: Size) {
       {wide ? bars(v, tg.steps, C.fmt0, 'steps') : v.some((x: any) => x != null) ? <div className="tspark" aria-hidden="true">{v.map((x: any, i: number) => <i key={i} style={{ height: Math.max(10, ((x || 0) / Math.max(tg.steps, ...v.map((y: any) => y || 0))) * 100) + '%', opacity: i === 6 ? 1 : 0.55 }} />)}</div> : null}
       {details(v, C.fmt0)}<div className="tsub">{a != null ? '7-day avg ' + C.fmt0(a) : 'No watch data yet'}</div></div>; }
     case 'sleep': return <div className="tin">{val(sl ? C.fmtHm(sl.asleep_min) : null)}
+      {sc ? <div className="tscore"><i style={{ background: sc.color }} /><b className="num">{sc.score}</b>{sc.band}{size === 'l' && avgOf(sc7) != null ? <span> · 7-day {Math.round(avgOf(sc7)!)}</span> : null}</div> : null}
       {wide ? bars(sl7.map((x: any) => (x == null ? null : x / 60)), tg.sleep_min / 60, (v) => C.fmtHm(v * 60)) : sl && (sl.deep_min || sl.rem_min || sl.light_min) ? <div className="tstage" aria-hidden="true"><i style={{ flex: Number(sl.light_min) || 0, background: '#A5B4FC' }} /><i style={{ flex: Number(sl.deep_min) || 0, background: '#818CF8' }} /><i style={{ flex: Number(sl.rem_min) || 0, background: '#C7D2FE' }} /><i style={{ flex: Number(sl.awake_min) || 0, background: '#6366F1' }} /></div> : null}
       {details(sl7, (v) => C.fmtHm(v))}<div className="tsub">{sl ? (sl.bed_at && hhmm(sl.bed_at) ? 'Bed ' + hhmm(sl.bed_at) + (sl.wake_at && hhmm(sl.wake_at) ? ' · up ' + hhmm(sl.wake_at) : '') : 'of ' + C.fmtHm(tg.sleep_min) + ' target') : 'No watch data yet'}</div></div>;
     case 'water': { const w = waterOn(app.date), cups = 8, per = tg.water_ml / cups, v7 = d7.map((d: string) => { const x = waterOn(d); return x ? C.toVol(x, u) : null; });
@@ -188,6 +203,10 @@ function tileBody(k: string, D: any, size: Size) {
     case 'body_water': return measureTile('body_water', C.fmt1, '%', false);
     case 'muscle': return measureTile('muscle', (v) => C.fmt1(C.toW(v, u)), u.w, false);
     case 'visceral': return measureTile('visceral', C.fmt0, 'level');
+    case 'stress': { const b = st && st.score != null && st.score !== '' ? stressBand(Number(st.score)) : null, blocks = String((st && st.blocks) || '');
+      return <div className="tin">{val(b ? String(st.score) : null, b ? b[1] : '')}
+        {wide ? bars(st7, 0, C.fmt0, '') : blocks ? <div className="tstrip" aria-hidden="true">{Array.from({ length: 16 }, (_, hh) => { const q = blocks.slice((hh + 6) * 4, (hh + 7) * 4).split(''), lv = q.filter((c) => /[0-3]/.test(c)).map(Number); const k = lv.length ? String(Math.round(lv.reduce((a, v) => a + v, 0) / lv.length)) : q.includes('a') ? 'a' : q.includes('z') ? 'z' : '-'; return <i key={hh} className={'k' + k} />; })}</div> : null}
+        {details(st7, C.fmt0)}<div className="tsub">{st ? (st.rhr ? 'Resting HR ' + st.rhr + (st.base_rhr ? ' · usual ' + st.base_rhr : '') : 'From your heart rate') : 'Needs watch heart rate'}</div></div>; }
     case 'exercise': { const v = act7('exercise_min'); return <div className="tin">{val(v[6] != null ? C.fmt0(v[6]) : null, 'min')}{wide ? bars(v, 0, C.fmt0, 'min') : null}{details(v, C.fmt0)}<div className="tsub">{avgOf(v) != null ? '7-day avg ' + C.fmt0(avgOf(v)!) + ' min' : 'No watch data yet'}</div></div>; }
     case 'active': { const v = act7('active_kcal').map((x: any) => (x == null ? null : C.toEnergy(x, u))); return <div className="tin">{val(v[6] != null ? C.fmt0(v[6]) : null, u.en)}{wide ? bars(v, 0, C.fmt0, u.en) : null}{details(v, C.fmt0)}<div className="tsub">{avgOf(v) != null ? '7-day avg ' + C.fmt0(avgOf(v)!) + ' ' + u.en : 'No watch data yet'}</div></div>; }
     case 'distance': { const mi = u.len === 'in', v = act7('distance_m').map((x: any) => (x == null ? null : x / (mi ? 1609.34 : 1000))), un = mi ? 'mi' : 'km'; return <div className="tin">{val(v[6] != null ? C.fmt1(v[6]) : null, un)}{wide ? bars(v, 0, C.fmt1, un) : null}{details(v, C.fmt1)}<div className="tsub">{avgOf(v) != null ? '7-day avg ' + C.fmt1(avgOf(v)!) + ' ' + un : 'No watch data yet'}</div></div>; }
@@ -230,7 +249,7 @@ function AddTiles({ open, onClose, items, onAdd, onRemove }: any) {
 
 export function Home() {
   const app = useApp(), u = app.units;
-  const D = useTileData();
+  const D = useTileData(); const planRows = useRows('meal_plan', app.profileId);
   const [edit, setEdit] = useState(false); const [sel, setSel] = useState(''); const [gallery, setGallery] = useState(false);
   const saved = readLayout(app.profile.dash);
   const [items, setItems] = useState(saved);
@@ -251,13 +270,12 @@ export function Home() {
   const { tg } = D;
   const diary = D.diary;
   const day = diary.filter((d: any) => d.date === app.date), tot = C.sumNut(day);
-  const st = D.actOn(app.date);
-  const burned = st && st.active_kcal != null && st.active_kcal !== '' ? Number(st.active_kcal) : null;
+  const burned = C.dailyValue(D.steps, app.date, 'active_kcal');
   const meals = MEALS.filter((m) => m !== 'Other' || day.some((d: any) => d.meal === 'Other'));
   const setSize = (k: string, s: Size) => save(items.map((x) => (x.k === k ? { ...x, s } : x)));
   const remove = (k: string) => { setSel(''); save(items.filter((x) => x.k !== k)); };
   const add = (k: string, s: Size) => { if (!items.some((x) => x.k === k)) save(items.concat([{ k, s }])); app.toast(tdef(k).title + ' added'); };
-  const fixed = (k: string) => k === 'cal' ? <CalorieCard tot={tot} tg={tg} burned={burned} onClick={() => !edit && app.nav('diary')} /> : <MacroTiles tot={tot} tg={tg} onClick={() => !edit && app.nav('diary')} />;
+  const fixed = (k: string) => k === 'cal' ? <CalorieCard tot={tot} tg={tg} burned={burned} plan={planDay(planRows, diary, app.date)} onClick={() => !edit && app.nav('diary')} /> : <MacroTiles tot={tot} tg={tg} onClick={() => !edit && app.nav('diary')} />;
   const groups: any[] = []; // full-width cards and runs of tiles, in saved order
   items.forEach((x) => { if (x.k === 'cal' || x.k === 'macros') groups.push({ fixed: x.k }); else { const last = groups[groups.length - 1]; if (last && last.tiles) last.tiles.push(x); else groups.push({ tiles: [x] }); } });
   const available = TILES.filter((t) => !items.some((x) => x.k === t.k)).length;
