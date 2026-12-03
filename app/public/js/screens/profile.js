@@ -123,7 +123,7 @@ export function Profile() {
                     h("span", null, toGo != null && toGo < 0 ? 'to gain' : 'to go'))),
             prog != null ? h("div", { className: "meprog", "aria-label": Math.round(prog * 100) + '% of the way to your goal' },
                 h("i", { style: { width: prog * 100 + '%' } })) : null),
-        h("button", { className: "card metg", onClick: () => app.nav('targets'), "aria-label": "Daily targets. Open targets" },
+        h("button", { className: "card metgc", onClick: () => app.nav('targets'), "aria-label": "Daily targets. Open targets" },
             h("div", { className: "row between" },
                 h("span", { className: "sb", style: { fontSize: 15 } }, "Daily targets"),
                 h("span", { className: "lbl sm row", style: { gap: 2 } },

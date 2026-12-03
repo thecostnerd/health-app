@@ -50,3 +50,14 @@ test('pickDaily: one row per day, empty rows ignored, synced beats manual, newes
   assert.equal(C.dailyValue(rows, '2026-12-03', 'steps'), 4100);
   assert.equal(C.dailyValue(rows, '2026-12-04', 'steps'), null);
 });
+
+test('logStreak: days in a row, today pending, one forgiven skip per 7 days, states (v0.10.1)', () => {
+  const T = '2026-12-10', has = (list: string[]) => (d: string) => list.includes(d);
+  const run = (n: number, from = T, skip: string[] = []) => Array.from({ length: n }, (_, i) => C.addDays(from, -i)).filter((d) => !skip.includes(d));
+  assert.deepEqual([C.logStreak(has(run(10)), T).days, C.logStreak(has(run(10)), T).state], [10, 'fire']);
+  const pending = C.logStreak(has(run(4, '2026-12-09')), T); assert.deepEqual([pending.days, pending.state, pending.today], [4, 'going', false]);
+  const saved = C.logStreak(has(run(12, T, ['2026-12-08'])), T); assert.deepEqual([saved.days, saved.state, saved.skips], [11, 'saved', ['2026-12-08']]);
+  assert.equal(C.logStreak(has(run(12, T, ['2026-12-08', '2026-12-07'])), T).days, 2);   // two missed in a row ends it
+  assert.deepEqual([C.logStreak(has(run(5, '2026-12-07')), T).days, C.logStreak(has(run(5, '2026-12-07')), T).state], [0, 'out']);
+  const old = C.logStreak(has(run(30, T, ['2026-11-25'])), T); assert.equal(old.state, 'fire');   // a skip more than a week ago
+});

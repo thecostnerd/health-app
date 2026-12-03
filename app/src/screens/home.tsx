@@ -52,29 +52,59 @@ export function SmileArc({ pct, w = 320, h: ah = 34, sw = 16, arcKey = 'glow', t
   return <svg width="100%" viewBox={`0 0 ${w} ${ah + sw}`} style={{ display: 'block', overflow: 'visible' }} aria-hidden="true">
     {def[2] ? <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={x1} y1="0" x2={x1 + (x2 - x1) * Math.max(p, 8) / 100} y2="0">{def[2].map((c, i, all) => <stop key={i} offset={i / (all.length - 1)} stopColor={c} />)}</linearGradient></defs> : null}
     <path d={d} fill="none" stroke={track} strokeWidth={sw} strokeLinecap="round" pathLength={100} />
-    {plan != null ? <path d={d} fill="none" stroke="#fff" strokeOpacity={0.42} strokeWidth={sw} strokeLinecap="round" pathLength={100} strokeDasharray={Math.max(0, Math.min(100, plan)) + ' 100'} /> : null}
-    <path d={d} fill="none" stroke={def[2] ? 'url(#' + id + ')' : def[3]} strokeWidth={sw} strokeLinecap="round" pathLength={100} strokeDasharray={p + ' 100'} className="arcfill" />
+    {plan != null ? <path d={d} fill="none" stroke="#fff" strokeOpacity={0.42} strokeWidth={sw} strokeLinecap="round" pathLength={100} strokeDasharray={Math.max(0, Math.min(100, plan)) + ' 1000'} /> : null}
+    <path d={d} fill="none" stroke={def[2] ? 'url(#' + id + ')' : def[3]} strokeWidth={sw} strokeLinecap="round" pathLength={100} strokeDasharray={p + ' 1000'} className="arcfill" />
     {plan != null ? (() => { const t = Math.max(0, Math.min(100, plan)) / 100, ph = a - 2 * a * t, mx = cx - r * Math.sin(ph), my = cy + r * Math.cos(ph); return <g><circle cx={mx} cy={my} r={sw / 2 + 3} fill="#fff" /><circle cx={mx} cy={my} r={sw / 2 - 2.5} fill="none" stroke="#4F46E5" strokeWidth={2.5} /></g>; })() : null}
     {over ? <path d={d} fill="none" stroke="#F43F5E" strokeWidth={sw} strokeLinecap="round" pathLength={100} strokeDasharray={'0 94 6 100'} /> : null}
   </svg>;
 }
 
+/** Small streak illustrations: a big flame (7+ days), a small flame (1–6), a flame with a shield (kept with a skip), a grey ember (none). */
+export function StreakArt({ state, size = 30 }: any) {
+  const id = 'sk' + state;
+  const flame = (sc: number, c1: string, c2: string, c3: string) => <g transform={`translate(15 30) scale(${sc}) translate(-15 -30)`}><path d="M15 2 C19 9 26 13 26 21 C26 28 21 32 15 32 C9 32 4 28 4 21 C4 15 8 12 10 7 C11 11 13 12 14 12 C14 8 14 5 15 2z" fill={`url(#${id}a)`} /><path d="M15 15 C17 19 21 21 21 25 C21 29 18 31 15 31 C12 31 9 29 9 25 C9 22 12 20 13 17 C14 19 15 19 15 15z" fill={`url(#${id}b)`} /><ellipse cx="11" cy="17" rx="2" ry="4" fill="#fff" opacity=".55" transform="rotate(-20 11 17)" /><defs><linearGradient id={id + 'a'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={c1} /><stop offset="1" stopColor={c2} /></linearGradient><linearGradient id={id + 'b'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FFFBEB" /><stop offset="1" stopColor={c3} /></linearGradient></defs></g>;
+  return <svg width={size} height={size * 34 / 30} viewBox="0 0 30 34" aria-hidden="true">
+    {state === 'fire' ? <>{flame(1, '#FDE047', '#EA580C', '#FACC15')}<path d="M3 6 l1.2 2.4 2.4 1.2-2.4 1.2L3 13l-1.2-2.2L-.6 9.6l2.4-1.2z" fill="#FFF7AD" transform="translate(1 0) scale(.7)" /><circle cx="27" cy="9" r="1.6" fill="#FFF7AD" /></> : null}
+    {state === 'going' ? flame(0.78, '#FDBA74', '#F97316', '#FDE68A') : null}
+    {state === 'saved' ? <>{flame(0.86, '#FDBA74', '#EA580C', '#FDE68A')}<path d="M22 18 l6 2.2 v4.4 c0 3.4-2.6 5.6-6 6.6-3.4-1-6-3.2-6-6.6v-4.4z" fill="#38BDF8" stroke="#fff" strokeWidth="1.6" /><path d="M19.4 24.6 l1.8 1.8 3.4-3.6" stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" /></> : null}
+    {state === 'out' ? <><path d="M15 12 C18 16 23 18 23 23 C23 28 19 31 15 31 C11 31 7 28 7 23 C7 19 11 17 12 14 C13 16 14 16 15 12z" fill="#94A3B8" opacity=".85" /><text x="22" y="10" fontSize="8" fontWeight="800" fill="#CBD5E1" fontFamily="Inter,sans-serif">z</text><text x="26" y="5" fontSize="6" fontWeight="800" fill="#CBD5E1" fontFamily="Inter,sans-serif">z</text></> : null}
+  </svg>;
+}
+export const STREAK_TXT: Record<string, string> = { fire: 'On fire', going: 'Keep going', saved: 'Kept with a skip', out: 'Start a streak' };
+
 /** Calories card: glossy gradient (follows the app colour by default), silog plate illustration, smile arc. */
-export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, plan = null }: any) {
+export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, plan = null, streak = null }: any) {
   const app = useApp(), u = app.units, p = app.profile;
   const left = tg.kcal - tot.kcal, used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
   const status = tg.isDefault ? 'Default targets' : used > 1 ? 'Over budget' : used >= 0.9 ? 'Near budget' : 'On track';
   const style = p.cal_card || 'accent', light = style === 'peach';
   const hasPlan = !!(plan && plan.items.length);
-  return <button className={'calcard cs-' + style + (compact ? ' compact' : '')} onClick={onClick} aria-label={'Calories: ' + C.fmtE(Math.abs(left), u) + ' ' + u.en + (left >= 0 ? ' left' : ' over') + '. ' + status + '. Open diary'}>
+  const [sk, setSk] = useState(false);
+  return <><button className={'calcard cs-' + style + (compact ? ' compact' : '') + (streak ? ' hasstk' : '')} onClick={onClick} aria-label={'Calories: ' + C.fmtE(Math.abs(left), u) + ' ' + u.en + (left >= 0 ? ' left' : ' over') + '. ' + status + '. Open diary'}>
     <Art name="silog" cls="calart" /><span className="glare" />
+    {streak ? <span className={'cstreak st-' + streak.state} role="button" tabIndex={0} aria-label={'Logging streak: ' + streak.days + ' days. ' + STREAK_TXT[streak.state]} onClick={(e: any) => { e.stopPropagation(); setSk(true); }}><StreakArt state={streak.state} size={18} /><b className="num">{streak.days}</b>{streak.days === 1 ? 'day' : 'days'}</span> : null}
     <div className="calt"><div className="ct">Calories</div><div className="cs">{C.fmtE(tot.kcal, u)} of {C.fmtE(tg.kcal, u)} {u.en} eaten{tot.partial.kcal ? ' · some items missing energy' : ''}</div></div>
     <div className="calhead"><div className="cs">{left >= 0 ? 'Remaining' : 'Over budget by'}</div><div className="big num"><CountUp value={Math.abs(left)} format={(v: number) => C.fmtE(v, u)} /> <span>{u.en}</span></div>
       <div className={'gtag' + (used > 1 ? ' bad' : '')}><Icon d={used > 1 ? I.alert : I.check} size={13} />{status}</div></div>
     <div className="arcw"><SmileArc pct={used * 100} plan={hasPlan ? (plan.planned / tg.kcal) * 100 : null} arcKey={p.cal_arc || 'glow'} track={light ? '#FFFFFF' : 'rgba(255,255,255,.25)'} /><div className="arcends"><span>0</span><span className="num">{C.fmtE(tg.kcal, u)}</span></div></div>
     {hasPlan ? <div className="calplan" onClick={(e: any) => { e.stopPropagation(); app.nav('plan'); }}><span className="cpdot" /><b>Plan {C.fmtE(plan.planned, u)}</b><span>{plan.done} of {plan.items.length} eaten</span>{plan.extra ? <span className="cpx">+{C.fmtE(plan.extra, u)} extra</span> : null}<Icon d={I.right} size={14} /></div> : null}
     <div className={'cstats' + (hasPlan ? ' c4' : '')}><div><b className="num">{C.fmtE(tg.kcal, u)}</b><span>budget</span></div>{hasPlan ? <div><b className="num">{C.fmtE(plan.planned, u)}</b><span>planned</span></div> : null}<div><b className="num">{burned != null ? '+' + C.fmtE(burned, u) : '—'}</b><span>active</span></div><div><b className="num">{tot.kcal ? '−' + C.fmtE(tot.kcal, u) : '0'}</b><span>eaten</span></div></div>
-  </button>;
+  </button>{streak ? <StreakSheet open={sk} onClose={() => setSk(false)} streak={streak} /> : null}</>;
+}
+
+/** Streak details: the last 14 days and the rule. */
+function StreakSheet({ open, onClose, streak }: any) {
+  const app = useApp(), diary = useRows('diary', app.profileId) || [], has = new Set(diary.filter((x: any) => !x.deleted).map((x: any) => x.date));
+  const days = C.dateRange(C.addDays(C.today(), -13), C.today());
+  const msg: Record<string, string> = { fire: 'A week or more without a gap. Nice!', going: 'Log something every day to reach 7 and catch fire.', saved: 'You missed a day, but the streak was kept: one skip is allowed for every 7 days logged.', out: 'Log any food today to start a new streak.' };
+  return <Sheet open={open} onClose={onClose} title="Logging streak">
+    <div className="col gap12" style={{ alignItems: 'center', textAlign: 'center' }}>
+      <StreakArt state={streak.state} size={64} />
+      <div><span className="num" style={{ fontSize: 34, fontWeight: 800 }}>{streak.days}</span> <span className="lbl">{streak.days === 1 ? 'day' : 'days'} · {STREAK_TXT[streak.state]}</span></div>
+      <div className="sm" style={{ maxWidth: 300 }}>{msg[streak.state]}{!streak.today && streak.days ? ' Today isn’t logged yet.' : ''}</div>
+      <div className="skrow">{days.map((d) => { const k = has.has(d) ? 'ok' : streak.skips.includes(d) ? 'skip' : d === C.today() ? 'tdy' : 'miss'; return <div key={d} className="skd"><i className={'sk-' + k}>{k === 'ok' ? '✓' : k === 'skip' ? '⛨' : ''}</i><span>{C.fmtDay(d).slice(0, 1)}</span></div>; })}</div>
+      <div className="row wrap lbl xs" style={{ gap: 10, justifyContent: 'center' }}><span><i className="skl sk-ok" />logged</span><span><i className="skl sk-skip" />skip (forgiven)</span><span><i className="skl sk-miss" />missed</span></div>
+    </div></Sheet>;
 }
 /** Kept for screens that still use the classic hero. */
 export const Hero = CalorieCard;
@@ -161,9 +191,9 @@ function useTileData() {
   const waterOn = (d: string) => (water || []).filter((w) => w.date === d).reduce((a, w) => a + Number(w.ml), 0);
   const kcal7 = d7.map((d) => { const items = diary.filter((x) => x.date === d); return items.length ? C.sumNut(items).kcal : null; });
   const scores = scoreAll(sleep || [], (d: string) => targetsOn(targets, d).sleep_min), sc = scores[app.date] || null, sc7 = d7.map((d) => (scores[d] ? scores[d].score : null));
-  const stOn = (d: string) => (stress || []).filter((s) => s.date === d && !s.deleted)[0] || null, st = stOn(app.date), st7 = d7.map((d) => { const x = stOn(d); return x && x.score !== '' && x.score != null ? Number(x.score) : null; });
-  let streak = 0; for (let d = app.date; diary.some((x) => x.date === d); d = C.addDays(d, -1)) streak++;
-  return { steps, app, u, p, tg, diary, d7, actOn, act7, sl, sl7, sc, sc7, st, st7, wts, lastW, weekAgo, site, waterOn, kcal7, streak, num };
+  const stOn = (d: string) => C.pickDaily(stress, d, 'score'), st = stOn(app.date), st7 = d7.map((d) => { const x = stOn(d); return x && x.score !== '' && x.score != null ? Number(x.score) : null; });
+  const dset = new Set(diary.filter((x) => !x.deleted).map((x) => x.date)), stk = C.logStreak((d) => dset.has(d), app.date), streak = stk.days;
+  return { steps, app, u, p, tg, diary, d7, actOn, act7, sl, sl7, sc, sc7, st, st7, wts, lastW, weekAgo, site, waterOn, kcal7, streak, stk, num };
 }
 
 /** Local clock time from an ISO timestamp (stored in UTC by the backend). */
@@ -275,7 +305,7 @@ export function Home() {
   const setSize = (k: string, s: Size) => save(items.map((x) => (x.k === k ? { ...x, s } : x)));
   const remove = (k: string) => { setSel(''); save(items.filter((x) => x.k !== k)); };
   const add = (k: string, s: Size) => { if (!items.some((x) => x.k === k)) save(items.concat([{ k, s }])); app.toast(tdef(k).title + ' added'); };
-  const fixed = (k: string) => k === 'cal' ? <CalorieCard tot={tot} tg={tg} burned={burned} plan={planDay(planRows, diary, app.date)} onClick={() => !edit && app.nav('diary')} /> : <MacroTiles tot={tot} tg={tg} onClick={() => !edit && app.nav('diary')} />;
+  const fixed = (k: string) => k === 'cal' ? <CalorieCard tot={tot} tg={tg} burned={burned} streak={D.stk} plan={planDay(planRows, diary, app.date)} onClick={() => !edit && app.nav('diary')} /> : <MacroTiles tot={tot} tg={tg} onClick={() => !edit && app.nav('diary')} />;
   const groups: any[] = []; // full-width cards and runs of tiles, in saved order
   items.forEach((x) => { if (x.k === 'cal' || x.k === 'macros') groups.push({ fixed: x.k }); else { const last = groups[groups.length - 1]; if (last && last.tiles) last.tiles.push(x); else groups.push({ tiles: [x] }); } });
   const available = TILES.filter((t) => !items.some((x) => x.k === t.k)).length;

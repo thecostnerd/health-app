@@ -50,7 +50,7 @@ export function targetsOn(rows: any[] | null, date: string): Targets {
 export function parseUnits(p: any): Units { try { return { ...DEFAULT_UNITS, ...(p && p.units ? JSON.parse(p.units) : {}) }; } catch (e) { return DEFAULT_UNITS; } }
 export function parseJSON(s: any, d: any) { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } }
 export { today };
-export const APP_VERSION = '0.10.0';
+export const APP_VERSION = '0.10.1';
 
 /** Favourites are per profile (stored on the profile row) because the food library itself is shared. */
 export function favList(app: App, foods: any[] | null): string[] {

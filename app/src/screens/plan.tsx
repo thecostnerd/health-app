@@ -31,7 +31,7 @@ export function Plan() {
   const [add, setAdd] = useState(''); const [opt, setOpt] = useState<any>(null);
   if (!plan || !diary || !targets) return null;
   const tg = targetsOn(targets, app.date), P = planDay(plan, diary, app.date), en = (v: number) => C.fmtE(v, u);
-  const eat = async (x: any, grams?: number) => { const k = grams ? grams / Number(x.grams) : 1; await app.save('diary', { date: x.date, meal: x.meal, name: x.name, food_id: x.food_id, qty: grams ? (x.unit === 'g' || x.unit === 'ml' ? grams : Number(x.qty) * k) : x.qty, unit: x.unit, grams: grams || x.grams, kcal: x.kcal * k, p: x.p * k, c: x.c * k, f: x.f * k, fib: x.fib == null || x.fib === '' ? null : x.fib * k, origin: 'plan', plan_id: x.id, logged_at: new Date().toISOString() }); await app.save('meal_plan', { ...x, status: 'eaten' }); app.toast('Logged ' + x.name); };
+  const eat = async (x: any, grams?: number) => { const k = grams ? grams / Number(x.grams) : 1; await app.save('diary', { date: x.date, meal: x.meal, name: x.name, food_id: x.food_id, qty: grams ? unitQty(x, grams) : x.qty, unit: x.unit, grams: grams || x.grams, kcal: x.kcal * k, p: x.p * k, c: x.c * k, f: x.f * k, fib: x.fib == null || x.fib === '' ? null : x.fib * k, origin: 'plan', plan_id: x.id, logged_at: new Date().toISOString() }); await app.save('meal_plan', { ...x, status: 'eaten' }); app.toast('Logged ' + x.name); };
   const eaten = P.fromPlan + P.extra;
   const copyYesterday = async () => {
     const prev = (plan || []).filter((x) => x.date === C.addDays(app.date, -1) && !x.deleted);
@@ -71,37 +71,71 @@ export function Plan() {
   </div>;
 }
 
+
+/** Amount control: type an exact amount or use − / +; switch between grams and the food's own unit (piece, cup…). */
+export function AmountEdit({ grams, perUnit, unit, onChange, label = '' }: any) {
+  const own = unit && unit !== 'g' && unit !== 'ml' && perUnit > 0, base = unit === 'ml' ? 'ml' : 'g';
+  const [mode, setMode] = useState(own ? 'u' : 'g');
+  const shown = mode === 'u' ? Math.round((grams / perUnit) * 100) / 100 : Math.round(grams);
+  const step = mode === 'u' ? 0.5 : grams >= 200 ? 25 : 10;
+  const set = (v: number) => { if (!isFinite(v) || v <= 0) return; onChange(mode === 'u' ? v * perUnit : v); };
+  return <div className="amted">
+    {label ? <div className="sb" style={{ fontSize: 14 }}>{label}</div> : null}
+    <div className="row" style={{ gap: 8 }}>
+      <button className="amb" aria-label="Less" onClick={() => set(Math.max(step, shown - step))}><Icon d={I.minus} size={18} /></button>
+      <input className="amin num" inputMode="decimal" value={String(shown)} aria-label={'Amount in ' + (mode === 'u' ? unit : base)} onChange={(e: any) => set(Number(String(e.target.value).replace(',', '.')))} />
+      <button className="amb" aria-label="More" onClick={() => set(shown + step)}><Icon d={I.plus} size={18} /></button>
+      {own ? <div className="amu">{[['g', base], ['u', unit + 's']].map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>{l}</button>)}</div> : <span className="lbl">{base}</span>}
+    </div>
+    {mode === 'u' ? <div className="lbl xs">= {Math.round(grams)} {base}</div> : null}
+  </div>;
+}
+const scaleTo = (x: any, grams: number) => { const k = grams / Number(x.grams || 1); const r = (v: any) => (v == null || v === '' ? null : Number(v) * k); return { grams, kcal: r(x.kcal), p: r(x.p), c: r(x.c), f: r(x.f), fib: r(x.fib) }; };
+const unitQty = (x: any, grams: number) => (x.unit === 'g' || x.unit === 'ml' ? grams : Math.round((grams / (Number(x.grams) / Number(x.qty || 1))) * 100) / 100);
+
 /** Tap a planned item: ate it, ate a different amount, skip, or remove. */
 function ItemSheet({ x, P, onClose, eat }: any) {
-  const app = useApp(), u = app.units; const [g, setG] = useState<number | null>(null);
+  const app = useApp(), u = app.units; const [pg, setPg] = useState<number | null>(null); const [ag, setAg] = useState<number | null>(null);
   if (!x) return null;
-  const d = P.ate(x), sk = x.status === 'skipped', grams = g ?? Number(x.grams), k = grams / Number(x.grams);
-  return <Sheet open={!!x} onClose={() => { setG(null); onClose(); }} title={x.name}>
+  const d = P.ate(x), sk = x.status === 'skipped', per = Number(x.grams) / Number(x.qty || 1);
+  const planG = pg ?? Number(x.grams), ateG = ag ?? (d ? Number(d.grams) : Number(x.grams));
+  const close = () => { setPg(null); setAg(null); onClose(); };
+  return <Sheet open={!!x} onClose={close} title={x.name}>
     <div className="col gap12">
-      <div className="lbl sm">{x.meal} · planned {qty(x.qty, x.unit)} · {C.fmtE(x.kcal, u)} {u.en}</div>
-      {!d ? <button className="btn" onClick={async () => { await eat(x); onClose(); }}><Icon d={I.check} size={18} />I ate it as planned</button> : <div className="pdone"><Icon d={I.check} size={16} />Logged {qty(d.qty, d.unit)} · {C.fmtE(d.kcal, u)} {u.en}</div>}
-      <div className="card col gap8" style={{ padding: 12 }}><div className="sb" style={{ fontSize: 14 }}>{d ? 'Change how much I ate' : 'I ate a different amount'}</div>
-        <div className="row" style={{ gap: 8 }}>{[0.5, 1.5, 2].map((m) => <button key={m} className={'chip s' + (Math.abs(k - m) < 0.01 ? ' on' : '')} onClick={() => setG(Number(x.grams) * m)}>{m === 0.5 ? 'Half' : m === 1.5 ? '1½×' : 'Double'}</button>)}<span className="f1" /><span className="num sb">{C.fmt0(grams)} {x.unit === 'ml' ? 'ml' : 'g'}</span></div>
-        <button className="btn2" onClick={async () => { if (d) { const unitQty = x.unit === 'g' || x.unit === 'ml' ? grams : Number(x.qty) * k; await app.save('diary', { ...d, qty: unitQty, grams, kcal: x.kcal * k, p: x.p * k, c: x.c * k, f: x.f * k, fib: x.fib == null || x.fib === '' ? null : x.fib * k }); app.toast('Updated ' + x.name); } else await eat(x, grams); setG(null); onClose(); }}>Save {C.fmtE(x.kcal * k, u)} {u.en}</button></div>
-      {d ? <button className="btn2" onClick={async () => { await app.remove('diary', d); await app.save('meal_plan', { ...x, status: 'planned' }); app.toast('Removed from your food log'); onClose(); }}>I didn’t eat it after all</button> : null}
-      <div className="row" style={{ gap: 8 }}>{!d ? <button className="btn2 f1" onClick={async () => { await app.save('meal_plan', { ...x, status: sk ? 'planned' : 'skipped' }); onClose(); }}>{sk ? 'Undo skip' : 'I skipped it'}</button> : null}<button className="btn2 f1" style={{ color: 'var(--red)' }} onClick={async () => { await app.remove('meal_plan', x); onClose(); }}>Remove from plan</button></div>
+      <div className="card col gap8" style={{ padding: 12 }}>
+        <AmountEdit label="Planned amount" grams={planG} perUnit={per} unit={x.unit} onChange={setPg} />
+        <button className="btn2" disabled={Math.abs(planG - Number(x.grams)) < 0.5} onClick={async () => { await app.save('meal_plan', { ...x, ...scaleTo(x, planG), qty: unitQty(x, planG) }); app.toast('Plan updated: ' + C.fmt0(planG) + ' g'); close(); }}>Save plan · {C.fmtE(scaleTo(x, planG).kcal || 0, u)} {u.en}</button>
+      </div>
+      {!d ? <button className="btn" onClick={async () => { await eat(x); close(); }}><Icon d={I.check} size={18} />I ate it as planned</button> : <div className="pdone"><Icon d={I.check} size={16} />Logged {qty(d.qty, d.unit)} · {C.fmtE(d.kcal, u)} {u.en}</div>}
+      <div className="card col gap8" style={{ padding: 12 }}>
+        <AmountEdit label={d ? 'Change how much I ate' : 'I ate a different amount'} grams={ateG} perUnit={per} unit={x.unit} onChange={setAg} />
+        <button className="btn2" onClick={async () => { const n = scaleTo(x, ateG); if (d) { await app.save('diary', { ...d, ...n, qty: unitQty(x, ateG) }); app.toast('Updated ' + x.name); } else await eat(x, ateG); close(); }}>Log {C.fmt0(ateG)} g · {C.fmtE(scaleTo(x, ateG).kcal || 0, u)} {u.en}</button>
+      </div>
+      {d ? <button className="btn2" onClick={async () => { await app.remove('diary', d); await app.save('meal_plan', { ...x, status: 'planned' }); app.toast('Removed from your food log'); close(); }}>I didn’t eat it after all</button> : null}
+      <div className="row" style={{ gap: 8 }}>{!d ? <button className="btn2 f1" onClick={async () => { await app.save('meal_plan', { ...x, status: sk ? 'planned' : 'skipped' }); close(); }}>{sk ? 'Undo skip' : 'I skipped it'}</button> : null}<button className="btn2 f1" style={{ color: 'var(--red)' }} onClick={async () => { await app.remove('meal_plan', x); close(); }}>Remove from plan</button></div>
     </div></Sheet>;
 }
 
 /** Add to plan: pick from the shared food library (favourites and recent first). */
 function PlanAdd({ meal, foods, onClose }: any) {
-  const app = useApp(), u = app.units; const [m, setM] = useState(''); const [q, setQ] = useState('');
+  const app = useApp(), u = app.units; const [m, setM] = useState(''); const [q, setQ] = useState(''); const [sel, setSel] = useState(''); const [g, setG] = useState(0);
   const cur = m || meal || 'Breakfast';
   const list = foods.filter((f: any) => !f.deleted && (!q || String(f.name).toLowerCase().includes(q.toLowerCase()))).sort((a: any, b: any) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || String(a.name).localeCompare(String(b.name))).slice(0, 8);
-  const por = (f: any) => { const g = Number(f.piece_g || f.serving_g || f.ref_qty || 100), n = C.portion(f, g); return { g, n, lab: f.piece_g ? '1 piece · ' + C.fmt0(g) + ' g' : C.fmt0(g) + ' ' + (f.ref_unit || 'g') }; };
-  return <Sheet open={!!meal} onClose={() => { setM(''); setQ(''); onClose(); }} title="Add to plan">
+  const def = (f: any) => Number(f.piece_g || f.serving_g || f.ref_qty || 100);
+  const add = async (f: any, grams: number) => { const n = C.portion(f, grams), piece = !!f.piece_g; await app.save('meal_plan', { date: app.date, meal: cur, food_id: f.id, name: f.name, qty: piece ? Math.round((grams / f.piece_g) * 100) / 100 : grams, unit: piece ? 'piece' : (f.ref_unit || 'g'), grams, ...n, status: 'planned' }); app.toast(f.name + ' added to ' + cur); setSel(''); };
+  return <Sheet open={!!meal} onClose={() => { setM(''); setQ(''); setSel(''); onClose(); }} title="Add to plan">
     <div className="col gap12">
       <Chips items={MEALS.filter((x) => x !== 'Other')} value={cur} onPick={setM} />
       <label className="srch"><Icon d={I.search} size={17} /><input value={q} placeholder="Search your food library" aria-label="Search your food library" onChange={(e: any) => setQ(e.target.value)} /></label>
-      <div className="lbl sm">Favourites and recent</div>
-      <div className="card list">{list.map((f: any) => { const p = por(f); return <div key={f.id} className="li" style={{ cursor: 'default' }}><div className="f1"><div className="sb">{f.name}{f.fav ? <span style={{ color: '#F59E0B' }}> ★</span> : null}</div><div className="lbl sm">{p.lab} · {C.fmtE(p.n.kcal, u)} {u.en}</div></div>
-        <button className="chip s" style={{ color: 'var(--acc)' }} onClick={async () => { await app.save('meal_plan', { date: app.date, meal: cur, food_id: f.id, name: f.name, qty: f.piece_g ? 1 : p.g, unit: f.piece_g ? 'piece' : (f.ref_unit || 'g'), grams: p.g, ...p.n, status: 'planned' }); app.toast(f.name + ' added to ' + cur); }}><Icon d={I.plus} size={14} />Add</button></div>; })}</div>
-      <div className="lbl sm">Tap Add again for a second portion. You can change amounts later; nothing goes in your food log until you confirm you ate it.</div>
+      <div className="lbl sm">Favourites and recent · tap a food to choose the amount</div>
+      <div className="card list">{list.map((f: any) => { const dg = def(f), n = C.portion(f, dg), open = sel === f.id;
+        return <div key={f.id} className={'paf' + (open ? ' on' : '')}>
+          <div className="li" style={{ cursor: 'pointer' }} onClick={() => { setSel(open ? '' : f.id); setG(dg); }}><div className="f1"><div className="sb">{f.name}{f.fav ? <span style={{ color: '#F59E0B' }}> ★</span> : null}</div><div className="lbl sm">{f.piece_g ? '1 piece · ' : ''}{C.fmt0(dg)} {f.ref_unit || 'g'} · {C.fmtE(n.kcal, u)} {u.en}</div></div>
+            {!open ? <button className="chip s" style={{ color: 'var(--acc)' }} onClick={(e: any) => { e.stopPropagation(); add(f, dg); }}><Icon d={I.plus} size={14} />Add</button> : null}</div>
+          {open ? <div className="pafx"><AmountEdit grams={g} perUnit={f.piece_g || 0} unit={f.piece_g ? 'piece' : (f.ref_unit || 'g')} onChange={setG} />
+            <button className="btn" onClick={() => add(f, g)}>Add {C.fmt0(g)} {f.ref_unit || 'g'} to {cur} · {C.fmtE(C.portion(f, g).kcal, u)} {u.en}</button></div> : null}
+        </div>; })}</div>
+      <div className="lbl sm">You can change a planned amount later by tapping it. Nothing goes in your food log until you tick it.</div>
     </div></Sheet>;
 }
 

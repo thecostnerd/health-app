@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'node:zlib';
-import * as HI from '../app/src/healthimport.ts';
+import * as HI from '../app/public/js/healthimport.js';   // compiled module: its own imports end in .js
 
 const rec = (type: string, src: string, s: string, e: string, v: string | number, unit = '') =>
   `  <Record type="${type}" sourceName="${src}" sourceVersion="1" unit="${unit}" creationDate="${e}" startDate="${s}" endDate="${e}" value="${v}"${type.includes('Sleep') ? '/>' : '>\n   <MetadataEntry key="x" value="y"/>\n  </Record>'}`;
@@ -83,4 +83,27 @@ test('lean body mass from the scale is kept as its own reading', async () => {
   const lean = rows.measures.find((m: any) => m.site === 'lean');
   assert.equal(lean.value, 61.9); assert.equal(lean.id, 'm-hk-P1-lean-20261120070000');
   for (const t of ['weights', 'measures']) for (const r of rows[t]) assert.match(r.id, /^[A-Za-z0-9-]{8,64}$/);
+});
+
+test('v0.10.1: heart rate in the export becomes stress scores (last 60 days only), baseline from the first 7 days', () => {
+  const p = HI.emptyParsed(), W2 = 'Jinky&apos;s Apple Watch', pad = (n: number) => String(n).padStart(2, '0');
+  const at = (daysAgo: number, h: number, m: number) => { const d = new Date(Date.now() - daysAgo * 864e5 + 8 * 3600e3); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(h) + ':' + pad(m) + ':00 +0800'; };
+  const line = (type: string, s: string, e: string, v: number, unit: string) => `<Record type="${type}" sourceName="${W2}" unit="${unit}" startDate="${s}" endDate="${e}" value="${v}">`;
+  for (let day = 12; day >= 1; day--) {
+    for (let h = 7; h < 23; h++) for (let m = 0; m < 60; m += 10) HI.addLine(p, line('HKQuantityTypeIdentifierHeartRate', at(day, h, m), at(day, h, m), h >= 9 && h < 17 ? 80 : 62, 'count/min'));
+    for (let h = 0; h < 6; h++) for (let m = 0; m < 60; m += 10) HI.addLine(p, line('HKQuantityTypeIdentifierHeartRate', at(day, h, m), at(day, h, m), 52, 'count/min'));
+    HI.addLine(p, line('HKQuantityTypeIdentifierRestingHeartRate', at(day, 7, 0), at(day, 7, 0), 58, 'count/min'));
+    HI.addLine(p, line('HKQuantityTypeIdentifierStepCount', at(day, 12, 0), at(day, 12, 30), 3000, 'count'));
+  }
+  HI.addLine(p, line('HKQuantityTypeIdentifierHeartRate', at(200, 10, 0), at(200, 10, 0), 90, 'count/min'));   // too old: not kept
+  assert.equal(p.rhr.length, 12); assert.ok(p.hr.every((r) => r.a > Date.now() - 62 * 864e5));
+  const rows = HI.buildRows(p, 'pid-1234', { weights: [], measures: [] }, { activity: false, sleep: false, body: false, heart: true });
+  assert.equal(rows.stress_daily.length, 12);
+  const scored = rows.stress_daily.filter((r: any) => r.score != null);
+  assert.equal(scored.length, 5);   // 12 days − 7 baseline days
+  assert.ok(scored.every((r: any) => r.base_rhr === 58 && r.blocks.length === 96 && r.blocks.includes('a') && r.source === 'apple_health' && r.id.startsWith('str-ahk-pid-1234-')));
+  // with earlier stress rows as the baseline, every imported day is scored
+  const seeded = HI.buildRows(p, 'pid-1234', { weights: [], measures: [], stress: Array.from({ length: 10 }, (_, i) => ({ date: '2026-01-' + pad(i + 1), rhr: 58, sleep_hr: 52 })) }, { activity: false, sleep: false, body: false, heart: true });
+  assert.equal(seeded.stress_daily.filter((r: any) => r.score != null).length, 12);
+  assert.equal(HI.buildRows(p, 'pid-1234', { weights: [], measures: [] }, { activity: true, sleep: false, body: false }).stress_daily.length, 0);
 });

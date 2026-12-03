@@ -1,6 +1,14 @@
-# Chichay — handoff (v0.10.0, 3 Dec 2026)
+# Chichay — handoff (v0.10.1, 3 Dec 2026)
 
 v0.10.0 was built in a second Claude account while the original was unavailable. This file says what changed and where, so the original account (or anyone) can continue. Start from this folder: it is the complete project.
+
+## v0.10.1 — released (mockups 18–21 approved)
+- **Fix: Trends tiles collapsed into one column** — the Me Daily targets card used class `.metg`, which the Trends grid already used. Renamed to `.metgc`.
+- **Trends opens with section tabs** — `ProgressTabs` added at the top of `screens/analytics.tsx`.
+- **Meal plan amounts** — `AmountEdit` in `screens/plan.tsx` (type or −/+, grams or the food's unit). ItemSheet: "Planned amount" + Save plan (scales kcal/macros), and "I ate a different amount" with the same control. PlanAdd: tap a food to choose the amount before adding.
+- **Logging streak** — `C.logStreak()` in `calc.ts` (one forgiven missed day per 7 logged; states fire/going/saved/out). `StreakArt`, pill `.cstreak` on the Calories card, `StreakSheet` with the last 14 days (`screens/home.tsx`).
+- **Watch & health** — `HeartRateCard` at the top of `screens/health.tsx` with steps for iPhone and Samsung + Garmin; import option `heart` (“Heart rate → stress scores, last 60 days”): `healthimport.ts` keeps `HeartRate` / `RestingHeartRate` records from the last `HR_DAYS` (60) days and `stressRows()` scores each day with `stressForDay` (ids `str-ahk-<pid>-<date>`, source `apple_health`); existing stress rows seed the baseline. Screens read one stress row per day with `C.pickDaily(rows, d, 'score')`.
+- **Fix: stray dot at the end of an empty calorie arc** — dash gap 100 → 1000 in `SmileArc` and `@keyframes arcDraw`.
 
 ## How to work on it
 - Edit TypeScript in `app/src/`, then `node tools/build.js` (writes `app/public/js`, bumps the offline cache). The build is byte-for-byte reproducible.
@@ -35,7 +43,7 @@ v0.10.0 was built in a second Claude account while the original was unavailable.
 
 ## Not done / to check
 - **First device test** of heart rate on both phones: does Garmin pass all-day heart rate to Health Connect (not only workouts)? Does the iPhone app get heart rate on the free signing?
-- Stress through the iPhone **Shortcut**: not supported (would need heart-rate samples and the same algorithm in `Code.gs`).
+- Stress through the iPhone **Shortcut**: not supported (would need heart-rate samples and the same algorithm in `Code.gs`). The Apple Health export import covers past days instead.
 - Stress in the Trends overview tiles and a stress Trends chart (only the Stress tab exists).
 - Planned items can't be edited in place beyond the amount presets (remove and re-add to change the food).
 - The profile picture screen still also has the theme picker from 0.9 (kept so nothing was removed; Appearance is the main place now).

@@ -5,6 +5,7 @@ import { useRange, RangeBar, bucket } from '../range.js';
 import { exportCSV } from './profile.js';
 import { LineChart } from './body.js';
 import * as C from '../calc.js';
+import { ProgressTabs } from './body.js';
 import { scoreAll } from '../sleepscore.js';
 
 export function Analytics() {
@@ -100,6 +101,7 @@ export function Analytics() {
   const detail: any = { nutrition: ['diary', 'Food log'], steps: ['activity', 'Steps details'], sleep: ['sleep', 'Sleep details'], body: ['weight', 'Weight details'], water: ['water', 'Water details'], waist: ['body', 'Body readings'] };
   const SC = ['#F26B3A', '#4C7CE8', '#1FA97A', '#7C3AED'];
   return <div className="col gap12">
+    <ProgressTabs />
     <RangeBar r={r} options={['7d', '14d', '30d', '90d', '6m', '1y']} />
     <div className="metg" role="tablist" aria-label="Metric">{MET.map(([k, l, ic, v, sub, bg, f]) => <button key={k} role="tab" aria-selected={tab === k} className={'met' + (tab === k ? ' on' : '')} style={{ background: bg }} onClick={() => setTab(k)}>
       <span className="metic"><Icon d={ic} size={15} /></span><span className="metn">{l}</span><span className="metv num">{v}</span><span className="mets">{sub}</span>

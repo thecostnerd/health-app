@@ -1,4 +1,4 @@
-# Chichay — v0.10.0, 3 Dec 2026
+# Chichay — v0.10.1, 3 Dec 2026
 
 A personal health and nutrition tracker for two profiles. It runs as a web app (PWA) and as installed apps: an iPhone app that reads Apple Health (Apple Watch) and an Android app that reads Health Connect (Garmin). The data lives in **your own Google Sheet**, reached through **your own Apps Script** backend. Everything here is free to run: no paid services, no API keys in the app.
 
@@ -14,6 +14,11 @@ tools/        ← build script, local dev server, Apps Script mock
 ```
 
 ---
+
+## Updating to v0.10.1
+- **From 0.10.0:** upload the new `app/public` (web app) and commit the project (installed apps). No backend change.
+- **From 0.9.x:** follow the 0.10.0 steps below first (the backend step is required).
+- **Past heart rate on iPhone:** Health app → your picture → Export All Health Data → save `export.zip` to Files. In Chichay: Me → Watch & health → Import Apple Health history → pick the file, keep **Heart rate → stress scores** ticked → Import. Up to 60 past days; the first 7 build your baseline.
 
 ## Updating to v0.10.0 (from 0.9.x)
 1. **Backend (required):** paste the new `backend/Code.gs` into Apps Script and save. Run **`setup`** once: it adds two new tabs (`stress_daily`, `meal_plan`) and a `plan_id` column on `diary`, keeping all your data. Then **Deploy → Manage deployments → Edit → Version: New version → Deploy**. The `/exec` link stays the same. Until this is done, meal plans and stress scores stay on the phone and the sync status says "waiting".
@@ -229,7 +234,7 @@ Then go to **Automation → + → App → Health (or any app you open daily) →
 | **Barcode scanning** | ✅ New in 0.7, tested | Camera → your library → Open Food Facts → or enter from the label (barcode saved). Our own EAN-13/UPC-A/EAN-8 reader runs on iPhone; Android Chrome uses its built-in one. Tested through a fake camera video in Chrome |
 | **Photo estimates** (Gemini free tier) | ✅ New in 0.7: tested with sample Gemini answers | Consent before every photo; review and edit grams; items that match your library use your library's numbers; saved as "AI estimate". Needs the free key (Phase 6, step 2) |
 | **Chichay Sleep Score** (v0.10) | ✅ New, tested | One score for Apple Watch and Garmin from data both send: Duration 45 (vs each person's sleep target, 8 h by default), Continuity 20, Regularity 20, Sleep stages 15. Bands Excellent 90+, Good 80–89, Fair 60–79, Poor <60. Sleep screen, Today badge, Trends Hours/Score |
-| **Chichay Stress Score** (v0.10) | ✅ New: code tested, **device not tested yet** | From heart rate, resting heart rate, steps and sleep times (Garmin doesn't share its own stress score or HRV with Health Connect, Apple has no stress score). Daytime 75% + overnight 25%, compared with your own last 30 days. Needs the installed app and 7 days of data. Not available through the iPhone Shortcut |
+| **Chichay Stress Score** (v0.10) | ✅ New: code tested, **device not tested yet** | From heart rate, resting heart rate, steps and sleep times (Garmin doesn't share its own stress score or HRV with Health Connect, Apple has no stress score). Daytime 75% + overnight 25%, compared with your own last 30 days. Needs the installed app (or, on iPhone, the Apple Health export import since v0.10.1) and 7 days of data. Not available through the iPhone Shortcut |
 | **Meal plan** (v0.10) | ✅ New, tested | Log tab → Meal plan. Plan from the shared food library, tick what you ate (logged automatically), Skip what you didn't, other amounts, "Also eaten" for unplanned food, copy the day before. Shows on the Calories card |
 | **Me redesign + Appearance** (v0.10) | ✅ New, tested | Grouped settings with current values, one Daily targets card; Appearance screen with 40 app colours (by family) and 28 calorie-arc colours |
 | **Reminder alerts** | ✅ New in 0.7 | Calendar file: tested. iPhone web app: Web Push through your Cloudflare Worker (encryption checked against the RFC 8291 example; real delivery needs the step 3 setup). Android app: on-phone alarms (tested with a stand-in plugin) |
@@ -252,9 +257,10 @@ Then go to **Automation → + → App → Health (or any app you open daily) →
 
 ## Tests (run in this build)
 - **v0.10:** `node --test --experimental-strip-types tests/scores.test.ts`: 8 pass (sleep score parts, curves, missing-stage sharing, per-person target, bands; stress baseline, rest vs tense day, walking/sleep not scored, block levels, raised sleeping heart rate)
-- **v0.10:** `node tests/e2e-v010.js`: 10 steps pass (steps totals with two rows per day, 365-column year chart, sleep score card, stress empty state, meal plan tick/skip/library, plan on the Calories card, Sheet rows with plan_id, Me rows, 40 + 28 colours)
-- `node --test tests/calc.test.ts` now 16 (adds the one-row-per-day rule), `tests/backend.test.js` 29 (adds stress_daily / meal_plan sync and validation), `tests/e2e.js` 25 steps (adds heart rate → stress through the Health Connect stand-in)
-- Not passing in this sandbox, same as in 0.9.1: `tests/e2e-phase6.js` (needs a live Open Food Facts lookup) and `tests/healthimport.test.ts` (its imports don't resolve under Node's type stripping)
+- **v0.10:** `node tests/e2e-v010.js`: 14 steps pass (steps totals with two rows per day, 365-column year chart, sleep score card, stress empty state, meal plan tick/skip/library, plan on the Calories card, Sheet rows with plan_id, Me rows, 40 + 28 colours; v0.10.1: Trends tabs and tile grid, planned amount 130 → 150 g, streak badge, Apple Health export with heart rate → stress scores synced)
+- **v0.10.1:** `node --test --experimental-strip-types tests/healthimport.test.ts`: 4 pass (now runs against the built module; adds heart rate → stress rows, 60-day limit, baseline seeding)
+- `node --test tests/calc.test.ts` now 17 (adds the one-row-per-day rule and the logging streak), `tests/backend.test.js` 29 (adds stress_daily / meal_plan sync and validation), `tests/e2e.js` 25 steps (adds heart rate → stress through the Health Connect stand-in)
+- Not passing in this sandbox, same as in 0.9.1: `tests/e2e-phase6.js` (needs a live Open Food Facts lookup)
 - `node --test --experimental-strip-types tests/calc.test.ts`: 15 pass (portion maths, recipes, Mifflin-St Jeor, floors, unit conversion)
 - `node --test tests/backend.test.js`: 20 pass (photo estimate with hidden key, checked JSON and model fallback; barcode lookup; reminder notifications due in Manila time across midnight, weekdays, start and end dates, tests, dead subscriptions; Shortcut code: adds a day, replaces on re-run, can do nothing else; setup, PIN hashing and lockout, profile isolation, shared food library, validation, avatar and saturated-fat checks, column migration, USDA proxy with hidden key and caching)
 - `node --test tests/online.test.mjs`: Open Food Facts parsing (kcal or kJ, salt → sodium, unknowns kept unknown)

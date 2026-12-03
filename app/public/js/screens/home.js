@@ -58,74 +58,141 @@ export function SmileArc({ pct, w = 320, h: ah = 34, sw = 16, arcKey = 'glow', t
         def[2] ? h("defs", null,
             h("linearGradient", { id: id, gradientUnits: "userSpaceOnUse", x1: x1, y1: "0", x2: x1 + (x2 - x1) * Math.max(p, 8) / 100, y2: "0" }, def[2].map((c, i, all) => h("stop", { key: i, offset: i / (all.length - 1), stopColor: c })))) : null,
         h("path", { d: d, fill: "none", stroke: track, strokeWidth: sw, strokeLinecap: "round", pathLength: 100 }),
-        plan != null ? h("path", { d: d, fill: "none", stroke: "#fff", strokeOpacity: 0.42, strokeWidth: sw, strokeLinecap: "round", pathLength: 100, strokeDasharray: Math.max(0, Math.min(100, plan)) + ' 100' }) : null,
-        h("path", { d: d, fill: "none", stroke: def[2] ? 'url(#' + id + ')' : def[3], strokeWidth: sw, strokeLinecap: "round", pathLength: 100, strokeDasharray: p + ' 100', className: "arcfill" }),
+        plan != null ? h("path", { d: d, fill: "none", stroke: "#fff", strokeOpacity: 0.42, strokeWidth: sw, strokeLinecap: "round", pathLength: 100, strokeDasharray: Math.max(0, Math.min(100, plan)) + ' 1000' }) : null,
+        h("path", { d: d, fill: "none", stroke: def[2] ? 'url(#' + id + ')' : def[3], strokeWidth: sw, strokeLinecap: "round", pathLength: 100, strokeDasharray: p + ' 1000', className: "arcfill" }),
         plan != null ? (() => { const t = Math.max(0, Math.min(100, plan)) / 100, ph = a - 2 * a * t, mx = cx - r * Math.sin(ph), my = cy + r * Math.cos(ph); return h("g", null,
             h("circle", { cx: mx, cy: my, r: sw / 2 + 3, fill: "#fff" }),
             h("circle", { cx: mx, cy: my, r: sw / 2 - 2.5, fill: "none", stroke: "#4F46E5", strokeWidth: 2.5 })); })() : null,
         over ? h("path", { d: d, fill: "none", stroke: "#F43F5E", strokeWidth: sw, strokeLinecap: "round", pathLength: 100, strokeDasharray: '0 94 6 100' }) : null);
 }
-export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, plan = null }) {
+export function StreakArt({ state, size = 30 }) {
+    const id = 'sk' + state;
+    const flame = (sc, c1, c2, c3) => h("g", { transform: `translate(15 30) scale(${sc}) translate(-15 -30)` },
+        h("path", { d: "M15 2 C19 9 26 13 26 21 C26 28 21 32 15 32 C9 32 4 28 4 21 C4 15 8 12 10 7 C11 11 13 12 14 12 C14 8 14 5 15 2z", fill: `url(#${id}a)` }),
+        h("path", { d: "M15 15 C17 19 21 21 21 25 C21 29 18 31 15 31 C12 31 9 29 9 25 C9 22 12 20 13 17 C14 19 15 19 15 15z", fill: `url(#${id}b)` }),
+        h("ellipse", { cx: "11", cy: "17", rx: "2", ry: "4", fill: "#fff", opacity: ".55", transform: "rotate(-20 11 17)" }),
+        h("defs", null,
+            h("linearGradient", { id: id + 'a', x1: "0", y1: "0", x2: "0", y2: "1" },
+                h("stop", { offset: "0", stopColor: c1 }),
+                h("stop", { offset: "1", stopColor: c2 })),
+            h("linearGradient", { id: id + 'b', x1: "0", y1: "0", x2: "0", y2: "1" },
+                h("stop", { offset: "0", stopColor: "#FFFBEB" }),
+                h("stop", { offset: "1", stopColor: c3 }))));
+    return h("svg", { width: size, height: size * 34 / 30, viewBox: "0 0 30 34", "aria-hidden": "true" },
+        state === 'fire' ? h(Fragment, null,
+            flame(1, '#FDE047', '#EA580C', '#FACC15'),
+            h("path", { d: "M3 6 l1.2 2.4 2.4 1.2-2.4 1.2L3 13l-1.2-2.2L-.6 9.6l2.4-1.2z", fill: "#FFF7AD", transform: "translate(1 0) scale(.7)" }),
+            h("circle", { cx: "27", cy: "9", r: "1.6", fill: "#FFF7AD" })) : null,
+        state === 'going' ? flame(0.78, '#FDBA74', '#F97316', '#FDE68A') : null,
+        state === 'saved' ? h(Fragment, null,
+            flame(0.86, '#FDBA74', '#EA580C', '#FDE68A'),
+            h("path", { d: "M22 18 l6 2.2 v4.4 c0 3.4-2.6 5.6-6 6.6-3.4-1-6-3.2-6-6.6v-4.4z", fill: "#38BDF8", stroke: "#fff", strokeWidth: "1.6" }),
+            h("path", { d: "M19.4 24.6 l1.8 1.8 3.4-3.6", stroke: "#fff", strokeWidth: "1.6", fill: "none", strokeLinecap: "round" })) : null,
+        state === 'out' ? h(Fragment, null,
+            h("path", { d: "M15 12 C18 16 23 18 23 23 C23 28 19 31 15 31 C11 31 7 28 7 23 C7 19 11 17 12 14 C13 16 14 16 15 12z", fill: "#94A3B8", opacity: ".85" }),
+            h("text", { x: "22", y: "10", fontSize: "8", fontWeight: "800", fill: "#CBD5E1", fontFamily: "Inter,sans-serif" }, "z"),
+            h("text", { x: "26", y: "5", fontSize: "6", fontWeight: "800", fill: "#CBD5E1", fontFamily: "Inter,sans-serif" }, "z")) : null);
+}
+export const STREAK_TXT = { fire: 'On fire', going: 'Keep going', saved: 'Kept with a skip', out: 'Start a streak' };
+export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, plan = null, streak = null }) {
     const app = useApp(), u = app.units, p = app.profile;
     const left = tg.kcal - tot.kcal, used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
     const status = tg.isDefault ? 'Default targets' : used > 1 ? 'Over budget' : used >= 0.9 ? 'Near budget' : 'On track';
     const style = p.cal_card || 'accent', light = style === 'peach';
     const hasPlan = !!(plan && plan.items.length);
-    return h("button", { className: 'calcard cs-' + style + (compact ? ' compact' : ''), onClick: onClick, "aria-label": 'Calories: ' + C.fmtE(Math.abs(left), u) + ' ' + u.en + (left >= 0 ? ' left' : ' over') + '. ' + status + '. Open diary' },
-        h(Art, { name: "silog", cls: "calart" }),
-        h("span", { className: "glare" }),
-        h("div", { className: "calt" },
-            h("div", { className: "ct" }, "Calories"),
-            h("div", { className: "cs" },
-                C.fmtE(tot.kcal, u),
-                " of ",
-                C.fmtE(tg.kcal, u),
+    const [sk, setSk] = useState(false);
+    return h(Fragment, null,
+        h("button", { className: 'calcard cs-' + style + (compact ? ' compact' : '') + (streak ? ' hasstk' : ''), onClick: onClick, "aria-label": 'Calories: ' + C.fmtE(Math.abs(left), u) + ' ' + u.en + (left >= 0 ? ' left' : ' over') + '. ' + status + '. Open diary' },
+            h(Art, { name: "silog", cls: "calart" }),
+            h("span", { className: "glare" }),
+            streak ? h("span", { className: 'cstreak st-' + streak.state, role: "button", tabIndex: 0, "aria-label": 'Logging streak: ' + streak.days + ' days. ' + STREAK_TXT[streak.state], onClick: (e) => { e.stopPropagation(); setSk(true); } },
+                h(StreakArt, { state: streak.state, size: 18 }),
+                h("b", { className: "num" }, streak.days),
+                streak.days === 1 ? 'day' : 'days') : null,
+            h("div", { className: "calt" },
+                h("div", { className: "ct" }, "Calories"),
+                h("div", { className: "cs" },
+                    C.fmtE(tot.kcal, u),
+                    " of ",
+                    C.fmtE(tg.kcal, u),
+                    " ",
+                    u.en,
+                    " eaten",
+                    tot.partial.kcal ? ' · some items missing energy' : '')),
+            h("div", { className: "calhead" },
+                h("div", { className: "cs" }, left >= 0 ? 'Remaining' : 'Over budget by'),
+                h("div", { className: "big num" },
+                    h(CountUp, { value: Math.abs(left), format: (v) => C.fmtE(v, u) }),
+                    " ",
+                    h("span", null, u.en)),
+                h("div", { className: 'gtag' + (used > 1 ? ' bad' : '') },
+                    h(Icon, { d: used > 1 ? I.alert : I.check, size: 13 }),
+                    status)),
+            h("div", { className: "arcw" },
+                h(SmileArc, { pct: used * 100, plan: hasPlan ? (plan.planned / tg.kcal) * 100 : null, arcKey: p.cal_arc || 'glow', track: light ? '#FFFFFF' : 'rgba(255,255,255,.25)' }),
+                h("div", { className: "arcends" },
+                    h("span", null, "0"),
+                    h("span", { className: "num" }, C.fmtE(tg.kcal, u)))),
+            hasPlan ? h("div", { className: "calplan", onClick: (e) => { e.stopPropagation(); app.nav('plan'); } },
+                h("span", { className: "cpdot" }),
+                h("b", null,
+                    "Plan ",
+                    C.fmtE(plan.planned, u)),
+                h("span", null,
+                    plan.done,
+                    " of ",
+                    plan.items.length,
+                    " eaten"),
+                plan.extra ? h("span", { className: "cpx" },
+                    "+",
+                    C.fmtE(plan.extra, u),
+                    " extra") : null,
+                h(Icon, { d: I.right, size: 14 })) : null,
+            h("div", { className: 'cstats' + (hasPlan ? ' c4' : '') },
+                h("div", null,
+                    h("b", { className: "num" }, C.fmtE(tg.kcal, u)),
+                    h("span", null, "budget")),
+                hasPlan ? h("div", null,
+                    h("b", { className: "num" }, C.fmtE(plan.planned, u)),
+                    h("span", null, "planned")) : null,
+                h("div", null,
+                    h("b", { className: "num" }, burned != null ? '+' + C.fmtE(burned, u) : '—'),
+                    h("span", null, "active")),
+                h("div", null,
+                    h("b", { className: "num" }, tot.kcal ? '−' + C.fmtE(tot.kcal, u) : '0'),
+                    h("span", null, "eaten")))),
+        streak ? h(StreakSheet, { open: sk, onClose: () => setSk(false), streak: streak }) : null);
+}
+function StreakSheet({ open, onClose, streak }) {
+    const app = useApp(), diary = useRows('diary', app.profileId) || [], has = new Set(diary.filter((x) => !x.deleted).map((x) => x.date));
+    const days = C.dateRange(C.addDays(C.today(), -13), C.today());
+    const msg = { fire: 'A week or more without a gap. Nice!', going: 'Log something every day to reach 7 and catch fire.', saved: 'You missed a day, but the streak was kept: one skip is allowed for every 7 days logged.', out: 'Log any food today to start a new streak.' };
+    return h(Sheet, { open: open, onClose: onClose, title: "Logging streak" },
+        h("div", { className: "col gap12", style: { alignItems: 'center', textAlign: 'center' } },
+            h(StreakArt, { state: streak.state, size: 64 }),
+            h("div", null,
+                h("span", { className: "num", style: { fontSize: 34, fontWeight: 800 } }, streak.days),
                 " ",
-                u.en,
-                " eaten",
-                tot.partial.kcal ? ' · some items missing energy' : '')),
-        h("div", { className: "calhead" },
-            h("div", { className: "cs" }, left >= 0 ? 'Remaining' : 'Over budget by'),
-            h("div", { className: "big num" },
-                h(CountUp, { value: Math.abs(left), format: (v) => C.fmtE(v, u) }),
-                " ",
-                h("span", null, u.en)),
-            h("div", { className: 'gtag' + (used > 1 ? ' bad' : '') },
-                h(Icon, { d: used > 1 ? I.alert : I.check, size: 13 }),
-                status)),
-        h("div", { className: "arcw" },
-            h(SmileArc, { pct: used * 100, plan: hasPlan ? (plan.planned / tg.kcal) * 100 : null, arcKey: p.cal_arc || 'glow', track: light ? '#FFFFFF' : 'rgba(255,255,255,.25)' }),
-            h("div", { className: "arcends" },
-                h("span", null, "0"),
-                h("span", { className: "num" }, C.fmtE(tg.kcal, u)))),
-        hasPlan ? h("div", { className: "calplan", onClick: (e) => { e.stopPropagation(); app.nav('plan'); } },
-            h("span", { className: "cpdot" }),
-            h("b", null,
-                "Plan ",
-                C.fmtE(plan.planned, u)),
-            h("span", null,
-                plan.done,
-                " of ",
-                plan.items.length,
-                " eaten"),
-            plan.extra ? h("span", { className: "cpx" },
-                "+",
-                C.fmtE(plan.extra, u),
-                " extra") : null,
-            h(Icon, { d: I.right, size: 14 })) : null,
-        h("div", { className: 'cstats' + (hasPlan ? ' c4' : '') },
-            h("div", null,
-                h("b", { className: "num" }, C.fmtE(tg.kcal, u)),
-                h("span", null, "budget")),
-            hasPlan ? h("div", null,
-                h("b", { className: "num" }, C.fmtE(plan.planned, u)),
-                h("span", null, "planned")) : null,
-            h("div", null,
-                h("b", { className: "num" }, burned != null ? '+' + C.fmtE(burned, u) : '—'),
-                h("span", null, "active")),
-            h("div", null,
-                h("b", { className: "num" }, tot.kcal ? '−' + C.fmtE(tot.kcal, u) : '0'),
-                h("span", null, "eaten"))));
+                h("span", { className: "lbl" },
+                    streak.days === 1 ? 'day' : 'days',
+                    " \u00B7 ",
+                    STREAK_TXT[streak.state])),
+            h("div", { className: "sm", style: { maxWidth: 300 } },
+                msg[streak.state],
+                !streak.today && streak.days ? ' Today isn’t logged yet.' : ''),
+            h("div", { className: "skrow" }, days.map((d) => { const k = has.has(d) ? 'ok' : streak.skips.includes(d) ? 'skip' : d === C.today() ? 'tdy' : 'miss'; return h("div", { key: d, className: "skd" },
+                h("i", { className: 'sk-' + k }, k === 'ok' ? '✓' : k === 'skip' ? '⛨' : ''),
+                h("span", null, C.fmtDay(d).slice(0, 1))); })),
+            h("div", { className: "row wrap lbl xs", style: { gap: 10, justifyContent: 'center' } },
+                h("span", null,
+                    h("i", { className: "skl sk-ok" }),
+                    "logged"),
+                h("span", null,
+                    h("i", { className: "skl sk-skip" }),
+                    "skip (forgiven)"),
+                h("span", null,
+                    h("i", { className: "skl sk-miss" }),
+                    "missed"))));
 }
 export const Hero = CalorieCard;
 export function MacroTiles({ tot, tg, onClick }) {
@@ -214,11 +281,9 @@ function useTileData() {
     const waterOn = (d) => (water || []).filter((w) => w.date === d).reduce((a, w) => a + Number(w.ml), 0);
     const kcal7 = d7.map((d) => { const items = diary.filter((x) => x.date === d); return items.length ? C.sumNut(items).kcal : null; });
     const scores = scoreAll(sleep || [], (d) => targetsOn(targets, d).sleep_min), sc = scores[app.date] || null, sc7 = d7.map((d) => (scores[d] ? scores[d].score : null));
-    const stOn = (d) => (stress || []).filter((s) => s.date === d && !s.deleted)[0] || null, st = stOn(app.date), st7 = d7.map((d) => { const x = stOn(d); return x && x.score !== '' && x.score != null ? Number(x.score) : null; });
-    let streak = 0;
-    for (let d = app.date; diary.some((x) => x.date === d); d = C.addDays(d, -1))
-        streak++;
-    return { steps, app, u, p, tg, diary, d7, actOn, act7, sl, sl7, sc, sc7, st, st7, wts, lastW, weekAgo, site, waterOn, kcal7, streak, num };
+    const stOn = (d) => C.pickDaily(stress, d, 'score'), st = stOn(app.date), st7 = d7.map((d) => { const x = stOn(d); return x && x.score !== '' && x.score != null ? Number(x.score) : null; });
+    const dset = new Set(diary.filter((x) => !x.deleted).map((x) => x.date)), stk = C.logStreak((d) => dset.has(d), app.date), streak = stk.days;
+    return { steps, app, u, p, tg, diary, d7, actOn, act7, sl, sl7, sc, sc7, st, st7, wts, lastW, weekAgo, site, waterOn, kcal7, streak, stk, num };
 }
 const hhmm = (iso) => { const t = Date.parse(String(iso)); return isNaN(t) ? '' : new Date(t).toTimeString().slice(0, 5); };
 const avgOf = (xs) => { const v = xs.filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
@@ -455,7 +520,7 @@ export function Home() {
     const remove = (k) => { setSel(''); save(items.filter((x) => x.k !== k)); };
     const add = (k, s) => { if (!items.some((x) => x.k === k))
         save(items.concat([{ k, s }])); app.toast(tdef(k).title + ' added'); };
-    const fixed = (k) => k === 'cal' ? h(CalorieCard, { tot: tot, tg: tg, burned: burned, plan: planDay(planRows, diary, app.date), onClick: () => !edit && app.nav('diary') }) : h(MacroTiles, { tot: tot, tg: tg, onClick: () => !edit && app.nav('diary') });
+    const fixed = (k) => k === 'cal' ? h(CalorieCard, { tot: tot, tg: tg, burned: burned, streak: D.stk, plan: planDay(planRows, diary, app.date), onClick: () => !edit && app.nav('diary') }) : h(MacroTiles, { tot: tot, tg: tg, onClick: () => !edit && app.nav('diary') });
     const groups = [];
     items.forEach((x) => { if (x.k === 'cal' || x.k === 'macros')
         groups.push({ fixed: x.k });

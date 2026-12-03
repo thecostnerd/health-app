@@ -12,7 +12,7 @@ export function StressScreen() {
   const app = useApp(), rows = useRows('stress_daily', app.profileId);
   const [info, setInfo] = useState(false);
   if (!rows) return null;
-  const by = (d: string) => rows.filter((r) => r.date === d && !r.deleted)[0] || null;
+  const by = (d: string) => C.pickDaily(rows, d, 'score');   // app and import can both give a day: newest wins
   const dates = rows.filter((r) => r.score != null && r.score !== '').map((r) => r.date).sort(), d = dates[dates.length - 1];
   const x = d ? by(d) : null;
   const avgIn = (from: string, to: string) => { const v = dates.filter((q) => q >= from && q <= to).map((q) => Number(by(q).score)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };

@@ -1,4 +1,5 @@
 import { planRows, type Reading } from './bodyreadings.js';
+import { stressForDay } from './stress.js';
 /**
  * Apple Health history import. Reads the export.zip (or export.xml) that the Health app makes with
  * "Export All Health Data", entirely on the phone, streaming so a large file never sits in memory at once.
@@ -12,7 +13,9 @@ import { planRows, type Reading } from './bodyreadings.js';
 
 export type Rec = { a: number; b: number; n: number; src: string; off: number };
 export type SleepRec = { a: number; b: number; v: string; src: string; off: number };
-export type Parsed = { steps: Rec[]; active: Rec[]; dist: Rec[]; exercise: Rec[]; sleep: SleepRec[]; weight: Rec[]; fat: Rec[]; lean: Rec[]; waist: Rec[]; first: string; last: string; records: number };
+export type Parsed = { steps: Rec[]; active: Rec[]; dist: Rec[]; exercise: Rec[]; sleep: SleepRec[]; weight: Rec[]; fat: Rec[]; lean: Rec[]; waist: Rec[]; hr: Rec[]; rhr: Rec[]; first: string; last: string; records: number };
+/** Heart rate is only kept for the last HR_DAYS days (it's the bulkiest record type); enough for stress scores and their 30-day baseline. */
+export const HR_DAYS = 60;
 
 const T: Record<string, keyof Parsed> = {
   HKQuantityTypeIdentifierStepCount: 'steps',
@@ -24,6 +27,8 @@ const T: Record<string, keyof Parsed> = {
   HKQuantityTypeIdentifierBodyFatPercentage: 'fat',
   HKQuantityTypeIdentifierLeanBodyMass: 'lean',
   HKQuantityTypeIdentifierWaistCircumference: 'waist',
+  HKQuantityTypeIdentifierHeartRate: 'hr',
+  HKQuantityTypeIdentifierRestingHeartRate: 'rhr',
 };
 
 /** "2024-03-05 07:15:00 +0800" → ms and the offset in minutes. */
@@ -40,16 +45,17 @@ const nextDay = (d: string) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCD
 const attr = (line: string, name: string) => { const i = line.indexOf(' ' + name + '="'); if (i < 0) return ''; const j = line.indexOf('"', i + name.length + 3); return line.slice(i + name.length + 3, j); };
 const unesc = (s: string) => s.replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 
-export function emptyParsed(): Parsed { return { steps: [], active: [], dist: [], exercise: [], sleep: [], weight: [], fat: [], lean: [], waist: [], first: '', last: '', records: 0 }; }
+export function emptyParsed(): Parsed { return { steps: [], active: [], dist: [], exercise: [], sleep: [], weight: [], fat: [], lean: [], waist: [], hr: [], rhr: [], first: '', last: '', records: 0 }; }
 
 /** Adds one <Record …> line to the parsed set. Values are converted to: steps, kcal, metres, minutes, kg, %, cm. */
-export function addLine(p: Parsed, line: string, from = '') {
+export function addLine(p: Parsed, line: string, from = '', now = Date.now()) {
   if (line.indexOf('<Record ') < 0) return;
   const type = attr(line, 'type'), k = T[type];
   if (!k) return;
   const a = parseHkDate(attr(line, 'startDate')), b = parseHkDate(attr(line, 'endDate'));
   if (!a || !b) return;
   if (from && localDay(b.ms, b.off) < from) return;
+  if ((k === 'hr' || k === 'rhr') && a.ms < now - (HR_DAYS + 1) * 864e5) return;
   const src = unesc(attr(line, 'sourceName')), raw = attr(line, 'value'), unit = attr(line, 'unit');
   p.records++;
   const d = localDay(a.ms, a.off); if (!p.first || d < p.first) p.first = d; if (!p.last || d > p.last) p.last = d;
@@ -188,8 +194,9 @@ export async function readExport(file: Blob & { name?: string }, from = '', onPr
 
 /** Turns parsed records into rows for Chichay's tables. Scale readings become one row per weigh-in (same ids as the
  *  Shortcut sends), deleted readings stay deleted, and the one-per-day rows made by v0.8.3's import are retired. */
-export function buildRows(p: Parsed, pid: string, raw: { weights: any[]; measures: any[] }, pick: { activity: boolean; sleep: boolean; body: boolean }) {
-  const t = new Date().toISOString(), rows: Record<string, any[]> = { activity_daily: [], sleep_daily: [], weights: [], measures: [] };
+export function buildRows(p: Parsed, pid: string, raw: { weights: any[]; measures: any[]; stress?: any[] }, pick: { activity: boolean; sleep: boolean; body: boolean; heart?: boolean }) {
+  const t = new Date().toISOString(), rows: Record<string, any[]> = { activity_daily: [], sleep_daily: [], weights: [], measures: [], stress_daily: [] };
+  if (pick.heart) rows.stress_daily = stressRows(p, pid, raw.stress || [], t);
   if (pick.activity) {
     const st = dailyTotals(p.steps), ac = dailyTotals(p.active), di = dailyTotals(p.dist), ex = dailyTotals(p.exercise);
     const days = new Set([...Object.keys(st), ...Object.keys(ac), ...Object.keys(di), ...Object.keys(ex)]);
@@ -215,4 +222,27 @@ export function buildRows(p: Parsed, pid: string, raw: { weights: any[]; measure
     Object.keys(wa).forEach((d) => { const id = 'm-ahk-' + pid + '-waist-' + d; if (manualWaist.has(d) || (byId[id] && byId[id].deleted)) return; rows.measures.push({ id, date: d, site: 'waist', value: Math.round(wa[d] * 10) / 10 }); });
   }
   return Object.assign(rows, { skippedDeleted, skippedManual }) as any;
+}
+
+
+/** Chichay Stress Score for each imported day with heart rate (last HR_DAYS days), same method as the installed apps.
+ *  Earlier stress rows (any source) seed the 30-day baseline, so the first imported days can be scored too. */
+export function stressRows(p: Parsed, pid: string, existing: any[], t: string) {
+  if (!p.hr.length) return [];
+  const byDay: Record<string, { t: number; bpm: number }[]> = {}, offOf: Record<string, number> = {};
+  p.hr.forEach((r) => { const d = localDay(r.a, r.off); (byDay[d] = byDay[d] || []).push({ t: r.a, bpm: r.n }); offOf[d] = r.off; });
+  const rhr = lastOfDay(p.rhr), nights = nightlySleep(p.sleep);
+  const spans: [number, number][] = Object.values(nights).map((n) => [Date.parse(n.bed), Date.parse(n.wake)] as [number, number]);
+  const hist: Record<string, { rhr: number | null; sleep_hr: number | null }> = {};
+  existing.filter((r) => !r.deleted).forEach((r) => { const v = (x: any) => (x == null || x === '' || isNaN(Number(x)) ? null : Number(x)); hist[r.date] = { rhr: v(r.rhr), sleep_hr: v(r.sleep_hr) }; });
+  const out: any[] = [];
+  Object.keys(byDay).sort().forEach((d) => {
+    const off = offOf[d], t0 = Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - off * 60000, t1 = t0 + 864e5;
+    const steps = p.steps.filter((r) => r.b > t0 && r.a < t1).map((r) => ({ s: r.a, e: r.b, n: r.n }));
+    const history = Object.keys(hist).filter((k) => k < d).sort().slice(-30).map((k) => hist[k]);
+    const row = stressForDay(d, t0, byDay[d].filter((x) => x.bpm > 25 && x.bpm < 230), steps, spans.filter(([b, w]) => w > t0 - 864e5 && b < t1), rhr[d] != null ? rhr[d] : null, history);
+    hist[d] = { rhr: row.rhr, sleep_hr: row.sleep_hr };
+    out.push({ id: 'str-ahk-' + pid + '-' + d, source: 'apple_health', ...row, synced_at: t });
+  });
+  return out;
 }

@@ -66,6 +66,36 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
   await page.click('button[aria-label="Calamansi theme"]'); await page.waitForFunction(() => document.body.className.includes('g-calamansi'));
   await page.click('button[aria-label="Rainbow arc"]');
   log('Me: every setting row present; Appearance has 40 app colours and 28 arc colours; Calamansi applied');
+  // v0.10.1: Trends opens with section tabs; tiles in a 3-column grid
+  await page.click('nav >> text=Trends'); await page.waitForSelector('button[role=tab]:has-text("Stress")');
+  const xs = await page.$$eval('.metg .met', (els) => els.slice(0, 3).map((e) => Math.round(e.getBoundingClientRect().left)));
+  assert.ok(xs[0] < xs[1] && xs[1] < xs[2], 'tiles side by side ' + xs);
+  await page.click('button[role=tab]:has-text("Steps")'); await page.waitForSelector('text=Total steps');
+  log('Trends: section tabs on the first screen (Steps opens the Steps screen); tiles side by side ' + xs.join(' / '));
+  // v0.10.1: planned amount
+  await page.click('nav >> text=Log'); await page.click('.lsw button:has-text("Meal plan")');
+  await page.click('.pmeal:has(b:has-text("Dinner")) .pmadd'); await page.click('.paf:has-text("Chicken adobo E2E") .li'); await page.fill('.pafx .amin', '130');
+  await page.click('.pafx button.btn'); await page.keyboard.press('Escape');
+  await page.waitForSelector('.pmeal:has(b:has-text("Dinner")) .prow:has-text("130 g")');
+  await page.click('.pmeal:has(b:has-text("Dinner")) .prow .pbody'); await page.fill('.amted >> nth=0 >> .amin', '150'); await page.click('button:has-text("Save plan")');
+  await page.waitForSelector('.pmeal:has(b:has-text("Dinner")) .prow:has-text("150 g")'); await page.waitForSelector('.pmeal:has(b:has-text("Dinner")) .pkc:has-text("315")');
+  log('Meal plan: added adobo at 130 g, then changed the plan to 150 g (315 kcal)');
+  // v0.10.1: logging streak on the Calories card
+  await page.click('nav >> text=Today'); await page.waitForSelector('.cstreak:has-text("1")'); await page.click('.cstreak'); await page.waitForSelector('text=Logging streak'); await page.keyboard.press('Escape');
+  log('Calories card shows the logging streak badge; tapping it opens the last 14 days');
+  // v0.10.1: Apple Health export with heart rate → stress scores
+  const pad = (n) => String(n).padStart(2, '0'), at = (daysAgo, h, m) => { const d = new Date(Date.now() - daysAgo * 864e5); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(h) + ':' + pad(m) + ':00 ' + (() => { const o = -d.getTimezoneOffset(); return (o >= 0 ? '+' : '-') + pad(Math.floor(Math.abs(o) / 60)) + pad(Math.abs(o) % 60); })(); };
+  let xml = '<?xml version="1.0"?>\n<HealthData>\n';
+  const rec = (t, s, e, v, u) => `<Record type="${t}" sourceName="Vee’s Apple Watch" unit="${u}" startDate="${s}" endDate="${e}" value="${v}"/>\n`;
+  for (let day = 10; day >= 1; day--) { for (let h = 7; h < 23; h++) for (let m = 0; m < 60; m += 10) xml += rec('HKQuantityTypeIdentifierHeartRate', at(day, h, m), at(day, h, m), h >= 9 && h < 17 ? 78 : 63, 'count/min'); xml += rec('HKQuantityTypeIdentifierRestingHeartRate', at(day, 7, 0), at(day, 7, 0), 58, 'count/min'); }
+  xml += '</HealthData>\n'; require('fs').writeFileSync('/tmp/export.xml', xml);
+  await page.click('nav >> text=Me'); await page.click('.megr button:has-text("Watch & health")'); await page.waitForSelector('text=Heart rate for the stress score');
+  await page.click('button:has-text("Set up import")'); await page.setInputFiles('input[type=file][accept*=".zip"]', '/tmp/export.xml');
+  await page.click('button.btn:has-text("Import")'); await page.waitForSelector('.okbox:has-text("heart rate on 10 days (3 stress scores")', { timeout: 30000 });
+  await synced(); const sh2 = await sheets(); const sc2 = sh2.stress_daily.slice(1).filter((r) => r[sh2.stress_daily[0].indexOf('source')] === 'apple_health');
+  assert.equal(sc2.length, 10);
+  await page.click('nav >> text=Trends'); await page.click('button[role=tab]:has-text("Stress")'); await page.waitForSelector('text=Chichay Stress');
+  log('Apple Health export with 10 days of heart rate: 10 stress days synced, 3 scored (7 build the baseline), Stress screen shows the score');
   assert.deepEqual(errors, []); log('no script errors');
   console.log('V0.10 E2E PASSED'); await browser.close();
 })().catch(async (e) => { console.error('V0.10 E2E FAILED:', e.message); process.exit(1); });

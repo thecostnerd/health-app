@@ -163,3 +163,18 @@ export function pickDaily(rows: any[] | null | undefined, date: string, field: s
   return best;
 }
 export function dailyValue(rows: any[] | null | undefined, date: string, field: string): number | null { const r = pickDaily(rows, date, field); return r ? Number(r[field]) : null; }
+
+/** Logging streak (v0.10.1): days in a row with at least one food entry. Today counts once logged; until then
+ *  the streak from yesterday stays alive. One missed day is forgiven for every 7 logged days (min. 1), as long as the day
+ *  before it was logged. state: fire (7+ days, no skip in the last 7), going (1–6), saved (a skip used in the last 7 days), out. */
+export function logStreak(logged: (d: string) => boolean, today: string) {
+  let d = logged(today) ? today : addDays(today, -1), days = 0, skipsUsed = 0; const skips: string[] = [];
+  for (let guard = 0; guard < 3660; guard++) {
+    if (logged(d)) { days++; d = addDays(d, -1); continue; }
+    if (skipsUsed < 1 + Math.floor(days / 7) && logged(addDays(d, -1)) && (days > 0 || d >= addDays(today, -1))) { skipsUsed++; skips.push(d); d = addDays(d, -1); continue; }
+    break;
+  }
+  const recentSkip = skips.some((s) => s >= addDays(today, -6));
+  const state = days === 0 ? 'out' : recentSkip ? 'saved' : days >= 7 ? 'fire' : 'going';
+  return { days, skips, state, today: logged(today) };
+}

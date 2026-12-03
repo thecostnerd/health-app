@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.1 — 3 Dec 2026
+- **Fixed: Trends tiles squeezed into one narrow column.** A style name added for the Me redesign clashed with the Trends grid.
+- **Trends opens with the section tabs** (Overview · Weight · Body · Steps · Sleep · Stress), so Steps, Sleep and the rest are one tap away.
+- **Meal plan: exact amounts.** Tap a planned item → Planned amount: type it or use − / +, in grams or the food's own unit (cups, pieces); calories update. When adding, tap a food to set the amount first. "I ate a different amount" takes any exact amount too.
+- **Logging streak on the Calories card**, above the silog plate. Its picture shows how it's going: on fire (7+ days), keep going (1–6), kept with a skip (one missed day forgiven per 7 days logged), or start a streak. Tap it for the last 14 days.
+- **Heart rate from the Apple Health export → stress scores.** Import Apple Health history has a new "Heart rate → stress scores" option (last 60 days), so an iPhone can fill in past stress days without the installed app. Watch & health has a new card with the steps for iPhone and for Samsung + Garmin.
+- When the installed app and the import both give a stress score for a day, the newest is used.
+- Fixed: a stray dot at the end of the calorie arc when nothing was eaten yet.
+- The Apple Health import test runs again (it imports the built module).
+- No backend change since 0.10.0 (if you haven't done 0.10.0's `Code.gs` + `setup` step yet, do that).
+
 ## 0.10.0 — 3 Dec 2026
 - **Chichay Sleep Score:** one 0–100 score for Apple Watch and Garmin nights, using only data both send. Duration 45 (time asleep vs each person's sleep target in Targets, default 8 h; 0 at 4 h), Continuity 20 (awake after falling asleep: full to 10 min, 0 at 70), Regularity 20 (middle of the night vs the previous 13 nights: full within 15 min, 0 at 90), Sleep stages 15 (deep 13–23 %, REM 20–25 %). Missing parts are shared out; shown parts add up to the score. Sleep screen card with 7- and 30-day averages, 30-night chart and an explanation; score badge on the Today Sleep tile; Hours / Score switch on Trends → Sleep.
 - **Chichay Stress Score:** 0–100 from heart rate, resting heart rate, steps and sleep times. 15-minute blocks while still and awake are compared with your usual resting heart rate (+8 bpm = 25 … +32 = 100); daytime 75 %, raised sleeping heart rate 25 %; baseline = your previous 30 days (7 needed). New Stress tab and Today tile. The installed apps now read heart rate and resting heart rate (asked once on the next Sync now). New Sheet tab `stress_daily`.

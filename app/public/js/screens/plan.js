@@ -29,7 +29,7 @@ export function Plan() {
     if (!plan || !diary || !targets)
         return null;
     const tg = targetsOn(targets, app.date), P = planDay(plan, diary, app.date), en = (v) => C.fmtE(v, u);
-    const eat = async (x, grams) => { const k = grams ? grams / Number(x.grams) : 1; await app.save('diary', { date: x.date, meal: x.meal, name: x.name, food_id: x.food_id, qty: grams ? (x.unit === 'g' || x.unit === 'ml' ? grams : Number(x.qty) * k) : x.qty, unit: x.unit, grams: grams || x.grams, kcal: x.kcal * k, p: x.p * k, c: x.c * k, f: x.f * k, fib: x.fib == null || x.fib === '' ? null : x.fib * k, origin: 'plan', plan_id: x.id, logged_at: new Date().toISOString() }); await app.save('meal_plan', { ...x, status: 'eaten' }); app.toast('Logged ' + x.name); };
+    const eat = async (x, grams) => { const k = grams ? grams / Number(x.grams) : 1; await app.save('diary', { date: x.date, meal: x.meal, name: x.name, food_id: x.food_id, qty: grams ? unitQty(x, grams) : x.qty, unit: x.unit, grams: grams || x.grams, kcal: x.kcal * k, p: x.p * k, c: x.c * k, f: x.f * k, fib: x.fib == null || x.fib === '' ? null : x.fib * k, origin: 'plan', plan_id: x.id, logged_at: new Date().toISOString() }); await app.save('meal_plan', { ...x, status: 'eaten' }); app.toast('Logged ' + x.name); };
     const eaten = P.fromPlan + P.extra;
     const copyYesterday = async () => {
         const prev = (plan || []).filter((x) => x.date === C.addDays(app.date, -1) && !x.deleted);
@@ -128,23 +128,49 @@ export function Plan() {
         h(PlanAdd, { meal: add, foods: foods || [], onClose: () => setAdd('') }),
         h(ItemSheet, { x: opt, P: P, onClose: () => setOpt(null), eat: eat }));
 }
+export function AmountEdit({ grams, perUnit, unit, onChange, label = '' }) {
+    const own = unit && unit !== 'g' && unit !== 'ml' && perUnit > 0, base = unit === 'ml' ? 'ml' : 'g';
+    const [mode, setMode] = useState(own ? 'u' : 'g');
+    const shown = mode === 'u' ? Math.round((grams / perUnit) * 100) / 100 : Math.round(grams);
+    const step = mode === 'u' ? 0.5 : grams >= 200 ? 25 : 10;
+    const set = (v) => { if (!isFinite(v) || v <= 0)
+        return; onChange(mode === 'u' ? v * perUnit : v); };
+    return h("div", { className: "amted" },
+        label ? h("div", { className: "sb", style: { fontSize: 14 } }, label) : null,
+        h("div", { className: "row", style: { gap: 8 } },
+            h("button", { className: "amb", "aria-label": "Less", onClick: () => set(Math.max(step, shown - step)) },
+                h(Icon, { d: I.minus, size: 18 })),
+            h("input", { className: "amin num", inputMode: "decimal", value: String(shown), "aria-label": 'Amount in ' + (mode === 'u' ? unit : base), onChange: (e) => set(Number(String(e.target.value).replace(',', '.'))) }),
+            h("button", { className: "amb", "aria-label": "More", onClick: () => set(shown + step) },
+                h(Icon, { d: I.plus, size: 18 })),
+            own ? h("div", { className: "amu" }, [['g', base], ['u', unit + 's']].map(([k, l]) => h("button", { key: k, className: mode === k ? 'on' : '', onClick: () => setMode(k) }, l))) : h("span", { className: "lbl" }, base)),
+        mode === 'u' ? h("div", { className: "lbl xs" },
+            "= ",
+            Math.round(grams),
+            " ",
+            base) : null);
+}
+const scaleTo = (x, grams) => { const k = grams / Number(x.grams || 1); const r = (v) => (v == null || v === '' ? null : Number(v) * k); return { grams, kcal: r(x.kcal), p: r(x.p), c: r(x.c), f: r(x.f), fib: r(x.fib) }; };
+const unitQty = (x, grams) => (x.unit === 'g' || x.unit === 'ml' ? grams : Math.round((grams / (Number(x.grams) / Number(x.qty || 1))) * 100) / 100);
 function ItemSheet({ x, P, onClose, eat }) {
     const app = useApp(), u = app.units;
-    const [g, setG] = useState(null);
+    const [pg, setPg] = useState(null);
+    const [ag, setAg] = useState(null);
     if (!x)
         return null;
-    const d = P.ate(x), sk = x.status === 'skipped', grams = g ?? Number(x.grams), k = grams / Number(x.grams);
-    return h(Sheet, { open: !!x, onClose: () => { setG(null); onClose(); }, title: x.name },
+    const d = P.ate(x), sk = x.status === 'skipped', per = Number(x.grams) / Number(x.qty || 1);
+    const planG = pg ?? Number(x.grams), ateG = ag ?? (d ? Number(d.grams) : Number(x.grams));
+    const close = () => { setPg(null); setAg(null); onClose(); };
+    return h(Sheet, { open: !!x, onClose: close, title: x.name },
         h("div", { className: "col gap12" },
-            h("div", { className: "lbl sm" },
-                x.meal,
-                " \u00B7 planned ",
-                qty(x.qty, x.unit),
-                " \u00B7 ",
-                C.fmtE(x.kcal, u),
-                " ",
-                u.en),
-            !d ? h("button", { className: "btn", onClick: async () => { await eat(x); onClose(); } },
+            h("div", { className: "card col gap8", style: { padding: 12 } },
+                h(AmountEdit, { label: "Planned amount", grams: planG, perUnit: per, unit: x.unit, onChange: setPg }),
+                h("button", { className: "btn2", disabled: Math.abs(planG - Number(x.grams)) < 0.5, onClick: async () => { await app.save('meal_plan', { ...x, ...scaleTo(x, planG), qty: unitQty(x, planG) }); app.toast('Plan updated: ' + C.fmt0(planG) + ' g'); close(); } },
+                    "Save plan \u00B7 ",
+                    C.fmtE(scaleTo(x, planG).kcal || 0, u),
+                    " ",
+                    u.en)),
+            !d ? h("button", { className: "btn", onClick: async () => { await eat(x); close(); } },
                 h(Icon, { d: I.check, size: 18 }),
                 "I ate it as planned") : h("div", { className: "pdone" },
                 h(Icon, { d: I.check, size: 16 }),
@@ -155,60 +181,74 @@ function ItemSheet({ x, P, onClose, eat }) {
                 " ",
                 u.en),
             h("div", { className: "card col gap8", style: { padding: 12 } },
-                h("div", { className: "sb", style: { fontSize: 14 } }, d ? 'Change how much I ate' : 'I ate a different amount'),
-                h("div", { className: "row", style: { gap: 8 } },
-                    [0.5, 1.5, 2].map((m) => h("button", { key: m, className: 'chip s' + (Math.abs(k - m) < 0.01 ? ' on' : ''), onClick: () => setG(Number(x.grams) * m) }, m === 0.5 ? 'Half' : m === 1.5 ? '1½×' : 'Double')),
-                    h("span", { className: "f1" }),
-                    h("span", { className: "num sb" },
-                        C.fmt0(grams),
-                        " ",
-                        x.unit === 'ml' ? 'ml' : 'g')),
-                h("button", { className: "btn2", onClick: async () => { if (d) {
-                        const unitQty = x.unit === 'g' || x.unit === 'ml' ? grams : Number(x.qty) * k;
-                        await app.save('diary', { ...d, qty: unitQty, grams, kcal: x.kcal * k, p: x.p * k, c: x.c * k, f: x.f * k, fib: x.fib == null || x.fib === '' ? null : x.fib * k });
+                h(AmountEdit, { label: d ? 'Change how much I ate' : 'I ate a different amount', grams: ateG, perUnit: per, unit: x.unit, onChange: setAg }),
+                h("button", { className: "btn2", onClick: async () => { const n = scaleTo(x, ateG); if (d) {
+                        await app.save('diary', { ...d, ...n, qty: unitQty(x, ateG) });
                         app.toast('Updated ' + x.name);
                     }
                     else
-                        await eat(x, grams); setG(null); onClose(); } },
-                    "Save ",
-                    C.fmtE(x.kcal * k, u),
+                        await eat(x, ateG); close(); } },
+                    "Log ",
+                    C.fmt0(ateG),
+                    " g \u00B7 ",
+                    C.fmtE(scaleTo(x, ateG).kcal || 0, u),
                     " ",
                     u.en)),
-            d ? h("button", { className: "btn2", onClick: async () => { await app.remove('diary', d); await app.save('meal_plan', { ...x, status: 'planned' }); app.toast('Removed from your food log'); onClose(); } }, "I didn\u2019t eat it after all") : null,
+            d ? h("button", { className: "btn2", onClick: async () => { await app.remove('diary', d); await app.save('meal_plan', { ...x, status: 'planned' }); app.toast('Removed from your food log'); close(); } }, "I didn\u2019t eat it after all") : null,
             h("div", { className: "row", style: { gap: 8 } },
-                !d ? h("button", { className: "btn2 f1", onClick: async () => { await app.save('meal_plan', { ...x, status: sk ? 'planned' : 'skipped' }); onClose(); } }, sk ? 'Undo skip' : 'I skipped it') : null,
-                h("button", { className: "btn2 f1", style: { color: 'var(--red)' }, onClick: async () => { await app.remove('meal_plan', x); onClose(); } }, "Remove from plan"))));
+                !d ? h("button", { className: "btn2 f1", onClick: async () => { await app.save('meal_plan', { ...x, status: sk ? 'planned' : 'skipped' }); close(); } }, sk ? 'Undo skip' : 'I skipped it') : null,
+                h("button", { className: "btn2 f1", style: { color: 'var(--red)' }, onClick: async () => { await app.remove('meal_plan', x); close(); } }, "Remove from plan"))));
 }
 function PlanAdd({ meal, foods, onClose }) {
     const app = useApp(), u = app.units;
     const [m, setM] = useState('');
     const [q, setQ] = useState('');
+    const [sel, setSel] = useState('');
+    const [g, setG] = useState(0);
     const cur = m || meal || 'Breakfast';
     const list = foods.filter((f) => !f.deleted && (!q || String(f.name).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0) || String(a.name).localeCompare(String(b.name))).slice(0, 8);
-    const por = (f) => { const g = Number(f.piece_g || f.serving_g || f.ref_qty || 100), n = C.portion(f, g); return { g, n, lab: f.piece_g ? '1 piece · ' + C.fmt0(g) + ' g' : C.fmt0(g) + ' ' + (f.ref_unit || 'g') }; };
-    return h(Sheet, { open: !!meal, onClose: () => { setM(''); setQ(''); onClose(); }, title: "Add to plan" },
+    const def = (f) => Number(f.piece_g || f.serving_g || f.ref_qty || 100);
+    const add = async (f, grams) => { const n = C.portion(f, grams), piece = !!f.piece_g; await app.save('meal_plan', { date: app.date, meal: cur, food_id: f.id, name: f.name, qty: piece ? Math.round((grams / f.piece_g) * 100) / 100 : grams, unit: piece ? 'piece' : (f.ref_unit || 'g'), grams, ...n, status: 'planned' }); app.toast(f.name + ' added to ' + cur); setSel(''); };
+    return h(Sheet, { open: !!meal, onClose: () => { setM(''); setQ(''); setSel(''); onClose(); }, title: "Add to plan" },
         h("div", { className: "col gap12" },
             h(Chips, { items: MEALS.filter((x) => x !== 'Other'), value: cur, onPick: setM }),
             h("label", { className: "srch" },
                 h(Icon, { d: I.search, size: 17 }),
                 h("input", { value: q, placeholder: "Search your food library", "aria-label": "Search your food library", onChange: (e) => setQ(e.target.value) })),
-            h("div", { className: "lbl sm" }, "Favourites and recent"),
+            h("div", { className: "lbl sm" }, "Favourites and recent \u00B7 tap a food to choose the amount"),
             h("div", { className: "card list" }, list.map((f) => {
-                const p = por(f);
-                return h("div", { key: f.id, className: "li", style: { cursor: 'default' } },
-                    h("div", { className: "f1" },
-                        h("div", { className: "sb" },
-                            f.name,
-                            f.fav ? h("span", { style: { color: '#F59E0B' } }, " \u2605") : null),
-                        h("div", { className: "lbl sm" },
-                            p.lab,
-                            " \u00B7 ",
-                            C.fmtE(p.n.kcal, u),
+                const dg = def(f), n = C.portion(f, dg), open = sel === f.id;
+                return h("div", { key: f.id, className: 'paf' + (open ? ' on' : '') },
+                    h("div", { className: "li", style: { cursor: 'pointer' }, onClick: () => { setSel(open ? '' : f.id); setG(dg); } },
+                        h("div", { className: "f1" },
+                            h("div", { className: "sb" },
+                                f.name,
+                                f.fav ? h("span", { style: { color: '#F59E0B' } }, " \u2605") : null),
+                            h("div", { className: "lbl sm" },
+                                f.piece_g ? '1 piece · ' : '',
+                                C.fmt0(dg),
+                                " ",
+                                f.ref_unit || 'g',
+                                " \u00B7 ",
+                                C.fmtE(n.kcal, u),
+                                " ",
+                                u.en)),
+                        !open ? h("button", { className: "chip s", style: { color: 'var(--acc)' }, onClick: (e) => { e.stopPropagation(); add(f, dg); } },
+                            h(Icon, { d: I.plus, size: 14 }),
+                            "Add") : null),
+                    open ? h("div", { className: "pafx" },
+                        h(AmountEdit, { grams: g, perUnit: f.piece_g || 0, unit: f.piece_g ? 'piece' : (f.ref_unit || 'g'), onChange: setG }),
+                        h("button", { className: "btn", onClick: () => add(f, g) },
+                            "Add ",
+                            C.fmt0(g),
                             " ",
-                            u.en)),
-                    h("button", { className: "chip s", style: { color: 'var(--acc)' }, onClick: async () => { await app.save('meal_plan', { date: app.date, meal: cur, food_id: f.id, name: f.name, qty: f.piece_g ? 1 : p.g, unit: f.piece_g ? 'piece' : (f.ref_unit || 'g'), grams: p.g, ...p.n, status: 'planned' }); app.toast(f.name + ' added to ' + cur); } },
-                        h(Icon, { d: I.plus, size: 14 }),
-                        "Add"));
+                            f.ref_unit || 'g',
+                            " to ",
+                            cur,
+                            " \u00B7 ",
+                            C.fmtE(C.portion(f, g).kcal, u),
+                            " ",
+                            u.en)) : null);
             })),
-            h("div", { className: "lbl sm" }, "Tap Add again for a second portion. You can change amounts later; nothing goes in your food log until you confirm you ate it.")));
+            h("div", { className: "lbl sm" }, "You can change a planned amount later by tapping it. Nothing goes in your food log until you tick it.")));
 }

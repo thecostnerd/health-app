@@ -1,5 +1,5 @@
 import { h, Fragment, useState, useEffect } from '../react.js';
-import { useApp } from '../store.js';
+import { useApp, useRows } from '../store.js';
 import { Icon, I } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
@@ -34,6 +34,18 @@ export function HealthCard({ what }: any) {
 }
 
 /** Me → Watch and health data */
+/** v0.10.1: where the stress score's heart rate comes from, with the steps for each phone. */
+function HeartRateCard({ native, plat }: any) {
+  const app = useApp(), rows = useRows('stress_daily', app.profileId) || [], scored = rows.filter((r: any) => !r.deleted && r.score !== '' && r.score != null).length;
+  return <div className="card col gap12 hrcard">
+    <div className="row" style={{ gap: 12 }}><span className="av" style={{ background: '#CCFBF1', color: '#0F766E' }}><Icon d={I.heart} /></span><div className="f1"><div className="h2" style={{ fontSize: 16 }}>Heart rate for the stress score</div><div className="lbl sm">{scored ? scored + ' days scored so far' : 'No heart rate yet'} · needs 7 days to learn your usual</div></div></div>
+    {native ? <div className="sm" style={{ lineHeight: 1.55 }}>This phone reads heart rate when you tap <b>Sync now</b> below (allow heart rate when asked). The first sync reads the last 30 days; <b>Re-read 60 days</b> fills in older days.</div> : <>
+      <div className="hrstep"><b>iPhone + Apple Watch</b><ol><li>On the iPhone, open <b>Health</b> → your picture → <b>Export All Health Data</b> → save <i>export.zip</i> to Files.</li><li>Here: <b>Import Apple Health history</b> (below) → pick the file → tick <b>Heart rate → stress scores</b> → Import.</li><li>This fills in up to 60 past days. To keep it current, use the installed iPhone app (<b>Me → Watch & health → Sync now</b>) or import again every week or two. The Shortcut can’t send heart rate.</li></ol></div>
+      <div className="hrstep"><b>Samsung + Garmin</b><ol><li>Garmin Connect → Settings → Connected apps → <b>Health Connect</b> → allow <b>Heart rate</b>.</li><li>Open the installed <b>Chichay Android app</b> (not this browser) → <b>Me → Watch & health → Sync now</b> → allow heart rate.</li><li>The first sync reads the last 30 days of heart rate. If you had synced before, tap <b>Re-read 60 days</b> once.</li></ol></div>
+      <div className="lbl xs" style={{ lineHeight: 1.5 }}>There’s no Sync now button here because a browser can’t read Apple Health or Health Connect; only the installed apps (or the import) can.</div></>}
+  </div>;
+}
+
 export function HealthSettings() {
   const app = useApp(), pid = app.profileId; const [st, load] = useHealthState();
   const [busy, setBusy] = useState(false), [res, setRes] = useState<any>(null), [tok, setTok] = useState(''), [err, setErr] = useState('');
@@ -43,6 +55,7 @@ export function HealthSettings() {
   const copy = (t: string) => { try { navigator.clipboard.writeText(t); app.toast('Copied'); } catch (e) { app.toast('Select and copy it by hand'); } };
   if (!st.ready) return null;
   return <div className="col gap12">
+    <HeartRateCard native={HL.isNative()} plat={plat} />
     <ScaleCard />
     <HistoryImport />
     {HL.isNative() ? <div className="card col gap12">
@@ -94,7 +107,7 @@ export function HealthSettings() {
 function HistoryImport() {
   const app = useApp(), pid = app.profileId;
   const [open, setOpen] = useState(false), [file, setFile] = useState<any>(null), [from, setFrom] = useState('');
-  const [pick, setPick] = useState({ activity: true, sleep: true, body: true });
+  const [pick, setPick] = useState({ activity: true, sleep: true, body: true, heart: true });
   const [phase, setPhase] = useState(''), [frac, setFrac] = useState(0), [recs, setRecs] = useState(0), [done, setDone] = useState<any>(null), [err, setErr] = useState('');
   const ERRS: any = { not_zip: "That file isn't the Health export. Pick export.zip (or export.xml).", no_export_xml: "export.xml wasn't found inside that zip.", bad_zip: 'The zip file looks damaged. Export it again.', zip_method: 'This zip uses a format Chichay can\'t open. Unzip it in Files and pick export.xml instead.', no_decompress: 'This browser can\'t unzip files. Unzip it in the Files app and pick export.xml instead.' };
   const run = async () => {
@@ -103,10 +116,11 @@ function HistoryImport() {
       const p = await HI.readExport(file, from, (f, n) => { setFrac(f); setRecs(n); });
       setPhase('save');
       const [ws, ms] = await Promise.all([db.allRaw('weights', pid), db.allRaw('measures', pid)]);
-      const rows = HI.buildRows(p, pid, { weights: ws, measures: ms }, pick);
-      let n = 0; for (const t of ['activity_daily', 'sleep_daily', 'weights', 'measures']) n += await db.saveMany(t as any, pid, rows[t]);
+      const st = pick.heart ? await db.all('stress_daily', pid) : [];
+      const rows = HI.buildRows(p, pid, { weights: ws, measures: ms, stress: st }, pick);
+      let n = 0; for (const t of ['activity_daily', 'sleep_daily', 'weights', 'measures', 'stress_daily']) n += await db.saveMany(t as any, pid, rows[t]);
       sync.syncSoon(300);
-      setDone({ days: rows.activity_daily.length, nights: rows.sleep_daily.length, weights: rows.weights.filter((w: any) => !w.deleted).length, measures: rows.measures.filter((m: any) => !m.deleted).length, skipped: rows.skippedDeleted, first: p.first, last: p.last, n, records: p.records });
+      setDone({ days: rows.activity_daily.length, nights: rows.sleep_daily.length, weights: rows.weights.filter((w: any) => !w.deleted).length, measures: rows.measures.filter((m: any) => !m.deleted).length, stress: rows.stress_daily.filter((x: any) => x.score !== null && x.score !== '').length, hrDays: rows.stress_daily.length, skipped: rows.skippedDeleted, first: p.first, last: p.last, n, records: p.records });
       setPhase('');
     } catch (e: any) { setPhase(''); const m = String((e && e.message) || e); setErr(ERRS[m] || 'Import stopped: ' + m); }
   };
@@ -121,12 +135,12 @@ function HistoryImport() {
       </ol>
       <label className="btn2" style={{ textAlign: 'center' }}>{file ? 'File: ' + file.name + ' (' + Math.round(file.size / 1048576) + ' MB)' : 'Choose export.zip'}<input type="file" accept=".zip,.xml,application/zip,text/xml" style={{ display: 'none' }} onChange={(e: any) => { setFile(e.target.files && e.target.files[0]); setDone(null); setErr(''); }} /></label>
       <label className="f">Import from (leave empty for everything)<input className="inp" type="date" value={from} max={C.today()} onChange={(e: any) => setFrom(e.target.value)} /></label>
-      <div className="col" style={{ gap: 8 }}>{([['activity', 'Steps, active energy, distance, exercise minutes'], ['sleep', 'Sleep'], ['body', 'Smart scale: every weigh-in with body fat and lean mass, plus waist']] as [keyof typeof pick, string][]).map(([k, l]) =>
+      <div className="col" style={{ gap: 8 }}>{([['activity', 'Steps, active energy, distance, exercise minutes'], ['sleep', 'Sleep'], ['body', 'Smart scale: every weigh-in with body fat and lean mass, plus waist'], ['heart', 'Heart rate → stress scores (last 60 days)']] as [keyof typeof pick, string][]).map(([k, l]) =>
         <label key={k} className="row" style={{ gap: 10 }}><input type="checkbox" checked={pick[k]} onChange={(e: any) => setPick({ ...pick, [k]: e.target.checked })} /><span className="sm">{l}</span></label>)}</div>
-      <button className="btn" disabled={!file || !!phase || !(pick.activity || pick.sleep || pick.body)} onClick={run}>{phase === 'read' ? 'Reading… ' + Math.round(frac * 100) + '%' : phase === 'save' ? 'Saving…' : 'Import'}</button>
+      <button className="btn" disabled={!file || !!phase || !(pick.activity || pick.sleep || pick.body || pick.heart)} onClick={run}>{phase === 'read' ? 'Reading… ' + Math.round(frac * 100) + '%' : phase === 'save' ? 'Saving…' : 'Import'}</button>
       {phase === 'read' ? <div className="col" style={{ gap: 6 }}><div className="pbar"><i style={{ width: Math.round(frac * 100) + '%' }} /></div><div className="lbl xs">{C.fmt0(recs)} records found. Keep Chichay open until it finishes.</div></div> : null}
       {err ? <div className="warn">{err}</div> : null}
-      {done ? <div className="okbox">Imported {done.first ? C.fmtDate(done.first) + ' – ' + C.fmtDate(done.last) : ''}: {C.fmt0(done.days)} days of activity, {C.fmt0(done.nights)} nights of sleep, {C.fmt0(done.weights)} weigh-ins, {C.fmt0(done.measures)} body readings{done.skipped ? ' (' + done.skipped + ' you deleted were left out)' : ''}. They upload to your Sheet over the next few syncs. Days the Shortcut also sends are simply updated, never doubled.</div> : null}
+      {done ? <div className="okbox">Imported {done.first ? C.fmtDate(done.first) + ' – ' + C.fmtDate(done.last) : ''}: {C.fmt0(done.days)} days of activity, {C.fmt0(done.nights)} nights of sleep, {C.fmt0(done.weights)} weigh-ins, {C.fmt0(done.measures)} body readings{done.hrDays ? ', heart rate on ' + C.fmt0(done.hrDays) + ' days (' + C.fmt0(done.stress) + ' stress scores; the first days build your baseline)' : ''}{done.skipped ? ' (' + done.skipped + ' you deleted were left out)' : ''}. They upload to your Sheet over the next few syncs. Days the Shortcut also sends are simply updated, never doubled.</div> : null}
       <div className="lbl xs">Same rules as the Shortcut: the Watch counts first and the iPhone only fills gaps, so totals match the Health app. Importing again just updates the same days.</div>
     </>}
   </div>;

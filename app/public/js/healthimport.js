@@ -1,4 +1,6 @@
 import { planRows } from './bodyreadings.js';
+import { stressForDay } from './stress.js';
+export const HR_DAYS = 60;
 const T = {
     HKQuantityTypeIdentifierStepCount: 'steps',
     HKQuantityTypeIdentifierActiveEnergyBurned: 'active',
@@ -9,6 +11,8 @@ const T = {
     HKQuantityTypeIdentifierBodyFatPercentage: 'fat',
     HKQuantityTypeIdentifierLeanBodyMass: 'lean',
     HKQuantityTypeIdentifierWaistCircumference: 'waist',
+    HKQuantityTypeIdentifierHeartRate: 'hr',
+    HKQuantityTypeIdentifierRestingHeartRate: 'rhr',
 };
 export function parseHkDate(s) {
     const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})\s*([+-])(\d{2}):?(\d{2})$/.exec(s.trim());
@@ -24,8 +28,8 @@ const nextDay = (d) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.ge
 const attr = (line, name) => { const i = line.indexOf(' ' + name + '="'); if (i < 0)
     return ''; const j = line.indexOf('"', i + name.length + 3); return line.slice(i + name.length + 3, j); };
 const unesc = (s) => s.replace(/&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-export function emptyParsed() { return { steps: [], active: [], dist: [], exercise: [], sleep: [], weight: [], fat: [], lean: [], waist: [], first: '', last: '', records: 0 }; }
-export function addLine(p, line, from = '') {
+export function emptyParsed() { return { steps: [], active: [], dist: [], exercise: [], sleep: [], weight: [], fat: [], lean: [], waist: [], hr: [], rhr: [], first: '', last: '', records: 0 }; }
+export function addLine(p, line, from = '', now = Date.now()) {
     if (line.indexOf('<Record ') < 0)
         return;
     const type = attr(line, 'type'), k = T[type];
@@ -35,6 +39,8 @@ export function addLine(p, line, from = '') {
     if (!a || !b)
         return;
     if (from && localDay(b.ms, b.off) < from)
+        return;
+    if ((k === 'hr' || k === 'rhr') && a.ms < now - (HR_DAYS + 1) * 864e5)
         return;
     const src = unesc(attr(line, 'sourceName')), raw = attr(line, 'value'), unit = attr(line, 'unit');
     p.records++;
@@ -260,7 +266,9 @@ export async function readExport(file, from = '', onProgress = () => { }) {
     return p;
 }
 export function buildRows(p, pid, raw, pick) {
-    const t = new Date().toISOString(), rows = { activity_daily: [], sleep_daily: [], weights: [], measures: [] };
+    const t = new Date().toISOString(), rows = { activity_daily: [], sleep_daily: [], weights: [], measures: [], stress_daily: [] };
+    if (pick.heart)
+        rows.stress_daily = stressRows(p, pid, raw.stress || [], t);
     if (pick.activity) {
         const st = dailyTotals(p.steps), ac = dailyTotals(p.active), di = dailyTotals(p.dist), ex = dailyTotals(p.exercise);
         const days = new Set([...Object.keys(st), ...Object.keys(ac), ...Object.keys(di), ...Object.keys(ex)]);
@@ -291,4 +299,24 @@ export function buildRows(p, pid, raw, pick) {
             return; rows.measures.push({ id, date: d, site: 'waist', value: Math.round(wa[d] * 10) / 10 }); });
     }
     return Object.assign(rows, { skippedDeleted, skippedManual });
+}
+export function stressRows(p, pid, existing, t) {
+    if (!p.hr.length)
+        return [];
+    const byDay = {}, offOf = {};
+    p.hr.forEach((r) => { const d = localDay(r.a, r.off); (byDay[d] = byDay[d] || []).push({ t: r.a, bpm: r.n }); offOf[d] = r.off; });
+    const rhr = lastOfDay(p.rhr), nights = nightlySleep(p.sleep);
+    const spans = Object.values(nights).map((n) => [Date.parse(n.bed), Date.parse(n.wake)]);
+    const hist = {};
+    existing.filter((r) => !r.deleted).forEach((r) => { const v = (x) => (x == null || x === '' || isNaN(Number(x)) ? null : Number(x)); hist[r.date] = { rhr: v(r.rhr), sleep_hr: v(r.sleep_hr) }; });
+    const out = [];
+    Object.keys(byDay).sort().forEach((d) => {
+        const off = offOf[d], t0 = Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - off * 60000, t1 = t0 + 864e5;
+        const steps = p.steps.filter((r) => r.b > t0 && r.a < t1).map((r) => ({ s: r.a, e: r.b, n: r.n }));
+        const history = Object.keys(hist).filter((k) => k < d).sort().slice(-30).map((k) => hist[k]);
+        const row = stressForDay(d, t0, byDay[d].filter((x) => x.bpm > 25 && x.bpm < 230), steps, spans.filter(([b, w]) => w > t0 - 864e5 && b < t1), rhr[d] != null ? rhr[d] : null, history);
+        hist[d] = { rhr: row.rhr, sleep_hr: row.sleep_hr };
+        out.push({ id: 'str-ahk-' + pid + '-' + d, source: 'apple_health', ...row, synced_at: t });
+    });
+    return out;
 }

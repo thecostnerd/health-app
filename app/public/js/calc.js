@@ -163,3 +163,24 @@ export function pickDaily(rows, date, field) {
     return best;
 }
 export function dailyValue(rows, date, field) { const r = pickDaily(rows, date, field); return r ? Number(r[field]) : null; }
+export function logStreak(logged, today) {
+    let d = logged(today) ? today : addDays(today, -1), days = 0, skipsUsed = 0;
+    const skips = [];
+    for (let guard = 0; guard < 3660; guard++) {
+        if (logged(d)) {
+            days++;
+            d = addDays(d, -1);
+            continue;
+        }
+        if (skipsUsed < 1 + Math.floor(days / 7) && logged(addDays(d, -1)) && (days > 0 || d >= addDays(today, -1))) {
+            skipsUsed++;
+            skips.push(d);
+            d = addDays(d, -1);
+            continue;
+        }
+        break;
+    }
+    const recentSkip = skips.some((s) => s >= addDays(today, -6));
+    const state = days === 0 ? 'out' : recentSkip ? 'saved' : days >= 7 ? 'fire' : 'going';
+    return { days, skips, state, today: logged(today) };
+}

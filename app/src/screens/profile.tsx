@@ -79,7 +79,7 @@ export function Profile() {
       <div className="mestats"><div><b className="num">{lastW ? <>{C.fmt1(C.toW(lastW.kg, u))}<small> {u.w}</small></> : '—'}</b><span>now</span></div><div><b className="num">{tg.goal_kg ? <>{C.fmt1(C.toW(tg.goal_kg, u))}<small> {u.w}</small></> : 'Set goal'}</b><span>goal</span></div><div><b className="num">{toGo != null ? <>{C.fmt1(Math.abs(C.toW(toGo, u)))}<small> {u.w}</small></> : '—'}</b><span>{toGo != null && toGo < 0 ? 'to gain' : 'to go'}</span></div></div>
       {prog != null ? <div className="meprog" aria-label={Math.round(prog * 100) + '% of the way to your goal'}><i style={{ width: prog * 100 + '%' }} /></div> : null}
     </div>
-    <button className="card metg" onClick={() => app.nav('targets')} aria-label="Daily targets. Open targets">
+    <button className="card metgc" onClick={() => app.nav('targets')} aria-label="Daily targets. Open targets">
       <div className="row between"><span className="sb" style={{ fontSize: 15 }}>Daily targets</span><span className="lbl sm row" style={{ gap: 2 }}>{tg.isDefault ? 'Defaults · set yours' : 'Edit'}<Icon d={I.right} size={15} /></span></div>
       <div className="row" style={{ gap: 14, alignItems: 'flex-end', marginTop: 8 }}><div><div className="num" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1 }}>{C.fmtE(tg.kcal, u)}</div><div className="lbl xs">{u.en} a day</div></div>
         <div className="f1 metgm">{M.map(([l, v, c]: any) => <div key={l}><i style={{ background: c }} /><b className="num">{C.fmt0(v)}<small>g</small></b><span>{l}</span></div>)}</div></div>
