@@ -38,3 +38,19 @@ test('food icons: chosen icon wins, then keywords, then kind', () => {
   assert.equal(guessIcon('Grandma special', { kind: 'recipe' }), 'pot'); assert.equal(guessIcon('Mystery', { barcode: '123' }), 'box'); assert.equal(guessIcon('Mystery'), 'plate');
   assert.equal(ICON_KEYS.length, 32); for (const k of ICON_KEYS) assert.match(foodIconSvg(k, 32, true), /^<svg/);
 });
+
+// v0.12.1: every colour in the picker must have its live theme rule in app.css (the 25 v0.12 colours had none).
+test('every app colour has a .g-<key> rule with an accent, light and dark', async () => {
+  const fs = await import('node:fs');
+  const ts = fs.readFileSync(new URL('../app/src/theme.tsx', import.meta.url), 'utf8');   // theme.js needs a browser
+  const GRADS = [...ts.matchAll(/\['([a-z]+)', '[^']+', 'linear-gradient/g)].map((m) => [m[1]]);
+  const GRAD_GROUPS = JSON.parse(/GRAD_GROUPS[^=]*= (\[.*\]);/.exec(ts)[1].replace(/'/g, '"'));
+  assert.equal(GRADS.length, 59);
+  const css = fs.readFileSync(new URL('../app/public/css/app.css', import.meta.url), 'utf8');
+  for (const [k] of GRADS) {
+    assert.match(css, new RegExp('\\.g-' + k + '\\{--g:[^}]*--acc:#[0-9A-F]{6}', 'i'), 'no CSS for ' + k);
+    assert.match(css, new RegExp('\\.t-dark\\.g-' + k + '\\{[^}]*--acc:', 'i'), 'no dark CSS for ' + k);
+  }
+  const grouped = GRAD_GROUPS.flatMap((g: any) => g[1]);
+  assert.deepEqual([...grouped].sort(), GRADS.map((g: any) => g[0]).sort());
+});

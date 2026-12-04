@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.1 — 5 Dec 2026
+- **Fixed: the 25 new app colours did nothing.** Jeepney, Halo-halo, Mangosteen, Taal, Saba, Dragon fruit, Electric, Peacock, Firefly, Cotton candy, Riptide, Vinta, Ube cheese, Jade, Manila Bay, Cosmos, Kape, Sampaguita, Neon, Northern lights, Seafoam, Lantern, Emerald city, Orchid and Dusk showed in the Appearance picker, but the app had no style for them, so choosing one left the screens on the default colour. Each now has its gradient plus a readable accent and tint for light and dark mode. Anyone whose saved colour was moved to Kape (from Copper or Bronze) gets it properly now too.
+- New test: every colour in the picker must have its style (light and dark), and every colour must sit in a group.
+- Web app only: upload the new `app/public` and commit. No `Code.gs` change.
+
 ## 0.12.0 — 5 Dec 2026
 - **Select many at once.** Food log, Meal plan and the new Foods page have **Select** (top right, or hold an item). Food log: move, copy (to one or several days, or into the plan), make a recipe from the picked items, delete (with Undo). Tapping a meal's name selects the whole meal.
 - **Foods page** (Log → Foods): your whole library with search, filters (Favourites, Recipes, Scanned, Mine) and sort (Most used, A–Z, Newest, Calories). Each food has a detail page (nutrition, how often you've had it, Log, Plan, Edit). Select several to log, plan, favourite, turn into a recipe or delete.

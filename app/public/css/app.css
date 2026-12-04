@@ -534,6 +534,32 @@ body.dragging,body.dragging *{cursor:grabbing!important;-webkit-user-select:none
 .g-copper{--g:linear-gradient(135deg,#FDBA74 0%,#B45309 50%,#431407 100%);--acc:#AE5008;--accSoft:#F7F1EC;--glow:rgba(180,83,9,.5)}.t-dark.g-copper{--acc:#E0AC84;--accSoft:#37261A}
 .g-bronze{--g:linear-gradient(135deg,#E7C08A 0%,#8B5E34 50%,#2A1A0E 100%);--acc:#855A31;--accSoft:#F7F2EC;--glow:rgba(139,94,52,.5)}.t-dark.g-bronze{--acc:#E0B084;--accSoft:#37281A}
 .g-crimson{--g:linear-gradient(135deg,#F87171 0%,#991B1B 50%,#1F1F1F 100%);--acc:#991A1A;--accSoft:#F7ECEC;--glow:rgba(153,27,27,.5)}.t-dark.g-crimson{--acc:#E08484;--accSoft:#371A1A}
+/* v0.12 colours (were missing: picking one left the app on its old colour) */
+.g-jeepney{--g:linear-gradient(135deg,#FACC15 0%,#EF4444 50%,#2563EB 100%);--acc:#EB1515;--accSoft:#FDEAEA;--glow:rgba(239,68,68,.5)}.t-dark.g-jeepney{--acc:#EF4444;--accSoft:#3B1616}
+.g-halohalo{--g:linear-gradient(135deg,#C4B5FD 0%,#F9A8D4 35%,#FDE68A 70%,#86EFAC 100%);--acc:#8452F5;--accSoft:#F4EFFE;--glow:rgba(139,92,246,.5)}.t-dark.g-halohalo{--acc:#9369F3;--accSoft:#22163B}
+.g-mangosteen{--g:linear-gradient(135deg,#7E22CE 0%,#BE185D 55%,#FB923C 100%);--acc:#7E22CE;--accSoft:#F3EBFB;--glow:rgba(126,34,206,.5)}.t-dark.g-mangosteen{--acc:#A861E5;--accSoft:#2A163B}
+.g-taal{--g:linear-gradient(135deg,#0F172A 0%,#0E7490 55%,#F59E0B 100%);--acc:#0E7490;--accSoft:#E9F2F5;--glow:rgba(14,116,144,.5)}.t-dark.g-taal{--acc:#2EC2EB;--accSoft:#16333B}
+.g-saba{--g:linear-gradient(135deg,#FEF08A 0%,#FACC15 45%,#65A30D 100%);--acc:#51820A;--accSoft:#EFF4E9;--glow:rgba(101,163,13,.5)}.t-dark.g-saba{--acc:#9DEE2B;--accSoft:#2C3B16}
+.g-dragonfruit{--g:linear-gradient(135deg,#F472B6 0%,#DB2777 55%,#84CC16 100%);--acc:#DB2777;--accSoft:#FCECF3;--glow:rgba(219,39,119,.5)}.t-dark.g-dragonfruit{--acc:#E0478B;--accSoft:#3B1627}
+.g-electric{--g:linear-gradient(135deg,#22D3EE 0%,#6366F1 50%,#D946EF 100%);--acc:#5E61F1;--accSoft:#F1F1FE;--glow:rgba(99,102,241,.5)}.t-dark.g-electric{--acc:#7174F2;--accSoft:#16173B}
+.g-peacock{--g:linear-gradient(135deg,#0D9488 0%,#2563EB 55%,#7C3AED 100%);--acc:#2563EB;--accSoft:#EBF1FD;--glow:rgba(37,99,235,.5)}.t-dark.g-peacock{--acc:#497DEE;--accSoft:#16223B}
+.g-firefly{--g:linear-gradient(135deg,#1E1B4B 0%,#4338CA 55%,#A3E635 100%);--acc:#4338CA;--accSoft:#EEEDFA;--glow:rgba(67,56,202,.5)}.t-dark.g-firefly{--acc:#7E76DB;--accSoft:#19163B}
+.g-cotton{--g:linear-gradient(135deg,#FBCFE8 0%,#E9D5FF 50%,#BFDBFE 100%);--acc:#9F43FA;--accSoft:#F6EEFF;--glow:rgba(192,132,252,.5)}.t-dark.g-cotton{--acc:#C08AF6;--accSoft:#29163B}
+.g-riptide{--g:linear-gradient(135deg,#4F46E5 0%,#06B6D4 55%,#10B981 100%);--acc:#07819E;--accSoft:#E9F4F6;--glow:rgba(8,145,178,.5)}.t-dark.g-riptide{--acc:#2BC8EE;--accSoft:#16343B}
+.g-vinta{--g:linear-gradient(135deg,#EF4444 0%,#FACC15 35%,#22C55E 68%,#3B82F6 100%);--acc:#2563EB;--accSoft:#EBF1FD;--glow:rgba(37,99,235,.5)}.t-dark.g-vinta{--acc:#497DEE;--accSoft:#16223B}
+.g-ubecheese{--g:linear-gradient(135deg,#7C3AED 0%,#C4B5FD 50%,#FDE68A 100%);--acc:#7C3AED;--accSoft:#F3EDFD;--glow:rgba(124,58,237,.5)}.t-dark.g-ubecheese{--acc:#9864F1;--accSoft:#24163B}
+.g-jade{--g:linear-gradient(135deg,#A7F3D0 0%,#14B8A6 50%,#1E3A8A 100%);--acc:#0B8177;--accSoft:#E9F4F3;--glow:rgba(13,148,136,.5)}.t-dark.g-jade{--acc:#2CECDB;--accSoft:#163B38}
+.g-manilabay{--g:linear-gradient(135deg,#F97316 0%,#DB2777 50%,#1E3A8A 100%);--acc:#DB2777;--accSoft:#FCECF3;--glow:rgba(219,39,119,.5)}.t-dark.g-manilabay{--acc:#E0478B;--accSoft:#3B1627}
+.g-cosmos{--g:linear-gradient(135deg,#0F172A 0%,#6D28D9 55%,#22D3EE 100%);--acc:#6D28D9;--accSoft:#F2ECFC;--glow:rgba(109,40,217,.5)}.t-dark.g-cosmos{--acc:#9867E4;--accSoft:#25163B}
+.g-kape{--g:linear-gradient(135deg,#FDE68A 0%,#B45309 50%,#1C1917 100%);--acc:#B45309;--accSoft:#F8F0E9;--glow:rgba(180,83,9,.5)}.t-dark.g-kape{--acc:#EE7F2B;--accSoft:#3B2616}
+.g-sampaguita{--g:linear-gradient(135deg,#FFFFFF 0%,#D9F99D 45%,#16A34A 100%);--acc:#12883E;--accSoft:#EAF4EE;--glow:rgba(22,163,74,.5)}.t-dark.g-sampaguita{--acc:#35E475;--accSoft:#163B24}
+.g-neon{--g:linear-gradient(135deg,#A3E635 0%,#22D3EE 50%,#E879F9 100%);--acc:#07819E;--accSoft:#E9F4F6;--glow:rgba(8,145,178,.5)}.t-dark.g-neon{--acc:#2BC8EE;--accSoft:#16343B}
+.g-northern{--g:linear-gradient(135deg,#064E3B 0%,#10B981 50%,#A78BFA 100%);--acc:#0C855D;--accSoft:#E9F4F0;--glow:rgba(16,185,129,.5)}.t-dark.g-northern{--acc:#2CEDAD;--accSoft:#163B2F}
+.g-seafoam{--g:linear-gradient(135deg,#CCFBF1 0%,#99F6E4 45%,#38BDF8 100%);--acc:#0B7CAF;--accSoft:#E9F3F8;--glow:rgba(14,165,233,.5)}.t-dark.g-seafoam{--acc:#2BB1EE;--accSoft:#16303B}
+.g-lantern{--g:linear-gradient(135deg,#451A03 0%,#EA580C 55%,#FDE047 100%);--acc:#CD4D0B;--accSoft:#FAEFE9;--glow:rgba(234,88,12,.5)}.t-dark.g-lantern{--acc:#EE6D2B;--accSoft:#3B2316}
+.g-emeraldcity{--g:linear-gradient(135deg,#022C22 0%,#059669 55%,#FDE68A 100%);--acc:#05875F;--accSoft:#E8F4F1;--glow:rgba(5,150,105,.5)}.t-dark.g-emeraldcity{--acc:#2BEEB1;--accSoft:#163B30}
+.g-orchid{--g:linear-gradient(135deg,#FBCFE8 0%,#D946EF 50%,#6D28D9 100%);--acc:#C026D3;--accSoft:#F9EBFB;--glow:rgba(192,38,211,.5)}.t-dark.g-orchid{--acc:#CD45DE;--accSoft:#37163B}
+.g-dusk{--g:linear-gradient(135deg,#FDBA74 0%,#A855F7 55%,#1E1B4B 100%);--acc:#9E42F6;--accSoft:#F6EEFE;--glow:rgba(168,85,247,.5)}.t-dark.g-dusk{--acc:#A85AF2;--accSoft:#29163B}
 .sharebox{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--accSoft)}.shotrow{display:flex;gap:12px;align-items:center}.shotimg{flex:none;width:74px;height:110px;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,#0EA5E9,#1E3A8A);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(15,23,42,.2)}.shotfake{display:flex;flex-direction:column;align-items:center;color:#fff;gap:3px}.shotfake b{font-size:20px}.shotfake span{font-size:10px;opacity:.8}.shotfake i{width:46px;height:5px;border-radius:3px;background:rgba(255,255,255,.35)}
 .warnbox{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--amber) 14%,transparent);color:var(--ink);font-size:13px;line-height:1.45}
 /* ---- v0.11: calorie card face (moods) ---- */

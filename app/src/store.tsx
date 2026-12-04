@@ -57,7 +57,7 @@ export { today };
 /** v0.11 per-profile preferences (one JSON column): mood (calorie card face), celebrate (badge moments), together (shared badges), insights, nextup, fiber. */
 export function prefsOf(p: any): any { return parseJSON(p && p.prefs, {}) || {}; }
 export function setPref(app: App, k: string, v: any) { return app.patchProfile({ prefs: JSON.stringify({ ...prefsOf(app.profile), [k]: v }) }); }
-export const APP_VERSION = '0.12.0';
+export const APP_VERSION = '0.12.1';
 
 /** Favourites are per profile (stored on the profile row) because the food library itself is shared. */
 export function favList(app: App, foods: any[] | null): string[] {
