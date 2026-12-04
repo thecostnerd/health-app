@@ -5,7 +5,7 @@ import * as C from '../calc.js';
 import { searchOFF, searchUSDA, toFoodRow } from '../online.js';
 const UNIT_L = { g: 'g', ml: 'ml', kg: 'kg', oz: 'oz', piece: 'piece', tbsp: 'tbsp', tsp: 'tsp', cup: 'cup', custom: 'serving' };
 export function Library() {
-    const app = useApp(), u = app.units, foods = useRows('foods', app.profileId);
+    const app = useApp(), u = app.units, foods = useRows('foods', app.profileId), diary = useRows('diary', app.profileId);
     const [q, setQ] = useState('');
     const [tab, setTab] = useState(app.params.tab || 'prepared');
     const [online, setOnline] = useState(null);
@@ -14,9 +14,15 @@ export function Library() {
     if (!foods)
         return null;
     const favs = favList(app, foods), isFav = (f) => favs.includes(f.id);
+    const freq = {}, atMeal = {}, from = C.addDays(C.today(), -60);
+    (diary || []).forEach((e) => { if (e.deleted || !e.food_id || e.date < from)
+        return; freq[e.food_id] = (freq[e.food_id] || 0) + 1; if (e.meal === meal)
+        atMeal[e.food_id] = (atMeal[e.food_id] || 0) + 1; });
+    const rank = (a, b) => (freq[b.id] || 0) - (freq[a.id] || 0);
     const list = foods.filter((f) => (tab === 'recipe' ? f.origin === 'recipe' : tab === 'fav' ? isFav(f) : f.kind === tab && f.origin !== 'recipe') && (!q || f.name.toLowerCase().includes(q.toLowerCase())))
-        .sort((a, b) => (isFav(b) ? 1 : 0) - (isFav(a) ? 1 : 0) || a.name.localeCompare(b.name));
-    const all = q ? foods.filter((f) => f.name.toLowerCase().includes(q.toLowerCase())) : null;
+        .sort((a, b) => (isFav(b) ? 1 : 0) - (isFav(a) ? 1 : 0) || rank(a, b) || a.name.localeCompare(b.name));
+    const all = q ? foods.filter((f) => f.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => { const ql = q.toLowerCase(), sa = a.name.toLowerCase().startsWith(ql) ? 1 : 0, sb = b.name.toLowerCase().startsWith(ql) ? 1 : 0; return rank(a, b) || sb - sa || a.name.localeCompare(b.name); }) : null;
+    const usual = q ? [] : foods.filter((f) => atMeal[f.id]).sort((a, b) => (atMeal[b.id] || 0) - (atMeal[a.id] || 0)).slice(0, 4);
     const shown = all || list;
     const goOnline = async () => {
         const term = q.trim();
@@ -54,6 +60,17 @@ export function Library() {
             h("span", { style: { position: 'absolute', left: 13, top: 13, color: 'var(--mut)' } },
                 h(Icon, { d: I.search, size: 18 }))),
         !q ? h(Chips, { items: [['prepared', 'Prepared'], ['ingredient', 'Ingredients'], ['recipe', 'Recipes'], ['fav', 'Favorites']], value: tab, onPick: setTab, small: false }) : null,
+        usual.length ? h(Fragment, null,
+            h("div", { className: "lbl" },
+                "Usual for ",
+                meal.toLowerCase()),
+            h("div", { className: "card list" }, usual.map((f) => h("button", { key: f.id, className: "li", onClick: () => app.nav('add', { foodId: f.id, meal }) },
+                h(Icon, { d: I.sync, size: 16 }),
+                h("span", { className: "f1", style: { fontWeight: 500 } }, f.name),
+                h("span", { className: "lbl sm" },
+                    atMeal[f.id],
+                    "\u00D7 lately"),
+                h(Icon, { d: I.right, size: 16 }))))) : null,
         h("div", { className: "lbl" },
             "Adding to ",
             meal,

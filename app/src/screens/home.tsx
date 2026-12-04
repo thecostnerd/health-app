@@ -1,11 +1,13 @@
-import { h, Fragment, useState, useEffect, useRef } from '../react.js';
-import { useApp, useRows, targetsOn, parseJSON } from '../store.js';
+import { h, Fragment, useState, useEffect, useLayoutEffect, useRef } from '../react.js';
+import { useApp, useRows, targetsOn, parseJSON, prefsOf } from '../store.js';
+import { moodNow, pastMood, usualCurve, dayMood, dotClass, type Mood } from '../mood.js';
 import { Icon, I, Bars, Sheet, MEAL_IC, MEAL_COL, MEALS, CountUp } from '../ui.js';
 import { artHtml } from '../art.js';
 import * as C from '../calc.js';
 import { scoreAll } from '../sleepscore.js';
 import { stressBand } from '../stress.js';
 import { planDay } from './plan.js';
+import { NextUp, FiberNudge, WorthKnowing, NotSetUp, BadgeBanner, RecapAuto } from './today2.js';
 
 const Art = ({ name, cls = '' }: any) => <span className={'artw ' + cls} aria-hidden="true" dangerouslySetInnerHTML={{ __html: artHtml(name) }} />;
 
@@ -19,10 +21,9 @@ export function DateBar({ value = '', onPick = null, future = 0 }: any = {}) {
   const state = (d: string) => {
     if (!diary || !targets) return '';
     const items = diary.filter((x) => x.date === d); if (!items.length) return '';
-    const r = C.sumNut(items).kcal / targetsOn(targets, d).kcal;
-    return r > 1.1 ? 'over' : r >= 0.85 ? 'ok' : 'lo';
+    return dotClass(dayMood(C.sumNut(items).kcal, targetsOn(targets, d).kcal));
   };
-  const NAMES: any = { ok: 'on target', over: 'over budget', lo: 'under budget' };
+  const NAMES: any = { ok: 'on track', bit: 'a little over', over: 'over budget', lo: 'under budget' };
   return <div className="week" role="group" aria-label="Pick a day">
     {days.map((d) => { const s = d > t ? '' : state(d), on = d === cur; return <button key={d} className={'wd' + (on ? ' on' : '') + (d > t ? ' fut' : '')} aria-pressed={on} aria-label={C.fmtDay(d) + ' ' + C.fmtDate(d) + (s ? ', ' + NAMES[s] : '')} onClick={() => pick(d)}>
       <span>{C.fmtDay(d).slice(0, 2)}</span><b>{Number(d.slice(8))}</b><em className={s} /></button>; })}
@@ -65,6 +66,39 @@ export function SmileArc({ pct, w = 320, h: ah = 34, sw = 16, arcKey = 'glow', t
   </svg>;
 }
 
+/** v0.11 Option B: the whole card is a face. The arc is the mouth (bends with the mood), eyes sit beside the status pill.
+ *  Eyes and sparkles use currentColor so they follow the card's text colour (white, or dark on the Peach card). */
+export function MoodArc({ pct, mood, arcKey = 'glow', track = 'rgba(255,255,255,.25)', plan = null }: { pct: number; mood: Mood; arcKey?: string; track?: string; plan?: number | null }) {
+  const [id] = useState(() => 'marc' + (++arcSeq));
+  const w = 320, sw = 16, x1 = sw / 2 + 2, x2 = w - sw / 2 - 2, cx = w / 2, hw = (x2 - x1) / 2, k = mood.k, ends = k >= 0 ? 12 : 12 - k, mid = ends + k, N = 120;
+  const pts: number[][] = []; for (let i = 0; i <= N; i++) { const t = i / N, x = x1 + (x2 - x1) * t, u = (x - cx) / hw; pts.push([x, ends + (mid - ends) * (1 - u * u) + mood.amp * Math.sin(Math.PI * 2 * mood.waves * t) * Math.sin(Math.PI * t)]); }
+  const d = 'M ' + pts.map((q) => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' L '), H = Math.ceil(Math.max(...pts.map((q) => q[1])) + sw / 2 + 4);
+  const p = Math.max(0, Math.min(100, pct)), over = Math.max(0, pct - 100), def = ARCS.find((x) => x[0] === arcKey) || ARCS[0];
+  const at = (q: number) => pts[Math.round((Math.max(0, Math.min(100, q)) / 100) * N)];
+  const ey = -28, eye = (x: number) => { const fl = x > cx ? -1 : 1;
+    switch (mood.eyes) {
+      case 'closed': return <path key={x} d={`M ${x - 8} ${ey} L ${x + 8} ${ey}`} stroke="currentColor" strokeWidth={4.5} strokeLinecap="round" />;
+      case 'happy': return <path key={x} d={`M ${x - 9} ${ey + 4} Q ${x} ${ey - 10} ${x + 9} ${ey + 4}`} stroke="currentColor" strokeWidth={5} fill="none" strokeLinecap="round" />;
+      case 'dizzy': return <path key={x} d={`M ${x - 7} ${ey - 7} L ${x + 7} ${ey + 7} M ${x + 7} ${ey - 7} L ${x - 7} ${ey + 7}`} stroke="currentColor" strokeWidth={4.5} strokeLinecap="round" />;
+      case 'sad': return <g key={x}><ellipse cx={x} cy={ey + 3} rx={7} ry={9} fill="currentColor" /><path d={`M ${x - 10 * fl} ${ey - 14} L ${x + 8 * fl} ${ey - 9}`} stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" /></g>;
+      default: return <ellipse key={x} cx={x} cy={ey} rx={7} ry={9} fill="currentColor" />;
+    } };
+  return <svg className="moodarc" width="100%" viewBox={`0 0 ${w} ${H}`} style={{ display: 'block', overflow: 'visible' }} aria-hidden="true">
+    {def[2] ? <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1={x1} y1="0" x2={x1 + (x2 - x1) * Math.max(p, 8) / 100} y2="0">{def[2].map((c, i, all) => <stop key={i} offset={i / (all.length - 1)} stopColor={c} />)}</linearGradient>
+      <linearGradient id={id + 'o'} gradientUnits="userSpaceOnUse" x1={x1} y1="0" x2={x2} y2="0"><stop offset="0" stopColor="#FDA4AF" /><stop offset="1" stopColor="#F43F5E" /></linearGradient></defs>
+      : <defs><linearGradient id={id + 'o'} gradientUnits="userSpaceOnUse" x1={x1} y1="0" x2={x2} y2="0"><stop offset="0" stopColor="#FDA4AF" /><stop offset="1" stopColor="#F43F5E" /></linearGradient></defs>}
+    <path d={d} fill="none" stroke={track} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" pathLength={100} />
+    {plan != null ? <path d={d} fill="none" stroke="#fff" strokeOpacity={0.42} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" pathLength={100} strokeDasharray={Math.max(0, Math.min(100, plan)) + ' 1000'} /> : null}
+    {p > 0 ? <path d={d} fill="none" stroke={def[2] ? 'url(#' + id + ')' : def[3]} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" pathLength={100} strokeDasharray={p + ' 1000'} className="arcfill" /> : null}
+    {over ? <path d={d} fill="none" stroke={'url(#' + id + 'o)'} strokeWidth={sw - 4} strokeLinecap="round" strokeLinejoin="round" pathLength={100} strokeDasharray={Math.min(over, 100) + ' 1000'} /> : null}
+    {plan != null ? (() => { const q = at(plan); return <g><circle cx={q[0]} cy={q[1]} r={sw / 2 + 3} fill="#fff" /><circle cx={q[0]} cy={q[1]} r={sw / 2 - 2.5} fill="none" stroke="#4F46E5" strokeWidth={2.5} /></g>; })() : null}
+    <g className="eyes">{eye(62)}{eye(258)}</g>
+    {mood.eyes === 'oops' ? <path d="M 278 -40 q 5 9 0 13 q -5 -4 0 -13z" fill="#7DD3FC" /> : null}
+    {mood.eyes === 'closed' ? <g fill="currentColor" fontFamily="Inter" fontWeight="800" opacity=".8"><text x="272" y="-38" fontSize="13">z</text><text x="284" y="-48" fontSize="9">z</text></g> : null}
+    {mood.sparkle ? <g fill="#FFF7AD" className="spark"><path d="M 300 -18 l 3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z" /><path d="M 276 -40 l 2 4 4 2 -4 2 -2 4 -2 -4 -4 -2 4 -2z" /><circle cx="318" cy="-34" r="2.5" /></g> : null}
+  </svg>;
+}
+
 /** Small streak illustrations: a big flame (7+ days), a small flame (1–6), a flame with a shield (kept with a skip), a grey ember (none). */
 export function StreakArt({ state, size = 30 }: any) {
   const id = 'sk' + state;
@@ -79,20 +113,26 @@ export function StreakArt({ state, size = 30 }: any) {
 export const STREAK_TXT: Record<string, string> = { fire: 'On fire', going: 'Keep going', saved: 'Kept with a skip', out: 'Start a streak' };
 
 /** Calories card: glossy gradient (follows the app colour by default), sinigang bowl illustration, smile arc. */
-export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, plan = null, streak = null }: any) {
+export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, plan = null, streak = null, diary = null, date = '', preview = null }: any) {
   const app = useApp(), u = app.units, p = app.profile;
   const left = tg.kcal - tot.kcal, used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
-  const status = tg.isDefault ? 'Default targets' : used > 1 ? 'Over budget' : used >= 0.9 ? 'Near budget' : 'On track';
+  // v0.11 moods: today = judged against your usual pace at this time; past days = how the day ended. Off in Appearance.
+  const moodOn = prefsOf(p).mood !== false, [, tick] = useState(0), day = date || C.today(), isToday = day === C.today();
+  useEffect(() => { if (!moodOn || !isToday || preview) return; const t = setInterval(() => tick((x: number) => x + 1), 60000); return () => clearInterval(t); }, [moodOn, isToday, !!preview]);
+  const fmtK = (k: number) => C.fmtE(k, u) + ' ' + u.en, now = new Date();
+  const mood: Mood | null = !moodOn ? null : preview || (isToday ? moodNow(tot.kcal, tg.kcal, now.getHours() + now.getMinutes() / 60, usualCurve(diary || [], day).pts, fmtK) : pastMood(tot.kcal, tg.kcal, fmtK));
+  const status = mood ? mood.tag : tg.isDefault ? 'Default targets' : used > 1 ? 'Over budget' : used >= 0.9 ? 'Near budget' : 'On track';
   const style = p.cal_card || 'accent', light = style === 'peach';
   const hasPlan = !!(plan && plan.items.length);
   const [sk, setSk] = useState(false);
-  return <><button className={'calcard cs-' + style + (compact ? ' compact' : '') + (streak ? ' hasstk' : '')} onClick={onClick} aria-label={'Calories: ' + C.fmtE(Math.abs(left), u) + ' ' + u.en + (left >= 0 ? ' left' : ' over') + '. ' + status + '. Open diary'}>
+  return <><button className={'calcard cs-' + style + (compact ? ' compact' : '') + (streak ? ' hasstk' : '')} onClick={onClick} aria-label={'Calories: ' + C.fmtE(Math.abs(left), u) + ' ' + u.en + (left >= 0 ? ' left' : ' over') + '. ' + status + (mood && mood.tip ? '. ' + mood.tip : '') + '. Open diary'}>
     <Art name="sinigang" cls="calart" /><span className="glare" />
     {streak ? <span className={'cstreak st-' + streak.state} role="button" tabIndex={0} aria-label={'Logging streak: ' + streak.days + ' days. ' + STREAK_TXT[streak.state]} onClick={(e: any) => { e.stopPropagation(); setSk(true); }}><StreakArt state={streak.state} size={18} /><b className="num">{streak.days}</b>{streak.days === 1 ? 'day' : 'days'}</span> : null}
     <div className="calt"><div className="ct">Calories</div><div className="cs">{C.fmtE(tot.kcal, u)} of {C.fmtE(tg.kcal, u)} {u.en} eaten{tot.partial.kcal ? ' · some items missing energy' : ''}</div></div>
     <div className="calhead"><div className="cs">{left >= 0 ? 'Remaining' : 'Over budget by'}</div><div className="big num"><CountUp value={Math.abs(left)} format={(v: number) => C.fmtE(v, u)} /> <span>{u.en}</span></div>
-      <div className={'gtag' + (used > 1 ? ' bad' : '')}><Icon d={used > 1 ? I.alert : I.check} size={13} />{status}</div></div>
-    <div className="arcw"><SmileArc pct={used * 100} plan={hasPlan ? (plan.planned / tg.kcal) * 100 : null} arcKey={p.cal_arc || 'glow'} track={light ? '#FFFFFF' : 'rgba(255,255,255,.25)'} /><div className="arcends"><span>0</span><span className="num">{C.fmtE(tg.kcal, u)}</span></div></div>
+      {mood ? <div className={'gtag' + (mood.tone ? ' ' + mood.tone : '')}>{status}</div> : <div className={'gtag' + (used > 1 ? ' bad' : '')}><Icon d={used > 1 ? I.alert : I.check} size={13} />{status}</div>}</div>
+    <div className={'arcw' + (mood ? ' moodw m-' + mood.key : '')}>{mood ? <MoodArc pct={used * 100} mood={mood} plan={hasPlan ? (plan.planned / tg.kcal) * 100 : null} arcKey={p.cal_arc || 'glow'} track={light ? '#FFFFFF' : 'rgba(255,255,255,.25)'} /> : <SmileArc pct={used * 100} plan={hasPlan ? (plan.planned / tg.kcal) * 100 : null} arcKey={p.cal_arc || 'glow'} track={light ? '#FFFFFF' : 'rgba(255,255,255,.25)'} />}<div className="arcends"><span>0</span><span className="num">{C.fmtE(tg.kcal, u)}</span></div></div>
+    {mood && mood.tip && !compact ? <div className="moodtip">{mood.tip}</div> : null}
     {hasPlan ? <div className="calplan" onClick={(e: any) => { e.stopPropagation(); app.nav('plan'); }}><span className="cpdot" /><b>Plan {C.fmtE(plan.planned, u)}</b><span>{plan.done} of {plan.items.length} eaten</span>{plan.extra ? <span className="cpx">+{C.fmtE(plan.extra, u)} extra</span> : null}<Icon d={I.right} size={14} /></div> : null}
     <div className={'cstats' + (hasPlan ? ' c4' : '')}><div><b className="num">{C.fmtE(tg.kcal, u)}</b><span>budget</span></div>{hasPlan ? <div><b className="num">{C.fmtE(plan.planned, u)}</b><span>planned</span></div> : null}<div><b className="num">{burned != null ? '+' + C.fmtE(burned, u) : '—'}</b><span>active</span></div><div><b className="num">{tot.kcal ? '−' + C.fmtE(tot.kcal, u) : '0'}</b><span>eaten</span></div></div>
   </button>{streak ? <StreakSheet open={sk} onClose={() => setSk(false)} streak={streak} /> : null}</>;
@@ -199,7 +239,7 @@ function useTileData() {
   const scores = scoreAll(sleep || [], (d: string) => targetsOn(targets, d).sleep_min), sc = scores[app.date] || null, sc7 = d7.map((d) => (scores[d] ? scores[d].score : null));
   const stOn = (d: string) => C.pickDaily(stress, d, 'score'), st = stOn(app.date), st7 = d7.map((d) => { const x = stOn(d); return x && x.score !== '' && x.score != null ? Number(x.score) : null; });
   const dset = new Set(diary.filter((x) => !x.deleted).map((x) => x.date)), stk = C.logStreak((d) => dset.has(d), app.date), streak = stk.days;
-  return { steps, app, u, p, tg, diary, d7, actOn, act7, sl, sl7, sc, sc7, st, st7, wts, lastW, weekAgo, site, waterOn, kcal7, streak, stk, num };
+  return { steps, app, u, p, tg, diary, d7, actOn, act7, sl, sl7, sc, sc7, st, st7, wts, lastW, weekAgo, site, waterOn, kcal7, streak, stk, num, sleepRows: sleep, stressRows: stress };
 }
 
 /** Local clock time from an ISO timestamp (stored in UTC by the backend). */
@@ -252,10 +292,10 @@ function tileBody(k: string, D: any, size: Size) {
   return null;
 }
 
-function Tile({ k, size, D, edit, sel, onSel, onRemove, onSize, onGrip }: any) {
+function Tile({ k, size, D, edit, drag = false, sel, onSel, onRemove, onSize, onGrip }: any) {
   const t = tdef(k), app = D.app, u = D.u;
   const open = () => { if (edit) { onSel(); return; } app.nav(t.nav, t.navp || {}); };
-  return <div data-k={k} className={'tile sz-' + size + (edit ? ' editing' : '') + (sel ? ' sel' : '')} style={{ background: t.bg }} role="button" tabIndex={0} aria-label={t.title + (edit ? ', tap to resize' : '')} onClick={open} onKeyDown={(e: any) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }}>
+  return <div data-k={k} className={'tile sz-' + size + (edit ? ' editing' : '') + (sel ? ' sel' : '') + (drag ? ' dragsrc' : '')} style={{ background: t.bg }} role="button" tabIndex={0} aria-label={t.title + (edit ? ', tap to resize' : '')} onClick={open} onKeyDown={(e: any) => { if (e.key === 'Enter' && e.target === e.currentTarget) open(); }}>
     <Art name={t.art} cls="tart" />
     <div className="tt">{t.title}</div>
     {tileBody(k, D, size)}
@@ -283,6 +323,23 @@ function AddTiles({ open, onClose, items, onAdd, onRemove }: any) {
   </Sheet>;
 }
 
+/** v0.11: a tile that has never had any data (folded into "Not set up yet"; water, weight, streak and the 7-day chart always stay). */
+function neverHadData(k: string, D: any) {
+  const any = (rows: any[] | null, f: string) => (rows || []).some((r: any) => !r.deleted && r[f] != null && r[f] !== '' && !isNaN(Number(r[f])));
+  switch (k) {
+    case 'steps': return !any(D.steps, 'steps'); case 'exercise': return !any(D.steps, 'exercise_min'); case 'active': return !any(D.steps, 'active_kcal'); case 'distance': return !any(D.steps, 'distance_m');
+    case 'sleep': return !any(D.sleepRows, 'asleep_min'); case 'stress': return !any(D.stressRows, 'score');
+    case 'waist': case 'body_fat': case 'body_water': case 'muscle': case 'visceral': return !D.site(k).length;
+    default: return false;
+  }
+}
+const L = (xs: [string, Size][]) => xs.map(([k, s]) => ({ k, s }));
+export const PRESETS: [string, string, { k: string; s: Size }[]][] = [
+  ['food', 'Food focus', L([['cal', 'w'], ['macros', 'w'], ['water', 's'], ['streak', 's'], ['week', 'w'], ['weight', 's'], ['waist', 's']])],
+  ['fit', 'Fitness', L([['cal', 'w'], ['macros', 'w'], ['steps', 's'], ['active', 's'], ['exercise', 's'], ['distance', 's'], ['sleep', 's'], ['stress', 's'], ['weight', 'w']])],
+  ['all', 'Everything', L([['cal', 'w'], ['macros', 'w']]).concat(TILES.map((t) => ({ k: t.k, s: (t.k === 'week' ? 'w' : 's') as Size })))],
+];
+
 export function Home() {
   const app = useApp(), u = app.units;
   const D = useTileData(); const planRows = useRows('meal_plan', app.profileId);
@@ -290,18 +347,42 @@ export function Home() {
   const saved = readLayout(app.profile.dash);
   const [items, setItems] = useState(saved);
   const savedKey = JSON.stringify(saved);
-  const drag = useRef<any>(null);
+  const drag = useRef<any>(null), flip = useRef<Record<string, DOMRect> | null>(null);
+  const [dragK, setDragK] = useState('');
   useEffect(() => { if (!drag.current) setItems(readLayout(app.profile.dash)); }, [savedKey]);
   const save = (next: any[]) => { setItems(next); app.patchProfile({ dash: JSON.stringify({ v: 2, items: next }) }); };
+  // v0.11 drag: the tile follows your finger (a floating copy), its old place shows a dashed slot, and the other
+  // tiles slide to their new places (FLIP: measure before the swap, animate from the old spot after it).
+  const rects = () => { const m: Record<string, DOMRect> = {}; document.querySelectorAll('.today [data-k]').forEach((el: any) => { m[el.getAttribute('data-k')] = el.getBoundingClientRect(); }); return m; };
+  useLayoutEffect(() => {
+    const before = flip.current; flip.current = null; if (!before) return;
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.querySelectorAll('.today [data-k]').forEach((el: any) => { const k = el.getAttribute('data-k'), a = before[k]; if (!a || reduce) return; const b = el.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top; if (!dx && !dy) return;
+      el.style.transition = 'none'; el.style.transform = `translate(${dx}px,${dy}px)`; el.getBoundingClientRect();
+      el.style.transition = 'transform .28s cubic-bezier(.2,.9,.3,1)'; el.style.transform = ''; const done = () => { el.style.transition = ''; el.removeEventListener('transitionend', done); }; el.addEventListener('transitionend', done); });
+  }, [items]);
   useEffect(() => {
     const move = (e: any) => { const d = drag.current; if (!d) return; e.preventDefault && e.preventDefault();
-      const el: any = document.elementFromPoint(e.clientX, e.clientY); const over = el && el.closest ? el.closest('[data-k]') : null; if (!over) return; const ok = over.getAttribute('data-k'); if (ok === d.k) return;
-      setItems((cur: any[]) => { const from = cur.findIndex((x) => x.k === d.k), to = cur.findIndex((x) => x.k === ok); if (from < 0 || to < 0) return cur; const n = cur.slice(); const [m] = n.splice(from, 1); n.splice(to, 0, m); d.items = n; return n; }); };
-    const up = () => { const d = drag.current; if (!d) return; drag.current = null; document.body.classList.remove('dragging'); if (d.items) app.patchProfile({ dash: JSON.stringify({ v: 2, items: d.items }) }); };
+      d.ghost.style.transform = `translate3d(${e.clientX - d.dx}px,${e.clientY - d.dy}px,0) scale(1.04) rotate(-1.2deg)`;
+      const main: any = document.querySelector('.main'); if (main) { if (e.clientY < 110) main.scrollTop -= 14; else if (e.clientY > innerHeight - 120) main.scrollTop += 14; }
+      const el: any = document.elementFromPoint(e.clientX, e.clientY); const over = el && el.closest ? el.closest('.today [data-k]') : null; if (!over) return; const ok = over.getAttribute('data-k'); if (ok === d.k) return;
+      if (Date.now() - d.at < 160 && ok === d.lastOver) return;   // the tile that just slid away is still under the finger: don't swap back
+      d.lastOver = ok; d.at = Date.now();
+      setItems((cur: any[]) => { const from = cur.findIndex((x) => x.k === d.k), to = cur.findIndex((x) => x.k === ok); if (from < 0 || to < 0) return cur; flip.current = rects(); const n = cur.slice(); const [m] = n.splice(from, 1); n.splice(to, 0, m); d.items = n; return n; }); };
+    const up = () => { const d = drag.current; if (!d) return; drag.current = null; document.body.classList.remove('dragging');
+      const src: any = document.querySelector('.today [data-k="' + d.k + '"]'), g = d.ghost;
+      if (src) { const r = src.getBoundingClientRect(); g.style.transition = 'transform .2s cubic-bezier(.2,.9,.3,1), box-shadow .2s'; g.style.transform = `translate3d(${r.left}px,${r.top}px,0)`; g.style.boxShadow = 'none'; }
+      setTimeout(() => { g.remove(); setDragK(''); }, src ? 200 : 0);
+      if (d.items) app.patchProfile({ dash: JSON.stringify({ v: 2, items: d.items }) }); };
     window.addEventListener('pointermove', move, { passive: false } as any); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
     return () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
   }, []);
-  const onGrip = (e: any, k: string) => { e.preventDefault(); e.stopPropagation(); drag.current = { k, items: null }; setSel(''); document.body.classList.add('dragging'); };
+  const onGrip = (e: any, k: string) => { e.preventDefault(); e.stopPropagation();
+    const el: any = document.querySelector('.today [data-k="' + k + '"]'); if (!el) return; const r = el.getBoundingClientRect();
+    const ghost = el.cloneNode(true) as HTMLElement; ghost.classList.add('dragghost'); ghost.removeAttribute('data-k');
+    Object.assign(ghost.style, { animation: 'none', position: 'fixed', left: '0', top: '0', width: r.width + 'px', height: r.height + 'px', margin: '0', zIndex: '90', pointerEvents: 'none', transform: `translate3d(${r.left}px,${r.top}px,0)` });
+    document.body.appendChild(ghost); requestAnimationFrame(() => { ghost.style.transform = `translate3d(${r.left}px,${r.top}px,0) scale(1.04) rotate(-1.2deg)`; });
+    drag.current = { k, items: null, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top, at: 0, lastOver: '' }; setSel(''); setDragK(k); document.body.classList.add('dragging'); };
   if (!D) return null;
   const { tg } = D;
   const diary = D.diary;
@@ -311,26 +392,32 @@ export function Home() {
   const setSize = (k: string, s: Size) => save(items.map((x) => (x.k === k ? { ...x, s } : x)));
   const remove = (k: string) => { setSel(''); save(items.filter((x) => x.k !== k)); };
   const add = (k: string, s: Size) => { if (!items.some((x) => x.k === k)) save(items.concat([{ k, s }])); app.toast(tdef(k).title + ' added'); };
-  const fixed = (k: string) => k === 'cal' ? <CalorieCard tot={tot} tg={tg} burned={burned} streak={D.stk} plan={planDay(planRows, diary, app.date)} onClick={() => !edit && app.nav('diary')} /> : <MacroTiles tot={tot} tg={tg} onClick={() => !edit && app.nav('diary')} />;
+  const fixed = (k: string) => k === 'cal' ? <CalorieCard tot={tot} tg={tg} burned={burned} streak={D.stk} plan={planDay(planRows, diary, app.date)} diary={diary} date={app.date} onClick={() => !edit && app.nav('diary')} /> : <MacroTiles tot={tot} tg={tg} onClick={() => !edit && app.nav('diary')} />;
   const groups: any[] = []; // full-width cards and runs of tiles, in saved order
-  items.forEach((x) => { if (x.k === 'cal' || x.k === 'macros') groups.push({ fixed: x.k }); else { const last = groups[groups.length - 1]; if (last && last.tiles) last.tiles.push(x); else groups.push({ tiles: [x] }); } });
+  const empty = edit ? [] : items.filter((x) => x.k !== 'cal' && x.k !== 'macros' && neverHadData(x.k, D)).map((x) => tdef(x.k));
+  items.filter((x) => !empty.some((t) => t.k === x.k)).forEach((x) => { if (x.k === 'cal' || x.k === 'macros') groups.push({ fixed: x.k }); else { const last = groups[groups.length - 1]; if (last && last.tiles) last.tiles.push(x); else groups.push({ tiles: [x] }); } });
   const available = TILES.filter((t) => !items.some((x) => x.k === t.k)).length;
 
   return <div className={'col gap12 today' + (edit ? ' editmode' : '')}>
+    {!edit ? <BadgeBanner /> : null}
     {edit ? <div className="edhead"><div className="f1"><div className="lbl sm">Today</div><div className="h2" style={{ fontSize: 21 }}>Edit layout</div></div><button className="donebtn" onClick={() => { setEdit(false); setSel(''); }}>Done</button></div> : <DateBar />}
     {edit ? <div className="edtip"><Icon d={I.grip} size={16} />Drag ⠿ to move · tap a tile to resize · <Icon d={I.minus} size={13} /> removes it</div> : null}
     {tg.isDefault && !edit ? <button className="quick" onClick={() => app.nav('targets')}><span className="qi" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.target} size={18} /></span><span className="f1"><b>Using default targets</b><span>Set yours from your details and goal weight</span></span><Icon d={I.right} size={18} /></button> : null}
-    {groups.map((g, gi) => g.fixed ? (edit ? <div key={g.fixed} data-k={g.fixed} className="fixedbar"><div className="f1"><div className="b">{g.fixed === 'cal' ? 'Calories' : 'Macros'}</div><div className="lbl sm">{g.fixed === 'cal' ? 'Curved gauge · always shown' : 'Protein · Carbs · Fat · Fiber'}</div></div><span className="tgrip dark" aria-label={'Drag to move ' + (g.fixed === 'cal' ? 'Calories' : 'Macros')} onPointerDown={(e: any) => onGrip(e, g.fixed)}><Icon d={I.grip} size={20} /></span></div> : <div key={g.fixed} data-k={g.fixed}>{fixed(g.fixed)}</div>)
-      : <div key={'g' + gi} className="tgrid">{g.tiles.map((x: any) => <Tile key={x.k} k={x.k} size={x.s} D={D} edit={edit} sel={sel === x.k} onSel={() => setSel(sel === x.k ? '' : x.k)} onRemove={() => remove(x.k)} onSize={(s: Size) => setSize(x.k, s)} onGrip={onGrip} />)}
+    {groups.map((g, gi) => g.fixed ? (edit ? <div key={g.fixed} data-k={g.fixed} className={'fixedbar' + (dragK === g.fixed ? ' dragsrc' : '')}><div className="f1"><div className="b">{g.fixed === 'cal' ? 'Calories' : 'Macros'}</div><div className="lbl sm">{g.fixed === 'cal' ? 'Curved gauge · always shown' : 'Protein · Carbs · Fat · Fiber'}</div></div><span className="tgrip dark" aria-label={'Drag to move ' + (g.fixed === 'cal' ? 'Calories' : 'Macros')} onPointerDown={(e: any) => onGrip(e, g.fixed)}><Icon d={I.grip} size={20} /></span></div> : <div key={g.fixed} data-k={g.fixed} className="col gap12">{fixed(g.fixed)}{g.fixed === 'cal' ? <NextUp diary={diary} tg={tg} tot={tot} /> : <FiberNudge tg={tg} tot={tot} />}</div>)
+      : <div key={'g' + gi} className="tgrid">{g.tiles.map((x: any) => <Tile key={x.k} k={x.k} size={x.s} D={D} edit={edit} drag={dragK === x.k} sel={sel === x.k} onSel={() => setSel(sel === x.k ? '' : x.k)} onRemove={() => remove(x.k)} onSize={(s: Size) => setSize(x.k, s)} onGrip={onGrip} />)}
         {edit && gi === groups.length - 1 ? <button className="tile addt" onClick={() => setGallery(true)}><Icon d={I.plus} size={26} /><b>Add tiles</b><span>{available} more available</span></button> : null}</div>)}
     {edit && !(groups.length && groups[groups.length - 1].tiles) ? <div className="tgrid"><button className="tile addt" onClick={() => setGallery(true)}><Icon d={I.plus} size={26} /><b>Add tiles</b><span>{available} more available</span></button></div> : null}
-    {edit ? <button className="chip" style={{ alignSelf: 'center' }} onClick={() => { save(DEFAULT_LAYOUT.map((x) => ({ ...x }))); app.toast('Layout reset'); }}>Reset to default</button> : <>
+    {edit ? <div className="col" style={{ alignItems: 'center', gap: 8 }}><div className="lbl sm">Start from a preset</div><div className="chipsrow" style={{ justifyContent: 'center' }}>{PRESETS.map(([k, l, list]) => <button key={k} onClick={() => { save(list.map((x) => ({ ...x }))); app.toast(l + ' layout'); }}>{l}</button>)}</div>
+      <button className="chip" onClick={() => { save(DEFAULT_LAYOUT.map((x) => ({ ...x }))); app.toast('Layout reset'); }}>Reset to default</button></div> : <>
+      <NotSetUp items={empty} />
+      <WorthKnowing />
       <div className="mealsc"><div className="row between"><span className="h2" style={{ fontSize: 17 }}>Meals</span><button className="link" onClick={() => app.nav('diary')}>Open diary</button></div>
         <div className={meals.length > 4 ? 'grid5' : 'meals'} style={{ gap: 6, marginTop: 10 }}>{meals.map((m) => { const its = day.filter((d: any) => d.meal === m), k = C.sumNut(its).kcal;
           return <button key={m} className={'ml' + (its.length ? '' : ' empty')} aria-label={m + (its.length ? ', ' + C.fmtE(k, u) + ' ' + u.en : ', nothing logged. Add food')} onClick={() => (its.length ? app.nav('diary') : app.openLog(m))}>
             <span className="mli" style={{ color: MEAL_COL[m], background: MEAL_COL[m] + '1F' }}><Icon d={MEAL_IC[m]} size={18} /></span>
             <span className="mlk num">{its.length ? C.fmtE(k, u) : <Icon d={I.plus} size={16} />}</span><span className="mln">{m}</span></button>; })}</div></div>
       <button className="editbtn" onClick={() => setEdit(true)}><Icon d={I.grip} size={16} />Edit layout</button></>}
+    {!edit ? <RecapAuto /> : null}
     <AddTiles open={gallery} onClose={() => setGallery(false)} items={items} onAdd={add} onRemove={remove} />
   </div>;
 }

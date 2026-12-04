@@ -216,9 +216,9 @@ export function SleepScoreCard({ rows, targets, pick: pickIn = null, setPick: se
 }
 export function SleepScoreInfo({ open, onClose }) {
     const R = [['Duration', 45, 'Time asleep vs. your sleep target (Me → Targets, 8 h unless you change it). Full points at or above target, falling to 0 at 4 h.'],
-        ['Continuity', 20, 'Minutes awake after first falling asleep. Full points up to 10 min, falling to 0 at 70 min.'],
+        ['Continuity', 20, 'How much of the night you spent asleep (sleep efficiency). Full points when time awake is 6% of the night or less, falling to 0 at 20%. So 25 min awake in a 9-hour night counts less than in a 5-hour one.'],
         ['Regularity', 20, 'How far the middle of your night is from your usual (median of the previous 13 nights). Full points within 15 min, 0 at 90 min.'],
-        ['Sleep stages', 15, 'Half for deep sleep (13–23% of the night), half for REM (20–25%). Points fall off gradually outside those ranges.']];
+        ['Sleep stages', 15, 'Half for deep sleep (13–23% of the night), half for REM (18–27%). Points fall off gradually outside those ranges.']];
     return h(Sheet, { open: open, onClose: onClose, title: "How Chichay scores sleep" },
         h("div", { className: "col gap12" },
             h("div", { className: "sm", style: { lineHeight: 1.5 } }, "One score for both of you, whether the night came from an Apple Watch or a Garmin. It uses only what both watches send, so the numbers can be compared."),

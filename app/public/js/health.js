@@ -167,7 +167,7 @@ async function syncStress(H, pid, tag, plat, days, nights, errors, now) {
         const hr = hrRaw.map((x) => ({ t: Date.parse(x.startDate || x.endDate), bpm: Number(x.value) })).filter((x) => !isNaN(x.t) && x.bpm > 25 && x.bpm < 230);
         const steps = (await read('steps', t0, t1, 5000)).map((x) => ({ s: Date.parse(x.startDate), e: Date.parse(x.endDate || x.startDate), n: Number(x.value) })).filter((x) => !isNaN(x.s) && isFinite(x.n));
         const rh = (await read('restingHeartRate', t0, t1, 50)).map((x) => Number(x.value)).filter((v) => v > 25 && v < 150);
-        const history = Object.keys(byDate).filter((k) => k < d).sort().slice(-30).map((k) => ({ rhr: num(byDate[k].rhr), sleep_hr: num(byDate[k].sleep_hr) }));
+        const history = Object.keys(byDate).filter((k) => k < d).sort().slice(-30).map((k) => ({ rhr: num(byDate[k].rhr), sleep_hr: num(byDate[k].sleep_hr), still_hr: num(byDate[k].still_hr) }));
         const out = stressForDay(d, t0, hr, steps, spans.filter(([b, w]) => w > t0 - 864e5 && b < t1), rh.length ? rh[rh.length - 1] : null, history);
         const old = byDate[d], row = { ...(old || {}), id: 'str-' + tag + '-' + pid + '-' + d, source: plat === 'ios' ? 'apple' : 'health_connect', ...out, synced_at: now, deleted: false };
         byDate[d] = row;

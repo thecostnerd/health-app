@@ -133,7 +133,10 @@ export function StressInfo({ open, onClose }) {
                     h("span", { className: "ssp num" }, "75%"),
                     h("div", { className: "f1" },
                         h("div", { className: "sb" }, "Daytime"),
-                        h("div", { className: "lbl sm", style: { lineHeight: 1.45 } }, "Your awake day is cut into 15-minute blocks. Blocks where you were walking or exercising are left out. For each still block: average heart rate minus your usual resting heart rate. +8 bpm = 25, +16 = 50, +24 = 75, +32 or more = 100. Needs at least 2 hours of still blocks."))),
+                        h("div", { className: "lbl sm", style: { lineHeight: 1.45 } },
+                            "Your awake day is cut into 15-minute blocks. Blocks where you were walking or exercising are left out. For each still block: average heart rate minus your usual ",
+                            h("b", null, "calm awake"),
+                            " heart rate (how low you usually sit while relaxed and awake). +6 bpm = 25, +12 = 50, +18 = 75, +24 or more = 100. Exercise without steps (cycling, gym) and the few minutes of recovery after it count as activity, not stress. Needs at least 2 hours of still blocks."))),
                 h("div", { className: "li", style: { cursor: 'default', alignItems: 'flex-start' } },
                     h("span", { className: "ssp num" }, "25%"),
                     h("div", { className: "f1" },
@@ -144,7 +147,7 @@ export function StressInfo({ open, onClose }) {
                 l,
                 " ",
                 ['0–25', '26–50', '51–75', '76–100'][i]))),
-            h("div", { className: "lbl sm", style: { lineHeight: 1.5 } }, "\u201CUsual\u201D is the middle value of your previous 30 days, so each of you is compared with yourself. It needs 7 days before the first score. Coffee, heat, standing for long or getting sick can also raise heart rate. General wellness information, not a medical assessment.")));
+            h("div", { className: "lbl sm", style: { lineHeight: 1.5 } }, "\u201CUsual\u201D is the middle value of your previous 30 days, so each of you is compared with yourself. It needs 7 days before the first score. Since v0.11 the daytime part compares with your calm awake heart rate instead of resting heart rate (measured lying still), so ordinary sitting no longer reads as stress; recent days are re-scored on the next sync. Coffee, heat, standing for long or getting sick can also raise heart rate. General wellness information, not a medical assessment.")));
 }
 const BLOCK_TXT = { '0': 'heart rate close to your usual', '1': 'heart rate a little above your usual', '2': 'heart rate well above your usual', '3': 'heart rate far above your usual', a: 'walking or exercising (not scored)', z: 'asleep (counts in Overnight)', '-': 'no heart-rate reading' };
 const hm = (min) => { const h = Math.floor(min / 60) % 24, m = String(min % 60).padStart(2, '0'); return (h % 12 || 12) + ':' + m + (h < 12 ? ' am' : ' pm'); };

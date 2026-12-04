@@ -9,7 +9,7 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-  await ctx.addInitScript(() => { window.__noTour = true; });   // v0.10.3: the first-run tour would cover the screens under test
+  await ctx.addInitScript(() => { window.__noTour = true; window.__noCelebrate = true; });   // v0.10.3: the first-run tour would cover the screens under test
   const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(e.message)); global.__pg = page; global.__errs = errors;
   await page.goto(APP); await page.fill('#apiurl', API); await page.click('button:has-text("Connect")');
   await page.waitForSelector('text=/Create a profile|New profile/'); if (await page.isVisible('button:has-text("New profile")')) await page.click('button:has-text("New profile")');

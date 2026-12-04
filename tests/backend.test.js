@@ -487,3 +487,51 @@ test('v0.10.3: scale screenshot reading — values checked against ranges, no we
   assert.equal(g.call({ action: 'scaleRead', token: a.token, image: img }).reading.body_fat_pct, null);
   assert.equal(g.call({ action: 'scaleRead', image: img }).error, 'auth');
 });
+
+// ---- v0.11 ----
+test('v0.11: badges are saved per profile; prefs and still_hr columns are accepted', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' }), b = g.call({ action: 'createProfile', setupCode: code, name: 'B', pin: '2222' });
+  const r = g.call({ action: 'push', token: a.token, changes: { badges: [{ id: 'bdg-streak-2-abcdef12', key: 'streak', level: 2, earned_at: now(), updated_at: now() }, { id: 'bdg-noche-2026-abcdef12', key: 'noche', level: 2026, earned_at: now(), updated_at: now() }],
+    stress_daily: [{ id: 'str-x-0001-2026-12-01', date: '2026-12-01', source: 'apple', score: 20, still_hr: 66, updated_at: now() }], profiles: [{ id: a.profileId, name: 'A', prefs: '{"mood":false,"together":true}', updated_at: now() }] } });
+  assert.equal(r.accepted.length, 4, JSON.stringify(r.rejected));
+  assert.equal(g.call({ action: 'pull', token: a.token }).rows.badges.length, 2);
+  assert.equal(g.call({ action: 'pull', token: b.token }).rows.badges.length, 0);
+  assert.equal(g.call({ action: 'pull', token: a.token }).rows.stress_daily[0].still_hr, 66);
+});
+test('v0.11: a tab with older columns (setup not run) is refused instead of filled in the wrong columns', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  g.sheets.reminders.data[0] = ['id', 'profile_id', 'title', 'category', 'time', 'days', 'start', 'end', 'enabled', 'updated_at', 'deleted', 'server_at'];   // 0.10 header
+  const r = g.call({ action: 'push', token: a.token, changes: { reminders: [{ id: 'r-smart-dinner', title: 'Dinner', category: 'meals', time: '20:00', days: '1111111', enabled: true, updated_at: now() }] } });
+  assert.equal(r.rejected[0].reason, 'run_setup'); assert.deepEqual(g.call({ action: 'pull', token: a.token }).rows.reminders, []);
+  g.ctx.setup();
+  assert.equal(g.call({ action: 'push', token: a.token, changes: { reminders: [{ id: 'r-smart-dinner', title: 'Dinner', category: 'meals', time: '20:00', days: '1111111', enabled: true, updated_at: now() }] } }).accepted.length, 1);
+});
+test('v0.11: together counts only when both profiles turned it on, and only counts leave the server', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' }), b = g.call({ action: 'createProfile', setupCode: code, name: 'B', pin: '2222' });
+  const prefs = (tok, pid, on) => g.call({ action: 'push', token: tok, changes: { profiles: [{ id: pid, name: 'x', prefs: JSON.stringify({ together: on }), updated_at: now() }] } });
+  const d = (id, date, kcal, food) => ({ id, date, meal: 'Lunch', name: food, food_id: food === 'Adobo' ? 'food-adobo-01' : '', qty: 1, unit: 'serving', kcal, updated_at: now() });
+  g.call({ action: 'push', token: a.token, changes: { diary: [d('d-a-0000001', '2026-12-01', 1950, 'Adobo'), d('d-a-0000002', '2026-12-02', 900, 'Rice')], targets: [{ id: 'tg-a-000001', effective_from: '2026-01-01', kcal: 2000, steps: 8000, updated_at: now() }], activity_daily: [{ id: 'act-a-00000001', date: '2026-12-01', source: 'apple', steps: 9000, updated_at: now() }] } });
+  g.call({ action: 'push', token: b.token, changes: { diary: [d('d-b-0000001', '2026-12-01', 1700, 'Adobo'), d('d-b-0000002', '2026-12-03', 1600, 'Rice')], targets: [{ id: 'tg-b-000001', effective_from: '2026-01-01', kcal: 1800, steps: 7000, updated_at: now() }], activity_daily: [{ id: 'act-b-00000001', date: '2026-12-01', source: 'apple', steps: 7500, updated_at: now() }] } });
+  prefs(a.token, a.profileId, true);
+  assert.deepEqual(g.call({ action: 'together', token: a.token }).counts, { tandem: 0, team: 0, sabay: 0, lakadtayo: 0 });   // B hasn't turned it on
+  prefs(b.token, b.profileId, true);
+  const r = g.call({ action: 'together', token: a.token });
+  assert.deepEqual(r.counts, { tandem: 1, team: 1, sabay: 1, lakadtayo: 1 }); assert.equal(r.partners, 1);
+  assert.ok(!JSON.stringify(r).includes('1700') && !JSON.stringify(r).includes('Adobo'));
+  prefs(a.token, a.profileId, false); assert.equal(g.call({ action: 'together', token: a.token }).counts, null);
+});
+test('v0.11: smart meal reminders are skipped when that meal is already logged', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  g.props.VAPID_PUBLIC = 'BPUB'; g.props.PUSH_SECRET = 's3cret-s3cret-s3cret';
+  g.call({ action: 'pushSubscribe', token: a.token, sub: { endpoint: 'https://web.push.apple.com/1', keys: { p256dh: 'P', auth: 'A' } } });
+  g.call({ action: 'push', token: a.token, changes: { reminders: [{ id: 'r-smart-dinner', title: 'Dinner', category: 'meals', meal: 'Dinner', smart: true, time: '20:00', days: '1111111', start: '', end: '', enabled: true, updated_at: now() },
+    { id: 'r-smart-lunch', title: 'Lunch', category: 'meals', meal: 'Lunch', smart: true, time: '20:00', days: '1111111', start: '', end: '', enabled: true, updated_at: now() }],
+    diary: [{ id: 'd-lunch-0000001', date: '2026-12-02', meal: 'Lunch', name: 'Adobo', qty: 1, unit: 'serving', kcal: 500, updated_at: now() }] } });
+  g.props.PUSH_LAST = '2026-12-02T11:58:00Z';
+  const items = JSON.parse(JSON.stringify(g.ctx.pushDue_(new Date('2026-12-02T12:00:20Z')))).items;   // 20:00 Manila
+  assert.deepEqual(items.map((i) => i.payload.body), ['Dinner isn’t logged yet · 20:00']);
+});

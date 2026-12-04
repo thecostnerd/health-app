@@ -21,3 +21,12 @@ test('test-notification results are explained in plain language', () => {
   assert.throws(() => N.explainTest({ ok: false, error: 'worker_missing_setting', detail: 'VAPID_PRIVATE_JWK is not set on the Worker' }), /A Worker setting is missing: VAPID_PRIVATE_JWK/);
   assert.match(N.explainTest({ ok: true, queued: true }), /within 5 minutes/);
 });
+test('v0.11 smart meal reminders on Android: one-off alarms for the next 7 days, skipping days that meal is logged and past times', () => {
+  const rem = [{ id: 'r-din', title: 'Dinner', category: 'meals', meal: 'Dinner', smart: true, time: '20:00', days: '1111111', enabled: true }];
+  const diary = [{ date: '2026-12-03', meal: 'Dinner' }, { date: '2026-12-04', meal: 'Lunch' }];
+  const now = new Date(2026, 11, 2, 21, 0).getTime();   // Wed 2 Dec, 9 pm: today's 8 pm has passed
+  const s = N.localSchedule(rem, '2026-12-02', diary, now);
+  const days = s.map((x) => x.schedule.at.getDate());
+  assert.deepEqual(days, [4, 5, 6, 7, 8]);   // 2nd passed, 3rd already logged
+  assert.equal(s[0].body, 'Dinner isn’t logged yet · 20:00'); assert.ok(s.every((x) => x.id > 0 && x.id < 2 ** 31));
+});

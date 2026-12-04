@@ -1,12 +1,14 @@
 import { h, Fragment, useState } from '../react.js';
-import { useApp, useRows, targetsOn } from '../store.js';
+import { useApp, useRows, targetsOn, prefsOf, setPref } from '../store.js';
+import { moodNow, DEFAULT_CURVE } from '../mood.js';
 import { APP_VERSION } from '../store.js';
-import { Icon, I, Segs, TextField, NumField, Sheet } from '../ui.js';
+import { Icon, I, Switch, Segs, TextField, NumField, Sheet } from '../ui.js';
 import * as db from '../db.js';
 import * as sync from '../sync.js';
 import * as C from '../calc.js';
 import { Avatar, GRADS, GRAD_GROUPS, gradKey, parseAvatar, resizePhoto } from '../theme.js';
 import { ARCS, ARC_BOLD, CARD_STYLES, CalorieCard } from './home.js';
+import { BadgesCard, TopMedals } from './badges.js';
 function ThemeSwatches() {
     const app = useApp(), cur = gradKey(app.profile.accent || '');
     return h("div", { className: "gthemes", role: "group", "aria-label": "Gradient theme" }, GRADS.map(([k, l, g]) => h("button", { key: k, className: 'gt' + (cur === k ? ' on' : ''), "aria-pressed": cur === k, "aria-label": l + ' theme', onClick: () => app.patchProfile({ accent: k }) },
@@ -122,7 +124,9 @@ export function Profile() {
                             u.w)) : '—'),
                     h("span", null, toGo != null && toGo < 0 ? 'to gain' : 'to go'))),
             prog != null ? h("div", { className: "meprog", "aria-label": Math.round(prog * 100) + '% of the way to your goal' },
-                h("i", { style: { width: prog * 100 + '%' } })) : null),
+                h("i", { style: { width: prog * 100 + '%' } })) : null,
+            h(TopMedals, null)),
+        h(BadgesCard, null),
         h("button", { className: "card metgc", onClick: () => app.nav('targets'), "aria-label": "Daily targets. Open targets" },
             h("div", { className: "row between" },
                 h("span", { className: "sb", style: { fontSize: 15 } }, "Daily targets"),
@@ -173,10 +177,13 @@ export function Profile() {
             " \u00B7 For personal tracking and general wellness. Not for diagnosis or treatment."));
 }
 export function Appearance() {
-    const app = useApp(), p = app.profile, cur = gradKey(p.accent || '');
+    const app = useApp(), p = app.profile, cur = gradKey(p.accent || ''), moodOn = prefsOf(p).mood !== false;
+    const [pm, setPm] = useState([1290, 13]);
+    const SAMPLES = [['On track', 1290, 13], ['Running low', 520, 19.5], ['Nailed it', 1985, 21], ['Way over', 2600, 21]];
     return h("div", { className: "col gap12" },
         h("div", { className: "appv" },
-            h(CalorieCard, { tot: { kcal: 1290, p: 70, c: 140, f: 40, fib: 14, partial: {} }, tg: { kcal: 2000 }, burned: 420, compact: true, onClick: () => { } })),
+            h(CalorieCard, { tot: { kcal: pm[0], p: 70, c: 140, f: 40, fib: 14, partial: {} }, tg: { kcal: 2000 }, burned: 420, compact: true, preview: moodOn ? moodNow(pm[0], 2000, pm[1], DEFAULT_CURVE) : null, onClick: () => { } })),
+        moodOn ? h("div", { className: "chipsrow", style: { justifyContent: 'center' } }, SAMPLES.map(([l, k, hh]) => h("button", { key: l, className: pm[0] === k ? 'on' : '', "aria-pressed": pm[0] === k, onClick: () => setPm([k, hh]) }, l))) : null,
         h("div", { className: "lbl sm", style: { textAlign: 'center', marginTop: -4 } }, "Preview \u00B7 changes apply straight away"),
         h("div", { className: "card col gap12", style: { padding: 14 } },
             h("div", null,
@@ -197,6 +204,19 @@ export function Appearance() {
                     GRADS.length,
                     " colours"))),
         h("div", { className: "card col gap12", style: { padding: 14 } },
+            h("div", { className: "row between" },
+                h("div", null,
+                    h("div", { className: "sb", style: { fontSize: 14 } }, "Calorie card face"),
+                    h("div", { className: "lbl sm" }, "The arc smiles, frowns or wobbles with your day, judged against when you usually eat")),
+                h(Switch, { on: moodOn, label: "Calorie card face", onToggle: () => setPref(app, 'mood', !moodOn) })),
+            [['nextup', 'Next up', 'Next meal, what’s left for it, and Log again'], ['insights', 'Worth knowing', 'Patterns from your last 30 days'], ['fiber', 'Fiber nudge', 'An afternoon tip when fiber is low']].map(([k, l, d]) => { const on = prefsOf(p)[k] !== false; return h("div", { key: k, className: "row between" },
+                h("div", null,
+                    h("div", { className: "sb", style: { fontSize: 14 } },
+                        l,
+                        " ",
+                        h("span", { className: "lbl xs" }, "on Today")),
+                    h("div", { className: "lbl sm" }, d)),
+                h(Switch, { on: on, label: l, onToggle: () => setPref(app, k, !on) })); }),
             h("div", null,
                 h("div", { className: "sb", style: { fontSize: 14, marginBottom: 8 } }, "Calorie card"),
                 h("div", { className: "chipsrow" }, CARD_STYLES.map(([k, l]) => h("button", { key: k, className: (p.cal_card || 'accent') === k ? 'on' : '', "aria-pressed": (p.cal_card || 'accent') === k, onClick: () => app.patchProfile({ cal_card: k }) }, l)))),

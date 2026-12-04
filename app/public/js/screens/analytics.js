@@ -7,9 +7,12 @@ import { LineChart } from './body.js';
 import * as C from '../calc.js';
 import { ProgressTabs } from './body.js';
 import { scoreAll } from '../sleepscore.js';
+import { WeeklyRecap } from './today2.js';
+import { weekStart } from '../insights.js';
 export function Analytics() {
     const app = useApp(), u = app.units, pid = app.profileId;
     const diary = useRows('diary', pid), targets = useRows('targets', pid), water = useRows('water', pid), weights = useRows('weights', pid), steps = useRows('activity_daily', pid), sleep = useRows('sleep_daily', pid), measures = useRows('measures', pid);
+    const [recap, setRecap] = useState(false);
     const [tab, setTab] = useState('nutrition');
     const [macro, setMacro] = useState('kcal');
     const [bm, setBm] = useState('');
@@ -140,6 +143,16 @@ export function Analytics() {
     const SC = ['#F26B3A', '#4C7CE8', '#1FA97A', '#7C3AED'];
     return h("div", { className: "col gap12" },
         h(ProgressTabs, null),
+        h("button", { className: "recapbtn", onClick: () => setRecap(true) },
+            h(Icon, { d: I.cal, size: 18 }),
+            h("span", { className: "f1" },
+                h("b", null, "Last week\u2019s recap"),
+                h("span", null,
+                    C.fmtDate(C.addDays(weekStart(C.today()), -7)),
+                    " \u2013 ",
+                    C.fmtDate(C.addDays(weekStart(C.today()), -1)))),
+            h(Icon, { d: I.right, size: 16 })),
+        h(WeeklyRecap, { open: recap, onClose: () => setRecap(false), start: C.addDays(weekStart(C.today()), -7) }),
         h(RangeBar, { r: r, options: ['7d', '14d', '30d', '90d', '6m', '1y'] }),
         h("div", { className: "metg", role: "tablist", "aria-label": "Metric" }, MET.map(([k, l, ic, v, sub, bg, f]) => h("button", { key: k, role: "tab", "aria-selected": tab === k, className: 'met' + (tab === k ? ' on' : ''), style: { background: bg }, onClick: () => setTab(k) },
             h("span", { className: "metic" },

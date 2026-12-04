@@ -1,5 +1,7 @@
 /* Chichay Sleep Score (0–100): one method for Apple Watch and Garmin, using only data both send.
-   Duration 45 · Continuity 20 · Regularity 20 · Sleep stages 15. Missing parts are shared out over the others. */
+   Duration 45 · Continuity 20 · Regularity 20 · Sleep stages 15. Missing parts are shared out over the others.
+   v0.11: Continuity uses sleep efficiency (share of the night spent asleep) instead of raw awake minutes, so a long
+   night isn't punished for the same number of brief wakes; REM's full-points range is 18–27 % (wearables differ). */
 export const SLEEP_PARTS = [
   { k: 'dur', l: 'Duration', max: 45 },
   { k: 'cont', l: 'Continuity', max: 20 },
@@ -41,10 +43,12 @@ export function scoreNight(night: any, before: any[], targetMin = 480): SleepSco
   const raw: Record<string, number | null> = {}, note: Record<string, string> = {};
   raw.dur = ramp(-asleep, -tg, -240); note.dur = hm(asleep) + ' of your ' + hm(tg).replace(' 00 m', '') + ' target';
   const awake = n(night.awake_min);
-  raw.cont = awake == null ? null : ramp(awake, 10, 70); note.cont = awake == null ? 'No awake data' : Math.round(awake) + ' min awake after falling asleep';
+  // Sleep efficiency: asleep ÷ (asleep + awake). Full points when awake time is ≤ 6 % of the night, 0 at ≥ 20 %.
+  const share = awake == null ? null : awake / (asleep + awake);
+  raw.cont = share == null ? null : ramp(share, 0.06, 0.2); note.cont = share == null ? 'No awake data' : Math.round(awake!) + ' min awake · asleep ' + Math.round((1 - share) * 100) + '% of the night';
   const deep = n(night.deep_min), rem = n(night.rem_min), staged = deep != null && rem != null && (deep > 0 || rem > 0);
   if (staged) { const dp = (deep! / asleep) * 100, rp = (rem! / asleep) * 100;
-    raw.stg = (plateau(dp, 5, 13, 23, 35) + plateau(rp, 8, 20, 25, 40)) / 2; note.stg = 'Deep ' + Math.round(dp) + '% · REM ' + Math.round(rp) + '%';
+    raw.stg = (plateau(dp, 5, 13, 23, 35) + plateau(rp, 8, 18, 27, 40)) / 2; note.stg = 'Deep ' + Math.round(dp) + '% · REM ' + Math.round(rp) + '%';
   } else { raw.stg = null; note.stg = 'No stage data'; }
   const mid = midMinutes(night);
   const prev = before.filter((x) => x.date < night.date).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 13).map(midMinutes).filter((x) => x != null) as number[];

@@ -29,19 +29,28 @@ export function Reminders() {
 function RemSheet({ r, onClose }: any) {
   const app = useApp();
   const [f, setF] = useState<any>(null);
+  const diary = useRows('diary', app.profileId);
   if (!r) return null;
-  const cur = f || { title: r.title || '', category: r.category || 'medication', time: r.time || '08:00', days: r.days || '1111111', start: r.start || C.today(), end: r.end || '', enabled: r.id ? !!r.enabled : true };
+  const cur = f || { title: r.title || '', category: r.category || 'medication', time: r.time || '08:00', days: r.days || '1111111', start: r.start || C.today(), end: r.end || '', enabled: r.id ? !!r.enabled : true, meal: r.meal || '', smart: !!r.smart };
+  const usual = cur.meal ? NT.usualMealTime(diary || [], cur.meal) : null;
+  const plusHour = (t: string) => { const [h, m] = t.split(':').map(Number), x = Math.min(23 * 60 + 45, h * 60 + m + 60), q = Math.round(x / 15) * 15; return String(Math.floor(q / 60)).padStart(2, '0') + ':' + String(q % 60).padStart(2, '0'); };
   const set = (p: any) => setF({ ...cur, ...p });
   const close = () => { setF(null); onClose(); };
   const ok = cur.title.trim() && /^\d\d:\d\d$/.test(cur.time) && cur.days.includes('1') && (!cur.end || cur.end >= cur.start);
   return <Sheet open={!!r} onClose={close} title={r.id ? 'Edit reminder' : 'New reminder'}><div className="col gap12">
     <TextField label="Title" id="rem-title" value={cur.title} onChange={(v: string) => set({ title: v })} placeholder="e.g. Take vitamin D" />
     <div className="chips">{CATS.map(([k, l, d]) => <button key={k} className={'chip' + (cur.category === k ? ' on' : '')} onClick={() => set({ category: k })}><Icon d={d} size={15} />{l}</button>)}</div>
+    {cur.category === 'meals' ? <div className="card col gap8" style={{ boxShadow: 'inset 0 0 0 1px var(--line)' }}>
+      <div className="lbl sm">Which meal?</div>
+      <div className="chips">{['Breakfast', 'Lunch', 'Dinner', 'Snacks'].map((m) => <button key={m} className={'chip' + (cur.meal === m ? ' on' : '')} aria-pressed={cur.meal === m} onClick={() => set({ meal: cur.meal === m ? '' : m, smart: cur.meal === m ? false : cur.smart || !r.id, title: cur.title || m })}>{m}</button>)}</div>
+      {cur.meal ? <div className="row between" style={{ gap: 10 }}><div className="f1"><div className="sb sm">Only if {cur.meal.toLowerCase()} isn’t logged yet</div><div className="lbl xs">Smart reminder: stays quiet on days you’ve already logged it</div></div><Switch on={!!cur.smart} label="Only if this meal isn't logged yet" onToggle={() => set({ smart: !cur.smart })} /></div> : null}
+      {cur.meal && usual ? <button className="chip s" style={{ alignSelf: 'flex-start' }} onClick={() => set({ time: plusHour(usual) })}>Use my usual time: {usual} + 1 h → {plusHour(usual)}</button> : null}
+    </div> : null}
     <div className="grid2"><label className="f">Time<input className="inp" type="time" value={cur.time} onChange={(e: any) => set({ time: e.target.value })} /></label><label className="f">Starts<input className="inp" type="date" value={cur.start} onChange={(e: any) => set({ start: e.target.value })} /></label></div>
     <label className="f">Ends (optional)<input className="inp" type="date" value={cur.end} min={cur.start} onChange={(e: any) => set({ end: e.target.value })} /></label>
     <div className="lbl">Days</div>
     <div className="row between">{DL.map((l, i) => <button key={i} className={'chip' + (cur.days[i] === '1' ? ' on' : '')} style={{ padding: 0, width: 42, justifyContent: 'center' }} aria-pressed={cur.days[i] === '1'} onClick={() => set({ days: cur.days.slice(0, i) + (cur.days[i] === '1' ? '0' : '1') + cur.days.slice(i + 1) })}>{l}</button>)}</div>
-    <button className="btn" disabled={!ok} onClick={async () => { await app.save('reminders', { ...r, ...cur }); NT.refreshLocal(app.profileId); app.toast('Reminder saved'); close(); }}>Save reminder</button>
+    <button className="btn" disabled={!ok} onClick={async () => { await app.save('reminders', { ...r, ...cur, meal: cur.category === 'meals' ? cur.meal : '', smart: cur.category === 'meals' && !!cur.meal && !!cur.smart }); NT.refreshLocal(app.profileId); app.toast('Reminder saved'); close(); }}>Save reminder</button>
     {r.id ? <button className="btn2" style={{ color: 'var(--red)' }} onClick={async () => { await app.remove('reminders', r); NT.refreshLocal(app.profileId); close(); }}><Icon d={I.trash} size={18} />Delete</button> : null}
   </div></Sheet>;
 }

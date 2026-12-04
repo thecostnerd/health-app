@@ -99,14 +99,24 @@ const LN = () => { const cap = window.Capacitor; return cap && (typeof cap.regis
 const CAT = { medication: 'Medication', supplements: 'Supplements', water: 'Water', meals: 'Meals', weight: 'Weight', waist: 'Waist', exercise: 'Exercise', walk: 'Walk', other: 'Reminder' };
 function idFor(id, day) { let h = 0; for (const ch of String(id))
     h = (h * 31 + ch.charCodeAt(0)) | 0; return (Math.abs(h) % 100000000) * 10 + day; }
-export function localSchedule(rows, today) {
+export function localSchedule(rows, today, diary = [], nowMs = Date.now()) {
     const out = [];
+    const logged = new Set((diary || []).filter((e) => !e.deleted).map((e) => e.date + '|' + e.meal));
     for (const r of rows) {
         if (!r || r.deleted || !r.enabled || !/^\d\d:\d\d/.test(String(r.time)))
             continue;
         if (r.end && String(r.end) < today)
             continue;
         const [hh, mm] = String(r.time).split(':').map(Number), days = String(r.days || '1111111').padStart(7, '0');
+        if (r.smart && r.meal) {
+            for (let k = 0; k < 7; k++) {
+                const d = C.addDays(today, k), [y, mo, dd] = d.split('-').map(Number), at = new Date(y, mo - 1, dd, hh, mm), wd = (at.getDay() + 6) % 7;
+                if (days[wd] !== '1' || at.getTime() <= nowMs || logged.has(d + '|' + r.meal) || (r.start && d < String(r.start)) || (r.end && d > String(r.end)))
+                    continue;
+                out.push({ id: idFor(r.id + ':' + d, 8), title: String(r.title || r.meal), body: r.meal + ' isn’t logged yet · ' + String(r.time).slice(0, 5), schedule: { at, allowWhileIdle: true }, extra: { reminder: r.id } });
+            }
+            continue;
+        }
         for (let i = 0; i < 7; i++)
             if (days[i] === '1')
                 out.push({ id: idFor(r.id, i), title: String(r.title || 'Reminder'), body: (CAT[r.category] || 'Reminder') + ' · ' + String(r.time).slice(0, 5), schedule: { on: { weekday: ((i + 1) % 7) + 1, hour: hh, minute: mm }, allowWhileIdle: true }, extra: { reminder: r.id } });
@@ -129,7 +139,7 @@ export async function scheduleLocal(pid, ask = false) {
     const pending = await ln.getPending();
     if (pending && pending.notifications && pending.notifications.length)
         await ln.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
-    const list = localSchedule(await db.all('reminders', pid), C.today());
+    const list = localSchedule(await db.all('reminders', pid), C.today(), await db.all('diary', pid));
     if (list.length)
         await ln.schedule({ notifications: list });
     await db.setMeta(localKey(pid), true);
@@ -150,6 +160,18 @@ export async function refreshLocal(pid) { if (HL.platform() === 'android' && (aw
     }
     catch (e) { }
 } }
+export function usualMealTime(diary, meal, today = C.today()) {
+    const hs = [];
+    (diary || []).forEach((e) => { if (e.deleted || e.meal !== meal || e.date < C.addDays(today, -14) || e.date >= today)
+        return; const t = Date.parse(String(e.logged_at || '')); if (isNaN(t))
+        return; const x = new Date(t); if (C.isoDate(x) === e.date)
+        hs.push(x.getHours() * 60 + x.getMinutes()); });
+    if (hs.length < 3)
+        return null;
+    hs.sort((a, b) => a - b);
+    const m = hs[Math.floor(hs.length / 2)];
+    return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
 export async function downloadCalendar(pid) {
     const text = buildICS(await db.all('reminders', pid), C.today());
     const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });

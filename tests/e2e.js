@@ -9,7 +9,7 @@ let step = 0; const log = (m) => console.log(String(++step).padStart(2, '0'), m)
 
 async function newUser(browser, name, pin, mobile = true, init = null) {
   const ctx = await browser.newContext(mobile ? { viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : {});
-  await ctx.addInitScript(() => { window.__noTour = true; });   // v0.10.3: the first-run tour would cover the screens under test
+  await ctx.addInitScript(() => { window.__noTour = true; window.__noCelebrate = true; });   // v0.10.3: the first-run tour would cover the screens under test
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', (e) => errors.push(e.message)); page.on('request', (r) => { if (process.env.TRACE && r.url().startsWith(API)) { const b = r.postData() || ''; const m = b.match(/"action":"(\w+)"/); const t = b.match(/"changes":\{(.{0,80})/); console.log('   ->', m && m[1], t ? t[1] : ''); } }); page.on('response', async (r) => { if (r.url().startsWith(API)) { try { const t = await r.text(); if (/"ok":false|"rejected":\[\{/.test(t)) console.log('   backend said:', t.slice(0, 300)); } catch (e) {} } }); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   if (process.env.TRACE) { await page.addInitScript(() => { window.__SYNC_DEBUG = 1; }); page.on('console', (m) => { if (m.text().startsWith('[sync]')) console.log('   ' + m.text()); }); }

@@ -34,12 +34,13 @@ export function scoreNight(night, before, targetMin = 480) {
     raw.dur = ramp(-asleep, -tg, -240);
     note.dur = hm(asleep) + ' of your ' + hm(tg).replace(' 00 m', '') + ' target';
     const awake = n(night.awake_min);
-    raw.cont = awake == null ? null : ramp(awake, 10, 70);
-    note.cont = awake == null ? 'No awake data' : Math.round(awake) + ' min awake after falling asleep';
+    const share = awake == null ? null : awake / (asleep + awake);
+    raw.cont = share == null ? null : ramp(share, 0.06, 0.2);
+    note.cont = share == null ? 'No awake data' : Math.round(awake) + ' min awake · asleep ' + Math.round((1 - share) * 100) + '% of the night';
     const deep = n(night.deep_min), rem = n(night.rem_min), staged = deep != null && rem != null && (deep > 0 || rem > 0);
     if (staged) {
         const dp = (deep / asleep) * 100, rp = (rem / asleep) * 100;
-        raw.stg = (plateau(dp, 5, 13, 23, 35) + plateau(rp, 8, 20, 25, 40)) / 2;
+        raw.stg = (plateau(dp, 5, 13, 23, 35) + plateau(rp, 8, 18, 27, 40)) / 2;
         note.stg = 'Deep ' + Math.round(dp) + '% · REM ' + Math.round(rp) + '%';
     }
     else {

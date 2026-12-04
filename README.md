@@ -1,4 +1,4 @@
-# Chichay — v0.10.3, 3 Dec 2026
+# Chichay — v0.11.0, 4 Dec 2026
 
 A personal health and nutrition tracker for two profiles. It runs as a web app (PWA) and as installed apps: an iPhone app that reads Apple Health (Apple Watch) and an Android app that reads Health Connect (Garmin). The data lives in **your own Google Sheet**, reached through **your own Apps Script** backend. Everything here is free to run: no paid services, no API keys in the app.
 
@@ -14,6 +14,14 @@ tools/        ← build script, local dev server, Apps Script mock
 ```
 
 ---
+
+## Updating to v0.11.0
+1. **Backend (required, with `setup`):** paste the new `backend/Code.gs` into Apps Script and save. Choose **`setup`** and click **Run** once: it adds the new `badges` tab and new columns (`profiles.prefs`, `reminders.meal` and `reminders.smart`, `stress_daily.still_hr`), keeping all your data in the right columns. Then **Deploy → Manage deployments → Edit → Version: New version → Deploy**.
+   - Until `setup` has run, the Sheet refuses changes to the tabs that gained columns (sync shows them as waiting, with "run_setup"), instead of writing values into the wrong columns. Nothing is lost: they upload after `setup`.
+2. **Web app:** upload the new `app/public` and commit. **Installed apps:** commit the whole project (the Android and iPhone apps rebuild; the Android release shows 0.11.0).
+3. On each phone, open the app: the first time, a badges summary shows what you've already earned from your history.
+4. **Shared badges (optional):** each of you opens Me → Badges → turn on **Shared badges**. Both must turn it on. Only counts are shared.
+5. **Stress scores** for the last 30 days are worked out again on the next **Sync now** (installed apps) with the improved method. Older imported days keep their old score until you import Apple Health history again.
 
 ## Updating to v0.10.3
 1. Paste the new `backend/Code.gs` into Apps Script, save, **Deploy → Manage deployments → Edit → New version** (no `setup`). Screenshot reading for a shared scale uses the Gemini key from Phase 6 step 2; without it, "Type it in" still works.
@@ -268,6 +276,9 @@ Then go to **Automation → + → App → Health (or any app you open daily) →
 - A profile photo is stored in one Sheet cell, so it's kept small on purpose. It's visible to anyone who can open your Sheet, which is only you.
 
 ## Tests (run in this build)
+- **v0.11:** `node --test --experimental-strip-types tests/v011.test.ts`: 10 pass (moods by time of day, learned usual pace incl. late eaters, finished-day moods; 50 badges / 145 levels, streaks, Kain Na!, Sakto!, Balik-Loob, Suwerte, Noche Buena, nothing rewards eating less, never taken away, goal levels both directions, steps/water/explorer; Next up shares, frequent foods; insights and weekly recap)
+- **v0.11:** `node tests/e2e-v011.js`: 10 steps pass (first-open badges summary, calorie card face, Next up and Not set up yet, badges screen + Sheet rows, Food log Same as yesterday, weekly recap, smart Dinner reminder saved with its usual time, face off in Appearance, drag that follows the finger)
+- **v0.11:** `tests/scores.test.ts` 14 (adds sleep efficiency, REM 18–27 %, calm awake heart rate, cycling/recovery as activity, single-reading blocks left out); `tests/backend.test.js` 35 (adds badges tab, setup guard, together counts, smart reminders); `tests/notify.test.mjs` adds smart Android alarms. `e2e.js` (25) and `e2e-v010.js` (21) still pass.
 - **v0.10:** `node --test --experimental-strip-types tests/scores.test.ts`: 8 pass (sleep score parts, curves, missing-stage sharing, per-person target, bands; stress baseline, rest vs tense day, walking/sleep not scored, block levels, raised sleeping heart rate)
 - **v0.10:** `node tests/e2e-v010.js`: 21 steps pass (v0.10.2 adds stepping back through sleep/stress days and the Trends weight line; v0.10.3 adds sleep stages per night, stress block labels, fiber in the log, planning ahead, shared-scale weigh-ins and the quick tour) (steps totals with two rows per day, 365-column year chart, sleep score card, stress empty state, meal plan tick/skip/library, plan on the Calories card, Sheet rows with plan_id, Me rows, 40 + 28 colours; v0.10.1: Trends tabs and tile grid, planned amount 130 → 150 g, streak badge, Apple Health export with heart rate → stress scores synced)
 - **v0.10.1:** `node --test --experimental-strip-types tests/healthimport.test.ts`: 4 pass (now runs against the built module; adds heart rate → stress rows, 60-day limit, baseline seeding)

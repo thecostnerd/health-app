@@ -1,5 +1,6 @@
 import { h, Fragment, useState } from '../react.js';
-import { useApp, useRows, targetsOn } from '../store.js';
+import { useApp, useRows, targetsOn, prefsOf, setPref } from '../store.js';
+import { moodNow, DEFAULT_CURVE, MOOD_NAMES, type MoodKey } from '../mood.js';
 import { APP_VERSION } from '../store.js';
 import { Icon, I, Switch, Segs, TextField, NumField, Sheet } from '../ui.js';
 import * as db from '../db.js';
@@ -8,6 +9,7 @@ import * as C from '../calc.js';
 
 import { Avatar, GRADS, GRAD_GROUPS, GLYPHS, gradKey, parseAvatar, resizePhoto } from '../theme.js';
 import { ARCS, ARC_BOLD, CARD_STYLES, CalorieCard } from './home.js';
+import { BadgesCard, TopMedals } from './badges.js';
 
 function ThemeSwatches() {
   const app = useApp(), cur = gradKey(app.profile.accent || '');
@@ -78,7 +80,9 @@ export function Profile() {
         <button className="meedit" onClick={() => app.nav('profileEdit')}><Icon d={I.edit} size={15} />Edit</button></div>
       <div className="mestats"><div><b className="num">{lastW ? <>{C.fmt1(C.toW(lastW.kg, u))}<small> {u.w}</small></> : '—'}</b><span>now</span></div><div><b className="num">{tg.goal_kg ? <>{C.fmt1(C.toW(tg.goal_kg, u))}<small> {u.w}</small></> : 'Set goal'}</b><span>goal</span></div><div><b className="num">{toGo != null ? <>{C.fmt1(Math.abs(C.toW(toGo, u)))}<small> {u.w}</small></> : '—'}</b><span>{toGo != null && toGo < 0 ? 'to gain' : 'to go'}</span></div></div>
       {prog != null ? <div className="meprog" aria-label={Math.round(prog * 100) + '% of the way to your goal'}><i style={{ width: prog * 100 + '%' }} /></div> : null}
+      <TopMedals />
     </div>
+    <BadgesCard />
     <button className="card metgc" onClick={() => app.nav('targets')} aria-label="Daily targets. Open targets">
       <div className="row between"><span className="sb" style={{ fontSize: 15 }}>Daily targets</span><span className="lbl sm row" style={{ gap: 2 }}>{tg.isDefault ? 'Defaults · set yours' : 'Edit'}<Icon d={I.right} size={15} /></span></div>
       <div className="row" style={{ gap: 14, alignItems: 'flex-end', marginTop: 8 }}><div><div className="num" style={{ fontSize: 30, fontWeight: 800, lineHeight: 1 }}>{C.fmtE(tg.kcal, u)}</div><div className="lbl xs">{u.en} a day</div></div>
@@ -94,9 +98,12 @@ export function Profile() {
 
 /** Appearance: light/dark, app colour, calorie card style and arc, with a live preview of the calorie card. */
 export function Appearance() {
-  const app = useApp(), p = app.profile, cur = gradKey(p.accent || '');
+  const app = useApp(), p = app.profile, cur = gradKey(p.accent || ''), moodOn = prefsOf(p).mood !== false;
+  const [pm, setPm] = useState<[number, number]>([1290, 13]);   // preview: kcal eaten, hour
+  const SAMPLES: [string, number, number][] = [['On track', 1290, 13], ['Running low', 520, 19.5], ['Nailed it', 1985, 21], ['Way over', 2600, 21]];
   return <div className="col gap12">
-    <div className="appv"><CalorieCard tot={{ kcal: 1290, p: 70, c: 140, f: 40, fib: 14, partial: {} }} tg={{ kcal: 2000 }} burned={420} compact onClick={() => {}} /></div>
+    <div className="appv"><CalorieCard tot={{ kcal: pm[0], p: 70, c: 140, f: 40, fib: 14, partial: {} }} tg={{ kcal: 2000 }} burned={420} compact preview={moodOn ? moodNow(pm[0], 2000, pm[1], DEFAULT_CURVE) : null} onClick={() => {}} /></div>
+    {moodOn ? <div className="chipsrow" style={{ justifyContent: 'center' }}>{SAMPLES.map(([l, k, hh]) => <button key={l} className={pm[0] === k ? 'on' : ''} aria-pressed={pm[0] === k} onClick={() => setPm([k, hh])}>{l}</button>)}</div> : null}
     <div className="lbl sm" style={{ textAlign: 'center', marginTop: -4 }}>Preview · changes apply straight away</div>
     <div className="card col gap12" style={{ padding: 14 }}>
       <div><div className="sb" style={{ fontSize: 14, marginBottom: 8 }}>Mode</div><Segs label="Appearance" items={[['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']]} value={p.theme || 'light'} onPick={(v: string) => app.patchProfile({ theme: v })} /></div>
@@ -105,6 +112,8 @@ export function Appearance() {
         <div className="lbl sm" style={{ marginTop: 6 }}>{(GRADS.find((g) => g[0] === cur) || GRADS[0])[1]} · {GRADS.length} colours</div></div>
     </div>
     <div className="card col gap12" style={{ padding: 14 }}>
+      <div className="row between"><div><div className="sb" style={{ fontSize: 14 }}>Calorie card face</div><div className="lbl sm">The arc smiles, frowns or wobbles with your day, judged against when you usually eat</div></div><Switch on={moodOn} label="Calorie card face" onToggle={() => setPref(app, 'mood', !moodOn)} /></div>
+      {([['nextup', 'Next up', 'Next meal, what’s left for it, and Log again'], ['insights', 'Worth knowing', 'Patterns from your last 30 days'], ['fiber', 'Fiber nudge', 'An afternoon tip when fiber is low']] as [string, string, string][]).map(([k, l, d]) => { const on = prefsOf(p)[k] !== false; return <div key={k} className="row between"><div><div className="sb" style={{ fontSize: 14 }}>{l} <span className="lbl xs">on Today</span></div><div className="lbl sm">{d}</div></div><Switch on={on} label={l} onToggle={() => setPref(app, k, !on)} /></div>; })}
       <div><div className="sb" style={{ fontSize: 14, marginBottom: 8 }}>Calorie card</div><div className="chipsrow">{CARD_STYLES.map(([k, l]) => <button key={k} className={(p.cal_card || 'accent') === k ? 'on' : ''} aria-pressed={(p.cal_card || 'accent') === k} onClick={() => app.patchProfile({ cal_card: k })}>{l}</button>)}</div></div>
       <div><div className="sb" style={{ fontSize: 14, marginBottom: 8 }}>Calorie arc</div>
         {[['Classic & bright', ARCS.filter((a) => !ARC_BOLD.includes(a[0]))], ['Bold & dark', ARCS.filter((a) => ARC_BOLD.includes(a[0]))]].map(([gl, list]: any) => <div key={gl} className="accfam"><div className="lbl xs">{gl}</div><div className="arcrow" role="group" aria-label={'Calorie arc colour: ' + gl}>{list.map(([k, l, stops, solid]: any) => <button key={k} className={'arcsw' + ((p.cal_arc || 'glow') === k ? ' on' : '')} aria-pressed={(p.cal_arc || 'glow') === k} aria-label={l + ' arc'} title={l} onClick={() => app.patchProfile({ cal_arc: k })}><span style={{ background: stops ? 'linear-gradient(90deg,' + stops.join(',') + ')' : solid }} /><em>{l}</em></button>)}</div></div>)}</div>

@@ -7,16 +7,21 @@ import { searchOFF, searchUSDA, toFoodRow, OnlineFood } from '../online.js';
 const UNIT_L: Record<string, string> = { g: 'g', ml: 'ml', kg: 'kg', oz: 'oz', piece: 'piece', tbsp: 'tbsp', tsp: 'tsp', cup: 'cup', custom: 'serving' };
 
 export function Library() {
-  const app = useApp(), u = app.units, foods = useRows('foods', app.profileId);
+  const app = useApp(), u = app.units, foods = useRows('foods', app.profileId), diary = useRows('diary', app.profileId);
   const [q, setQ] = useState(''); const [tab, setTab] = useState(app.params.tab || 'prepared');
   const [online, setOnline] = useState<any>(null);          // { q, busy, off, usda, offErr, usdaErr }
   const [pick, setPick] = useState<OnlineFood | null>(null);
   const meal = app.params.meal || defaultMeal();
   if (!foods) return null;
   const favs = favList(app, foods), isFav = (f: any) => favs.includes(f.id);
+  // v0.11: foods you log often (last 60 days) come first, and the ones you usually have at this meal are listed at the top.
+  const freq: Record<string, number> = {}, atMeal: Record<string, number> = {}, from = C.addDays(C.today(), -60);
+  (diary || []).forEach((e) => { if (e.deleted || !e.food_id || e.date < from) return; freq[e.food_id] = (freq[e.food_id] || 0) + 1; if (e.meal === meal) atMeal[e.food_id] = (atMeal[e.food_id] || 0) + 1; });
+  const rank = (a: any, b: any) => (freq[b.id] || 0) - (freq[a.id] || 0);
   const list = foods.filter((f) => (tab === 'recipe' ? f.origin === 'recipe' : tab === 'fav' ? isFav(f) : f.kind === tab && f.origin !== 'recipe') && (!q || f.name.toLowerCase().includes(q.toLowerCase())))
-    .sort((a, b) => (isFav(b) ? 1 : 0) - (isFav(a) ? 1 : 0) || a.name.localeCompare(b.name));
-  const all = q ? foods.filter((f) => f.name.toLowerCase().includes(q.toLowerCase())) : null;
+    .sort((a, b) => (isFav(b) ? 1 : 0) - (isFav(a) ? 1 : 0) || rank(a, b) || a.name.localeCompare(b.name));
+  const all = q ? foods.filter((f) => f.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => { const ql = q.toLowerCase(), sa = a.name.toLowerCase().startsWith(ql) ? 1 : 0, sb = b.name.toLowerCase().startsWith(ql) ? 1 : 0; return rank(a, b) || sb - sa || a.name.localeCompare(b.name); }) : null;
+  const usual = q ? [] : foods.filter((f) => atMeal[f.id]).sort((a, b) => (atMeal[b.id] || 0) - (atMeal[a.id] || 0)).slice(0, 4);
   const shown = all || list;
   const goOnline = async () => {
     const term = q.trim(); if (term.length < 2) return;
@@ -37,6 +42,7 @@ export function Library() {
   return <div className="col gap12">
     <div style={{ position: 'relative' }}><input className="inp" aria-label="Search foods" placeholder="Search your library or online" value={q} onChange={(e: any) => { setQ(e.target.value); setOnline(null); }} onKeyDown={(e: any) => { if (e.key === 'Enter' && !shown.length) goOnline(); }} style={{ paddingLeft: 40 }} /><span style={{ position: 'absolute', left: 13, top: 13, color: 'var(--mut)' }}><Icon d={I.search} size={18} /></span></div>
     {!q ? <Chips items={[['prepared', 'Prepared'], ['ingredient', 'Ingredients'], ['recipe', 'Recipes'], ['fav', 'Favorites']]} value={tab} onPick={setTab} small={false} /> : null}
+    {usual.length ? <><div className="lbl">Usual for {meal.toLowerCase()}</div><div className="card list">{usual.map((f) => <button key={f.id} className="li" onClick={() => app.nav('add', { foodId: f.id, meal })}><Icon d={I.sync} size={16} /><span className="f1" style={{ fontWeight: 500 }}>{f.name}</span><span className="lbl sm">{atMeal[f.id]}× lately</span><Icon d={I.right} size={16} /></button>)}</div></> : null}
     <div className="lbl">Adding to {meal} · {C.fmtDate(app.date)}{q ? ' · Your library (shared)' : ''}</div>
     {shown.length ? <div className="card list">{shown.map((f) => <div key={f.id} className="li" style={{ cursor: 'default' }}>
       <button className="row f1" style={{ border: 0, background: 'none', padding: 0, color: 'var(--ink)', font: 'inherit', textAlign: 'left', cursor: 'pointer', gap: 12 }} onClick={() => app.nav('add', { foodId: f.id, meal })}>

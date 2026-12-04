@@ -7,10 +7,13 @@ import { LineChart } from './body.js';
 import * as C from '../calc.js';
 import { ProgressTabs } from './body.js';
 import { scoreAll } from '../sleepscore.js';
+import { WeeklyRecap } from './today2.js';
+import { weekStart } from '../insights.js';
 
 export function Analytics() {
   const app = useApp(), u = app.units, pid = app.profileId;
   const diary = useRows('diary', pid), targets = useRows('targets', pid), water = useRows('water', pid), weights = useRows('weights', pid), steps = useRows('activity_daily', pid), sleep = useRows('sleep_daily', pid), measures = useRows('measures', pid);
+  const [recap, setRecap] = useState(false);
   const [tab, setTab] = useState('nutrition'); const [macro, setMacro] = useState('kcal'); const [bm, setBm] = useState(''); const [sv, setSv] = useState('h');
   const r = useRange('30d');
   if (!diary || !targets || !water || !weights || !steps || !sleep || !measures) return null;
@@ -106,6 +109,8 @@ export function Analytics() {
   const SC = ['#F26B3A', '#4C7CE8', '#1FA97A', '#7C3AED'];
   return <div className="col gap12">
     <ProgressTabs />
+    <button className="recapbtn" onClick={() => setRecap(true)}><Icon d={I.cal} size={18} /><span className="f1"><b>Last week’s recap</b><span>{C.fmtDate(C.addDays(weekStart(C.today()), -7))} – {C.fmtDate(C.addDays(weekStart(C.today()), -1))}</span></span><Icon d={I.right} size={16} /></button>
+    <WeeklyRecap open={recap} onClose={() => setRecap(false)} start={C.addDays(weekStart(C.today()), -7)} />
     <RangeBar r={r} options={['7d', '14d', '30d', '90d', '6m', '1y']} />
     <div className="metg" role="tablist" aria-label="Metric">{MET.map(([k, l, ic, v, sub, bg, f]) => <button key={k} role="tab" aria-selected={tab === k} className={'met' + (tab === k ? ' on' : '')} style={{ background: bg }} onClick={() => setTab(k)}>
       <span className="metic"><Icon d={ic} size={15} /></span><span className="metn">{l}</span><span className="metv num">{v}</span><span className="mets">{sub}</span>

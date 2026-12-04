@@ -1,9 +1,9 @@
 // Local-first storage in IndexedDB. Every change is written locally first, then queued in the outbox for sync.
 import { uid } from './calc.js';
 
-export const TABLES = ['profiles', 'targets', 'foods', 'diary', 'weights', 'measures', 'water', 'reminders', 'activity_daily', 'sleep_daily', 'stress_daily', 'meal_plan'] as const;
+export const TABLES = ['profiles', 'targets', 'foods', 'diary', 'weights', 'measures', 'water', 'reminders', 'activity_daily', 'sleep_daily', 'stress_daily', 'meal_plan', 'badges'] as const;
 export type Table = typeof TABLES[number];
-const DB_NAME = 'healthapp', VER = 2;   // v2 adds stress_daily
+const DB_NAME = 'healthapp', VER = 3;   // v2 adds stress_daily, v3 (0.11) adds badges
 let dbp: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {

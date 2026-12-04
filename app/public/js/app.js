@@ -25,12 +25,14 @@ import { Activity, Sleep } from './screens/activity.js';
 import { StressScreen } from './screens/stressscr.js';
 import { Plan } from './screens/plan.js';
 import { Tour, TOUR_KEY } from './tour.js';
+import { Badges, BadgeEngine, Celebration, BadgeCount, EXPLORE } from './screens/badges.js';
+import { prefsOf } from './store.js';
 const SCREENS = {
     home: [Home, 'Today', 'home'], diary: [Diary, 'Food log', 'diary'], plan: [Plan, 'Meal plan', 'diary'], library: [Library, 'Food library', 'diary'], add: [AddFood, 'Add food', 'diary'], food: [FoodEditor, 'Food', 'diary'], recipe: [Recipe, 'Recipe calculator', 'diary'],
     label: [Label, 'Nutrition label', 'diary'], quick: [QuickAdd, 'Quick add', 'diary'], scan: [Scan, 'Scan barcode', 'diary'], photo: [Photo, 'Photo estimate', 'diary'],
     activity: [Activity, 'Steps', 'trends'], sleep: [Sleep, 'Sleep', 'trends'], stress: [StressScreen, 'Stress', 'trends'], weight: [Weight, 'Weight', 'trends'], body: [Body, 'Body', 'trends'], analytics: [Analytics, 'Trends', 'trends'],
     water: [Water, 'Water', 'home'], profile: [Profile, 'Me', 'profile'], profileEdit: [ProfileEdit, 'Personal details', 'profile'], targets: [Targets, 'Daily targets', 'profile'], calc: [Calculator, 'Calorie calculator', 'profile'],
-    units: [Units, 'Units', 'profile'], appearance: [Appearance, 'Appearance', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'],
+    units: [Units, 'Units', 'profile'], appearance: [Appearance, 'Appearance', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'], badges: [Badges, 'Badges', 'profile'],
 };
 const tabOf = (screen) => { const x = SCREENS[screen]; const t = x ? x[2] : 'home'; return t === 'trends' ? 'analytics' : t; };
 const ROOTS = { home: 1, diary: 1, plan: 1, analytics: 1, profile: 1, activity: 1, sleep: 1, stress: 1, weight: 1, body: 1 };
@@ -68,6 +70,8 @@ function Shell({ session, onSignOut }) {
     useEffect(() => { const m = document.querySelector('.main'); if (m)
         m.scrollTop = 0; }, [cur.screen]);
     useEffect(() => { NT.refreshLocal(session.profileId); }, [session.profileId]);
+    useEffect(() => { let t = null; const off = db.onChange((tb) => { if (tb !== 'diary')
+        return; clearTimeout(t); t = setTimeout(() => NT.refreshLocal(session.profileId), 3000); }); return () => { clearTimeout(t); off(); }; }, [session.profileId]);
     useEffect(() => { if (!HL.isNative())
         return; HL.autoSync(session.profileId); const f = () => { if (document.visibilityState === 'visible')
         HL.autoSync(session.profileId); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [session.profileId]);
@@ -76,6 +80,9 @@ function Shell({ session, onSignOut }) {
         screen: cur.screen, params: cur.params,
         nav: (screen, params = {}) => {
             setLog({ open: false });
+            if (EXPLORE.includes(screen))
+                db.meta('explored:' + session.profileId).then((v) => { const l = v || []; if (!l.includes(screen))
+                    db.setMeta('explored:' + session.profileId, l.concat([screen])); });
             const root = ROOTS[screen] && !params.keep;
             if (root) {
                 const order = ['home', 'diary', 'analytics', 'profile'];
@@ -107,6 +114,7 @@ function Shell({ session, onSignOut }) {
                     h("h1", { style: { fontSize: 20 } },
                         "Hi, ",
                         app.name)) : h("h1", null, title),
+                isHome ? h(BadgeCount, { onClick: () => go('badges') }) : null,
                 h(SyncPill, null),
                 !isHome && stack.length === 1 && tab !== 'profile' ? h(Avatar, { value: profile.avatar, name: app.name, size: 36, onClick: () => go('profile'), label: "Me" }) : null),
             h("main", { className: "main" },
@@ -122,7 +130,9 @@ function Shell({ session, onSignOut }) {
                             h(Icon, { d: I.plus, size: 26 }))))),
             h(LogSheet, { open: log.open, meal: log.meal, onClose: () => setLog({ open: false }) }),
             toastEl,
-            tour && stack[stack.length - 1].screen === 'home' ? h(Tour, { pid: session.profileId, onDone: () => setTour(false) }) : null));
+            tour && stack[stack.length - 1].screen === 'home' ? h(Tour, { pid: session.profileId, onDone: () => setTour(false) }) : null,
+            h(BadgeEngine, null),
+            !tour && isHome && prefsOf(profile).celebrate !== false && !window.__noCelebrate ? h(Celebration, null) : null));
 }
 function Root() {
     const [ready, setReady] = useState(false);

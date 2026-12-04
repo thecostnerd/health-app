@@ -2,8 +2,9 @@ import { h, useState } from '../react.js';
 import { LogSwitch } from './plan.js';
 import { useApp, useRows, targetsOn } from '../store.js';
 import { Icon, I, MEAL_IC, MEAL_COL, MEALS, Sheet, NumField, Chips } from '../ui.js';
-import { DateBar, MacroTiles, SmileArc } from './home.js';
+import { DateBar, SmileArc } from './home.js';
 import * as C from '../calc.js';
+import { frequentFoods, foodKey } from '../insights.js';
 export function Diary() {
     const app = useApp(), u = app.units, pid = app.profileId, eu = u.en;
     const diary = useRows('diary', pid), targets = useRows('targets', pid), foods = useRows('foods', pid);
@@ -24,49 +25,54 @@ export function Diary() {
             await app.save('diary', { ...d, id: undefined, date: app.date, logged_at: new Date().toISOString() });
         app.toast(src.length + ' items copied from ' + C.fmtDate(prev));
     };
+    const sameAsYesterday = async (m, src) => { for (const d of src)
+        await app.save('diary', { ...d, id: undefined, plan_id: '', date: app.date, logged_at: new Date().toISOString() }); app.toast(m + ' copied from yesterday'); };
+    const relog = async (e, m) => { await app.save('diary', { ...e, id: undefined, plan_id: '', date: app.date, meal: m, logged_at: new Date().toISOString() }); app.toast(e.name + ' added to ' + m); };
     const SRC = { usda: ['Imported', I.imp], off: ['Imported', I.imp], imported: ['Imported', I.imp], recipe: ['Recipe', I.pot], ai: ['AI', I.spark], label: ['Label', I.label], quick: ['Quick', I.bolt], synced: ['Synced', I.sync], calculated: ['Calculated', I.sigma] };
     const used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
     return h("div", { className: "col gap12" },
         h(LogSwitch, { on: "diary" }),
         h(DateBar, null),
-        h("button", { className: "logsum", onClick: () => app.nav('targets'), "aria-label": 'Eaten ' + C.fmtE(tot.kcal, u) + ' of ' + C.fmtE(tg.kcal, u) + ' ' + eu + '. Open targets' },
-            h("div", { className: "row between" },
-                h("div", null,
-                    h("div", { className: "lsk num" },
-                        C.fmtE(tot.kcal, u),
-                        " ",
-                        h("span", null,
-                            "of ",
-                            C.fmtE(tg.kcal, u),
-                            " ",
-                            eu)),
-                    h("div", { className: "lss" },
-                        remain >= 0 ? C.fmtE(remain, u) + ' left' : C.fmtE(-remain, u) + ' over',
-                        " \u00B7 tap for targets")),
-                h("div", { style: { width: 96 } },
-                    h(SmileArc, { pct: used * 100, w: 96, h: 14, sw: 9, arcKey: app.profile.cal_arc || 'glow', track: "var(--soft)" })))),
-        h(MacroTiles, { tot: tot, tg: tg, onClick: () => app.nav('targets') }),
+        h("button", { className: "logsum ls2", onClick: () => app.nav('targets'), "aria-label": 'Eaten ' + C.fmtE(tot.kcal, u) + ' of ' + C.fmtE(tg.kcal, u) + ' ' + eu + '. Protein ' + C.fmt0(tot.p) + ' of ' + C.fmt0(tg.p) + ' g, carbs ' + C.fmt0(tot.c) + ' of ' + C.fmt0(tg.c) + ', fat ' + C.fmt0(tot.f) + ' of ' + C.fmt0(tg.f) + ', fiber ' + C.fmt0(tot.fib) + ' of ' + C.fmt0(tg.fib) + '. Open targets' },
+            h("div", null,
+                h("div", { className: "lsk num" },
+                    C.fmtE(tot.kcal, u),
+                    h("span", null,
+                        " / ",
+                        C.fmtE(tg.kcal, u))),
+                h("div", { className: "lss" }, remain >= 0 ? C.fmtE(remain, u) + ' ' + eu + ' left' : C.fmtE(-remain, u) + ' ' + eu + ' over'),
+                h("div", { style: { width: 96, marginTop: 6 } },
+                    h(SmileArc, { pct: used * 100, w: 96, h: 12, sw: 8, arcKey: app.profile.cal_arc || 'glow', track: "var(--soft)" }))),
+            h("div", { className: "lsm" }, [['P', 'p', 'var(--pro)'], ['C', 'c', 'var(--carb)'], ['F', 'f', 'var(--fat)'], ['Fib', 'fib', 'var(--fib)']].map(([l, k, col]) => { const v = tot[k] || 0, t = tg[k] || 1; return h("div", { key: k },
+                h("div", { className: "lsml" },
+                    h("b", { style: { color: col } }, l),
+                    h("span", { className: "num" },
+                        C.fmt0(v),
+                        "/",
+                        C.fmt0(t))),
+                h("div", { className: "lsmb" },
+                    h("i", { style: { width: Math.min(100, (v / t) * 100) + '%', background: col } }))); }))),
         Object.keys(tot.partial).some((k) => tot.partial[k]) ? h("div", { className: "warn" },
             "Some totals are partial: an item is missing ",
             Object.keys(tot.partial).filter((k) => tot.partial[k]).map((k) => ({ kcal: 'energy', p: 'protein', c: 'carbs', f: 'fat', fib: 'fiber' }[k])).join(', '),
             ".") : null,
-        h("div", { className: "row", style: { gap: 8 } },
-            h("button", { className: "actp f1", onClick: () => app.openLog() },
-                h(Icon, { d: I.plus, size: 18 }),
-                "Add food"),
-            h("button", { className: "acts", onClick: copyPrev },
-                h(Icon, { d: I.copy, size: 17 }),
-                "Copy day before")),
+        h("button", { className: "actp", onClick: () => app.openLog() },
+            h(Icon, { d: I.plus, size: 18 }),
+            "Add food"),
         MEALS.map((m) => {
             const items = day.filter((d) => d.meal === m);
             const mt = C.sumNut(items);
             const en = (mt.p || 0) * 4 + (mt.c || 0) * 4 + (mt.f || 0) * 9 || 1;
+            const first = items.map((e) => Date.parse(String(e.logged_at || ''))).filter((t) => !isNaN(t) && C.isoDate(new Date(t)) === app.date).sort()[0];
+            const yday = diary.filter((d) => d.date === C.addDays(app.date, -1) && d.meal === m), freq = !items.length && m !== 'Other' ? frequentFoods(diary, m, C.addDays(app.date, -1), 2, 30, yday.length === 1 ? [foodKey(yday[0])] : []) : [];
             return h("div", { key: m, className: "meal", style: { '--mc': MEAL_COL[m] } },
                 h("div", { className: "mealh" },
                     h("span", { className: "mealic" },
                         h(Icon, { d: MEAL_IC[m], size: 18 })),
                     h("div", { className: "f1" },
-                        h("div", { className: "mealn" }, m),
+                        h("div", { className: "mealn" },
+                            m,
+                            first ? h("span", { className: "mealt" }, new Date(first).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : null),
                         items.length ? h("div", { className: "mbar", "aria-hidden": "true" },
                             h("i", { style: { width: ((mt.p || 0) * 4 / en) * 100 + '%', background: 'var(--pro)' } }),
                             h("i", { style: { width: ((mt.c || 0) * 4 / en) * 100 + '%', background: 'var(--carb)' } }),
@@ -76,6 +82,15 @@ export function Diary() {
                         h("span", null, eu)) : null,
                     h("button", { className: "mealadd", "aria-label": 'Add to ' + m, onClick: () => app.openLog(m) },
                         h(Icon, { d: I.plus, size: 18 }))),
+                !items.length && (yday.length || freq.length) ? h("div", { className: "mquick" },
+                    yday.length ? h("button", { onClick: () => sameAsYesterday(m, yday) },
+                        h(Icon, { d: I.copy, size: 13 }),
+                        "Same as yesterday",
+                        h("b", { className: "num" }, C.fmtE(C.sumNut(yday).kcal, u))) : null,
+                    freq.map((e) => h("button", { key: foodKey(e), onClick: () => relog(e, m) },
+                        h(Icon, { d: I.sync, size: 13 }),
+                        e.name,
+                        h("b", { className: "num" }, C.fmtE(e.kcal, u))))) : null,
                 items.map((e) => {
                     const sr = SRC[e.origin];
                     return h("button", { key: e.id, className: "itm", onClick: () => setEdit(e) },
@@ -104,6 +119,9 @@ export function Diary() {
                         h("div", { className: "itk num" }, C.fmtE(e.kcal, u)));
                 }));
         }),
+        h("button", { className: "link", style: { alignSelf: 'center' }, onClick: copyPrev },
+            h(Icon, { d: I.copy, size: 15 }),
+            " Copy everything from the day before"),
         h("div", { className: "lbl sm", style: { textAlign: 'center', padding: '0 20px' } }, "Tap an item to change the amount or meal, duplicate or delete it. P = protein \u00B7 C = carbs \u00B7 F = fat \u00B7 Fib = fiber, in grams."),
         h(EntrySheet, { entry: edit, foods: foods || [], onClose: () => setEdit(null) }));
 }

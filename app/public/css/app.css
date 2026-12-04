@@ -534,3 +534,89 @@ body.dragging,body.dragging *{cursor:grabbing!important;-webkit-user-select:none
 .g-crimson{--g:linear-gradient(135deg,#F87171 0%,#991B1B 50%,#1F1F1F 100%);--acc:#991A1A;--accSoft:#F7ECEC;--glow:rgba(153,27,27,.5)}.t-dark.g-crimson{--acc:#E08484;--accSoft:#371A1A}
 .sharebox{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--accSoft)}.shotrow{display:flex;gap:12px;align-items:center}.shotimg{flex:none;width:74px;height:110px;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,#0EA5E9,#1E3A8A);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(15,23,42,.2)}.shotfake{display:flex;flex-direction:column;align-items:center;color:#fff;gap:3px}.shotfake b{font-size:20px}.shotfake span{font-size:10px;opacity:.8}.shotfake i{width:46px;height:5px;border-radius:3px;background:rgba(255,255,255,.35)}
 .warnbox{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--amber) 14%,transparent);color:var(--ink);font-size:13px;line-height:1.45}
+/* ---- v0.11: calorie card face (moods) ---- */
+.calcard .arcw.moodw{margin-top:24px}
+.calcard .moodarc .eyes{transition:opacity .3s}
+.gtag.low{background:#FEF3C7;color:#92400E}.cs-peach .gtag.low{background:#FEF3C7;color:#92400E}
+.moodtip{position:relative;margin-top:8px;font-size:11.5px;font-weight:600;line-height:1.35;padding:7px 10px;border-radius:12px;background:#ffffff26;text-align:center}
+.cs-peach .moodtip{background:#ffffffa8}
+.wd em.bit{background:#FDA4AF}
+@media (prefers-reduced-motion:no-preference){.calcard .moodarc .spark{animation:mspark 2.4s ease-in-out infinite}.calcard .moodarc .eyes{animation:mblink 5s infinite}}
+@keyframes mspark{50%{opacity:.35}}
+@keyframes mblink{0%,94%,100%{transform:none}96%{transform:scaleY(.15)}}
+.calcard .moodarc .eyes{transform-box:fill-box;transform-origin:center}
+/* ---- v0.11: badges ---- */
+.medal{display:inline-block;line-height:0;flex:none}
+.medal svg{display:block;margin:0 auto}
+.bpill{gap:4px;padding:4px 9px 4px 5px}
+.topmed{position:relative;display:flex;align-items:center;gap:6px;margin-top:12px}.topmed span{font-size:13px;font-weight:700;margin-left:4px}
+.bcard{display:block;width:100%;border:0;text-align:left;font-family:inherit;color:var(--ink);cursor:pointer}
+.bgrid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 4px;margin-top:10px;text-align:center}
+.bgrid4>div,.bcell{display:flex;flex-direction:column;align-items:center;gap:2px}
+.bgrid4 b,.bcell b{font-size:11px;line-height:1.2;margin-top:3px}.bgrid4 span,.bcell span{font-size:10px;color:var(--mut);font-weight:600;line-height:1.2}
+.bgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 4px}
+.bcell{border:0;background:none;font-family:inherit;color:var(--ink);cursor:pointer;padding:4px 0;text-align:center}
+.nx{display:flex;align-items:center;gap:10px;padding:8px 0;width:100%;border:0;background:none;font-family:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.nx+.nx{border-top:1px solid var(--line)}
+.npill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--accSoft);color:var(--acc)}
+.bdh{display:flex;gap:14px;align-items:center}.bdn{font:800 24px 'Inter Display',Inter,sans-serif}
+.bdtiers{display:flex;gap:8px;margin-top:14px}
+.bdtiers>div{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:16px;padding:10px 4px;background:var(--card2);text-align:center;font-size:11px;color:var(--mut)}
+.bdtiers b{color:var(--ink);font-size:12px;margin-top:4px}.bdtiers .on{background:color-mix(in srgb,#F2B90F 14%,var(--card));box-shadow:inset 0 0 0 2px #F2B90F}
+.bdprog{margin-top:12px;box-shadow:inset 0 0 0 1px var(--line)}
+.bdprog .bar,.cele-n .bar{height:8px;border-radius:9px;background:var(--soft);overflow:hidden;margin-top:8px}.bdprog .bar i,.cele-n .bar i{display:block;height:100%;border-radius:9px;background:var(--g)}
+.cele{position:fixed;inset:0;z-index:80;overflow:hidden auto;color:#fff;text-align:center;padding:calc(60px + env(safe-area-inset-top)) 28px 30px;background:radial-gradient(ellipse at 50% 34%,#4C1D95 0%,#1E1B4B 55%,#0B0D12 100%);animation:celeIn .45s var(--out) both}
+@keyframes celeIn{from{opacity:0;transform:scale(1.04)}}
+.cele-k{font:700 13px Inter;letter-spacing:.14em;opacity:.75}
+.cele-m{display:flex;justify-content:center;margin-top:24px}
+.cele-m .medal{animation:medPop .9s var(--spring) .1s both}
+@keyframes medPop{from{transform:scale(.3) rotate(-25deg);opacity:0}}
+.cele-t{font:800 32px 'Inter Display',Inter,sans-serif;margin-top:18px;line-height:1.1}
+.cele-l{font:700 16px Inter;color:#CBD5E1;margin-top:6px}
+.cele-s{font-size:15px;line-height:1.5;opacity:.85;margin:14px auto 0;max-width:330px}
+.cele-n{margin:20px auto 0;max-width:330px;background:#ffffff14;border-radius:16px;padding:12px 14px;text-align:left}.cele-n .xs{opacity:.7;font-weight:700}.cele-n .bar{background:#ffffff22}.cele-n .bar i{background:linear-gradient(90deg,#FFF3B0,#F2B90F)}
+.cele-b{display:flex;gap:10px;max-width:330px;margin:22px auto 0}.cele-b>*{flex:1}
+.btn2.dk{background:#ffffff1c;color:#fff;border-color:transparent}
+.cele-c{font-size:12px;opacity:.6;margin-top:12px}
+.cele-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 6px;max-width:330px;margin:22px auto 0}.cele-grid>div{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:700}
+.confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.confetti i{position:absolute;top:-20px;width:8px;height:14px;border-radius:2px;opacity:.85;animation:confFall 3.2s linear infinite}
+@keyframes confFall{to{transform:translateY(110vh) rotate(540deg)}}
+@media (prefers-reduced-motion:reduce){.confetti i,.cele,.cele-m .medal{animation:none}.confetti{display:none}}
+.bbanner{display:flex;align-items:center;gap:10px;width:100%;border:0;font-family:inherit;text-align:left;cursor:pointer;background:#0F172A;color:#fff;border-radius:18px;padding:10px 12px;box-shadow:0 12px 30px -12px rgba(15,23,42,.6)}
+.t-dark .bbanner{background:#1E2235}
+/* ---- v0.11: Today additions, Food log ---- */
+.nextup{padding:12px 14px}
+.nuic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;color:#fff;background:linear-gradient(160deg,color-mix(in srgb,var(--mc) 55%,#fff),var(--mc));flex:none}
+.nuk{font-size:10.5px;font-weight:700;letter-spacing:.06em;color:var(--mut)}.nut{font-size:14.5px;font-weight:700;margin-top:1px}
+.nuchips,.mquick{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-top:10px}.nuchips::-webkit-scrollbar,.mquick::-webkit-scrollbar{display:none}
+.nuchips button,.mquick button{flex:none;display:inline-flex;align-items:center;gap:5px;border-radius:13px;padding:7px 10px;font:600 12.5px Inter,sans-serif;color:var(--ink);background:var(--accSoft);border:1px solid color-mix(in srgb,var(--acc) 14%,transparent);cursor:pointer}
+.nuchips b,.mquick b{color:var(--acc)}
+.mquick{margin:0;padding:0 12px 10px}
+.fnudge{display:flex;align-items:center;gap:10px;background:color-mix(in srgb,var(--fib) 10%,var(--card));border-radius:18px;padding:10px 10px 10px 12px;font-size:13px;line-height:1.4}
+.fni{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:#fff;background:var(--fib);flex:none}
+.wk .ins{display:flex;gap:10px;padding:10px 0 0;margin-top:10px;border-top:1px solid var(--line);font-size:13.5px;line-height:1.4}
+.wk .ins:first-of-type{border-top:0;margin-top:4px}
+.insi{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;color:#334155;flex:none}
+.t-dark .insi{color:#0F172A;opacity:.92}
+.nsu{display:flex;align-items:center;gap:10px;border:1.5px dashed color-mix(in srgb,var(--mut) 45%,transparent);border-radius:20px;padding:10px 12px}
+.nsuc{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px}.nsuc button{border:0;background:none;padding:0;font:500 12px Inter,sans-serif;color:var(--mut);cursor:pointer;text-decoration:underline dotted}
+.bbanner .bbt{border:0;background:none;color:#fff;text-align:left;font:500 13.5px Inter,sans-serif;cursor:pointer;padding:0}.bbanner .bbt span{opacity:.7}
+.ib2.dk{background:#ffffff1f;color:#fff}
+.recap{border-radius:24px;color:#fff;padding:16px;background:linear-gradient(160deg,#4338CA,#6D28D9 50%,#DB2777)}
+.rk{font-size:11px;font-weight:700;letter-spacing:.1em;opacity:.8}.rt{font:800 24px 'Inter Display',Inter,sans-serif;margin-top:4px}
+.rw{display:flex;gap:4px;margin-top:12px}.rw>div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:700}
+.rg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.rg>div{background:#ffffff1f;border-radius:14px;padding:9px 11px}.rg b{display:block;font:800 20px 'Inter Display',Inter,sans-serif}.rg span{font-size:11.5px;opacity:.85}
+.recapbtn{display:flex;align-items:center;gap:10px;width:100%;border:0;font-family:inherit;color:var(--ink);text-align:left;cursor:pointer;background:var(--card);border-radius:18px;padding:11px 14px;box-shadow:0 6px 24px -16px rgba(15,23,42,.2)}
+.recapbtn>svg:first-child{color:var(--acc)}.recapbtn b{display:block;font-size:14px}.recapbtn span span{font-size:12px;color:var(--mut)}
+.ls2{display:flex;gap:14px;align-items:center}.ls2 .lsk{font-size:22px}
+.lsm{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:7px 12px}
+.lsml{display:flex;justify-content:space-between;font-size:11px;font-weight:600;color:var(--mut)}.lsml b{font-weight:700}
+.lsmb{height:6px;border-radius:9px;background:var(--soft);overflow:hidden;margin-top:3px}.lsmb i{display:block;height:100%;border-radius:9px}
+.mealt{font:500 11.5px Inter,sans-serif;color:var(--mut);margin-left:8px}
+/* ---- v0.11: tile drag follows the finger ---- */
+.dragghost,.dragghost *{animation:none!important}
+.dragghost{box-shadow:0 24px 44px -14px rgba(15,23,42,.5)!important;opacity:.96;transition:transform .12s ease-out;will-change:transform;border-radius:22px}
+.dragghost .szpick{display:none}
+.tile.dragsrc,.fixedbar.dragsrc{background:transparent!important;box-shadow:none!important;outline:2px dashed color-mix(in srgb,var(--acc) 45%,transparent);outline-offset:-2px}
+.tile.dragsrc>*,.fixedbar.dragsrc>*{visibility:hidden}

@@ -4,7 +4,7 @@
  * Every request after sign-in carries a session token; all reads and writes are scoped to that token's profile.
  */
 
-var API_VERSION = 1;
+var API_VERSION = 2;   // v0.11: badges tab, profiles.prefs, reminders.meal/smart, stress_daily.still_hr, together
 var SESSION_DAYS = 180;
 var MAX_FAILED = 5;
 var LOCK_MINUTES = 15;
@@ -12,20 +12,22 @@ var BACKUP_FOLDER = 'Health App Backups';
 var BACKUPS_KEPT = 14;
 
 var SCHEMA = {
-  profiles: ['id', 'profile_id', 'name', 'dob', 'sex', 'height_cm', 'activity', 'goal', 'units', 'theme', 'accent', 'dash', 'avatar', 'favs', 'cal_card', 'cal_arc', 'created_at', 'updated_at', 'deleted', 'server_at'],
+  profiles: ['id', 'profile_id', 'name', 'dob', 'sex', 'height_cm', 'activity', 'goal', 'units', 'theme', 'accent', 'dash', 'avatar', 'favs', 'cal_card', 'cal_arc', 'prefs', 'created_at', 'updated_at', 'deleted', 'server_at'],
   targets: ['id', 'profile_id', 'effective_from', 'kcal', 'p', 'c', 'f', 'fib', 'steps', 'water_ml', 'sleep_min', 'goal_kg', 'src', 'updated_at', 'deleted', 'server_at'],
   foods: ['id', 'profile_id', 'name', 'kind', 'ref_qty', 'ref_unit', 'kcal', 'p', 'c', 'f', 'fib', 'sugar', 'satfat', 'sodium', 'piece_g', 'tbsp_g', 'tsp_g', 'cup_g', 'custom_name', 'custom_g', 'origin', 'barcode', 'fav', 'recipe_json', 'updated_at', 'deleted', 'server_at'],
   diary: ['id', 'profile_id', 'date', 'meal', 'food_id', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'origin', 'plan_id', 'logged_at', 'updated_at', 'deleted', 'server_at'],
   weights: ['id', 'profile_id', 'date', 'kg', 'note', 'updated_at', 'deleted', 'server_at'],
   measures: ['id', 'profile_id', 'date', 'site', 'value', 'updated_at', 'deleted', 'server_at'],
   water: ['id', 'profile_id', 'date', 'time', 'ml', 'updated_at', 'deleted', 'server_at'],
-  reminders: ['id', 'profile_id', 'title', 'category', 'time', 'days', 'start', 'end', 'enabled', 'updated_at', 'deleted', 'server_at'],
+  reminders: ['id', 'profile_id', 'title', 'category', 'time', 'days', 'start', 'end', 'enabled', 'meal', 'smart', 'updated_at', 'deleted', 'server_at'],
   activity_daily: ['id', 'profile_id', 'date', 'source', 'steps', 'distance_m', 'active_kcal', 'exercise_min', 'synced_at', 'updated_at', 'deleted', 'server_at'],
   sleep_daily: ['id', 'profile_id', 'date', 'source', 'asleep_min', 'deep_min', 'rem_min', 'light_min', 'awake_min', 'bed_at', 'wake_at', 'synced_at', 'updated_at', 'deleted', 'server_at'],
   // v0.10: Chichay Stress Score per day (worked out on the phone from heart rate, steps and sleep times)
-  stress_daily: ['id', 'profile_id', 'date', 'source', 'score', 'day_score', 'night_score', 'rest_min', 'low_min', 'med_min', 'high_min', 'active_min', 'blocks', 'rhr', 'sleep_hr', 'base_rhr', 'base_sleep_hr', 'baseline_days', 'synced_at', 'updated_at', 'deleted', 'server_at'],
+  stress_daily: ['id', 'profile_id', 'date', 'source', 'score', 'day_score', 'night_score', 'rest_min', 'low_min', 'med_min', 'high_min', 'active_min', 'blocks', 'rhr', 'sleep_hr', 'base_rhr', 'base_sleep_hr', 'baseline_days', 'still_hr', 'synced_at', 'updated_at', 'deleted', 'server_at'],
   // v0.10: meal plan items; eaten items are linked from diary.plan_id
-  meal_plan: ['id', 'profile_id', 'date', 'meal', 'food_id', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'status', 'updated_at', 'deleted', 'server_at']
+  meal_plan: ['id', 'profile_id', 'date', 'meal', 'food_id', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'status', 'updated_at', 'deleted', 'server_at'],
+  // v0.11: one row per badge level earned (yearly badges: level = the year). Never deleted by the app.
+  badges: ['id', 'profile_id', 'key', 'level', 'earned_at', 'updated_at', 'deleted', 'server_at']
 };
 var PRIVATE = {
   _auth: ['profile_id', 'salt', 'pin_hash', 'failed', 'locked_until', 'updated_at'],
@@ -41,9 +43,9 @@ var NUM = {
   steps: [0, 200000], water_ml: [0, 20000], sleep_min: [0, 1440], goal_kg: [20, 400], kg: [20, 400], value: [0, 1000], ml: [1, 10000],
   distance_m: [0, 500000], active_kcal: [0, 20000], exercise_min: [0, 1440], asleep_min: [0, 1440], deep_min: [0, 1440], rem_min: [0, 1440], light_min: [0, 1440], awake_min: [0, 1440],
   score: [0, 100], day_score: [0, 100], night_score: [0, 100], rest_min: [0, 1440], low_min: [0, 1440], med_min: [0, 1440], high_min: [0, 1440], active_min: [0, 1440],
-  rhr: [20, 250], sleep_hr: [20, 250], base_rhr: [20, 250], base_sleep_hr: [20, 250], baseline_days: [0, 1000]
+  rhr: [20, 250], sleep_hr: [20, 250], base_rhr: [20, 250], base_sleep_hr: [20, 250], baseline_days: [0, 1000], still_hr: [20, 250], level: [0, 3000]
 };
-var BOOL = { deleted: 1, fav: 1, enabled: 1 };
+var BOOL = { deleted: 1, fav: 1, enabled: 1, smart: 1 };
 var DATE_FIELDS = { date: 1, dob: 1, effective_from: 1, start: 1, end: 1 };
 var ENUMS = { kind: ['prepared', 'ingredient'], ref_unit: ['g', 'ml'], sex: ['male', 'female', ''], meal: ['Breakfast', 'Lunch', 'Dinner', 'Snacks', 'Other'], status: ['planned', 'eaten', 'skipped'] };
 
@@ -81,6 +83,7 @@ function handle_(req) {
   if (a === 'shortcutToken') return withLock_(function () { return { ok: true, token: newSession_(s.profile_id, SHORTCUT_DEVICE) }; });
   if (a === 'push') return withLock_(function () { return push_(s.profile_id, req.changes || {}); });
   if (a === 'pull') return pull_(s.profile_id, req.since || '');
+  if (a === 'together') return together_(s.profile_id);
   if (a === 'logout') return withLock_(function () { return logout_(req.token); });
   if (a === 'changePin') return withLock_(function () { return changePin_(s.profile_id, req.oldPin, req.newPin); });
   if (a === 'deleteMyData') return withLock_(function () { return deleteMyData_(s.profile_id, req.pin); });
@@ -211,6 +214,8 @@ function push_(profileId, changes) {
     if (!Array.isArray(list) || list.length > 500) { rejected.push({ table: table, reason: 'batch' }); return; }
     var sh = sheet_(table), cols = SCHEMA[table], idIdx = 0, pidIdx = 1;
     var data = sh.getDataRange().getValues(), index = {};
+    // A tab whose columns are older than this Code.gs (setup not run yet) would get values in the wrong columns: refuse instead.
+    if (!headerOk_(data[0], cols)) { list.forEach(function (raw) { rejected.push({ table: table, id: raw && raw.id, reason: 'run_setup' }); }); return; }
     for (var i = 1; i < data.length; i++) index[String(data[i][idIdx])] = i;
     var appends = [];
     list.forEach(function (raw) {
@@ -251,12 +256,49 @@ function push_(profileId, changes) {
   return { ok: true, accepted: accepted, rejected: rejected, serverTime: t };
 }
 
+function headerOk_(head, cols) { head = head || []; for (var i = 0; i < cols.length; i++) if (String(head[i] || '') !== cols[i]) return false; return true; }
 function pull_(profileId, since) {
   var out = {}, t = now_();
   Object.keys(SCHEMA).forEach(function (table) {
+    var sh = ss_().getSheetByName(table);
+    if (!sh || !headerOk_(sh.getRange(1, 1, 1, SCHEMA[table].length).getValues()[0], SCHEMA[table])) { out[table] = []; return; }   // run setup
     out[table] = rows_(table).filter(function (r) { return (SHARED[table] || r.profile_id === profileId) && (!since || String(r.server_at) > since); }).map(parseRow_);
   });
   return { ok: true, rows: out, serverTime: t };
+}
+
+// ---------------- v0.11 Together badges ----------------
+// Counts days for the shared badges between this profile and every other profile that also turned on "Shared badges".
+// Only counts leave the server: never another profile's food, calories or steps.
+function together_(pid) {
+  var tz = Session.getScriptTimeZone(), day = function (v) { return v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v || '').slice(0, 10); };
+  var prefs = function (p) { try { return JSON.parse(String(p.prefs || '{}')) || {}; } catch (e) { return {}; } };
+  var profs = rows_('profiles').filter(function (p) { return !truthy_(p.deleted); });
+  var me = profs.filter(function (p) { return String(p.id) === pid; })[0];
+  if (!me || !prefs(me).together) return { ok: true, counts: null, partners: 0 };
+  var partners = profs.filter(function (p) { return String(p.id) !== pid && prefs(p).together; }).map(function (p) { return String(p.id); });
+  var counts = { tandem: 0, team: 0, sabay: 0, lakadtayo: 0 };
+  if (!partners.length) return { ok: true, counts: counts, partners: 0 };
+  var ids = [pid].concat(partners), kcal = {}, dishes = {}, steps = {}, tg = {};
+  rows_('diary').forEach(function (r) { var p = String(r.profile_id); if (ids.indexOf(p) < 0 || truthy_(r.deleted)) return; var k = p + '|' + day(r.date); kcal[k] = (kcal[k] || 0) + (Number(r.kcal) || 0); (dishes[k] = dishes[k] || {})[r.food_id ? 'f:' + r.food_id : 'n:' + String(r.name || '').toLowerCase().trim()] = 1; });
+  rows_('activity_daily').forEach(function (r) { var p = String(r.profile_id); if (ids.indexOf(p) < 0 || truthy_(r.deleted) || r.steps === '' || r.steps == null) return; var k = p + '|' + day(r.date); steps[k] = Math.max(steps[k] || 0, Number(r.steps) || 0); });
+  rows_('targets').forEach(function (r) { var p = String(r.profile_id); if (ids.indexOf(p) < 0 || truthy_(r.deleted)) return; (tg[p] = tg[p] || []).push({ from: day(r.effective_from), kcal: Number(r.kcal) || 2000, steps: Number(r.steps) || 8000 }); });
+  Object.keys(tg).forEach(function (p) { tg[p].sort(function (a, b) { return a.from < b.from ? -1 : 1; }); });
+  var tOn = function (p, d) { var l = tg[p] || [], r = null; for (var i = 0; i < l.length; i++) if (l[i].from <= d) r = l[i]; return r || l[0] || { kcal: 2000, steps: 8000 }; };
+  var onTrack = function (p, d) { var v = kcal[p + '|' + d]; if (v == null) return false; var r = v / tOn(p, d).kcal; return r >= 0.85 && r <= 1.03; };
+  var stepOk = function (p, d) { var v = steps[p + '|' + d]; return v != null && v >= tOn(p, d).steps; };
+  var myDays = Object.keys(kcal).filter(function (k) { return k.indexOf(pid + '|') === 0; }).map(function (k) { return k.slice(pid.length + 1); });
+  var stepDays = Object.keys(steps).filter(function (k) { return k.indexOf(pid + '|') === 0; }).map(function (k) { return k.slice(pid.length + 1); });
+  myDays.forEach(function (d) {
+    var both = partners.filter(function (q) { return kcal[q + '|' + d] != null; });
+    if (!both.length) return;
+    counts.tandem++;
+    if (onTrack(pid, d) && both.some(function (q) { return onTrack(q, d); })) counts.team++;
+    var mine = dishes[pid + '|' + d] || {};
+    if (both.some(function (q) { var th = dishes[q + '|' + d] || {}; return Object.keys(mine).some(function (k) { return k !== 'n:' && th[k]; }); })) counts.sabay++;
+  });
+  stepDays.forEach(function (d) { if (stepOk(pid, d) && partners.some(function (q) { return stepOk(q, d); })) counts.lakadtayo++; });
+  return { ok: true, counts: counts, partners: partners.length };
 }
 
 // ---------------- iPhone Shortcut backup ----------------
@@ -688,6 +730,11 @@ function pushDue_(now) {
   JSON.parse(props.getProperty('PUSH_TESTS') || '[]').forEach(function (pid) { add(pid, { title: 'Notifications are on', body: 'Your reminders will arrive like this.', tag: 'test', url: './' }); });
   props.deleteProperty('PUSH_TESTS');
   var rems = rows_('reminders').filter(function (r) { return truthy_(r.enabled) && !truthy_(r.deleted) && subs[r.profile_id]; });
+  // v0.11 smart meal reminders: skipped when that meal is already logged that day.
+  var dIdx = null, logged = function (pid, day, meal) {
+    if (!dIdx) { dIdx = {}; rows_('diary').forEach(function (x) { if (truthy_(x.deleted)) return; var dd = x.date instanceof Date ? Utilities.formatDate(x.date, tz, 'yyyy-MM-dd') : String(x.date); dIdx[x.profile_id + '|' + dd + '|' + x.meal] = 1; }); }
+    return !!dIdx[pid + '|' + day + '|' + meal];
+  };
   if (rems.length) {
     for (var t = Math.floor(last.getTime() / 60000) + 1; t <= Math.floor(now.getTime() / 60000); t++) {
       var at = new Date(t * 60000), day = Utilities.formatDate(at, tz, 'yyyy-MM-dd'), hm = Utilities.formatDate(at, tz, 'HH:mm'), dow = Number(Utilities.formatDate(at, tz, 'u')) - 1;
@@ -696,6 +743,7 @@ function pushDue_(now) {
         var days = String(r.days || '1111111'); if (days.length < 7) days = ('0000000' + days).slice(-7);
         var start = r.start instanceof Date ? Utilities.formatDate(r.start, tz, 'yyyy-MM-dd') : String(r.start || ''), end = r.end instanceof Date ? Utilities.formatDate(r.end, tz, 'yyyy-MM-dd') : String(r.end || '');
         if (time !== hm || days.charAt(dow) !== '1' || (start && day < start) || (end && day > end)) return;
+        if (truthy_(r.smart) && r.meal) { if (logged(r.profile_id, day, r.meal)) return; add(r.profile_id, { title: String(r.title || r.meal), body: r.meal + ' isn’t logged yet · ' + hm, tag: 'rem-' + r.id + '-' + day, url: './' }); return; }
         add(r.profile_id, { title: String(r.title || 'Reminder'), body: (CATEGORY_NAMES_[r.category] || 'Reminder') + ' · ' + hm, tag: 'rem-' + r.id + '-' + day, url: './' });
       });
     }
@@ -767,7 +815,7 @@ function validate_(table, raw) {
     } else if (BOOL[c]) row[c] = v === true || v === 'true' || v === 1;
     else {
       var s = String(v);
-      if (s.length > (c === 'avatar' ? 45000 : c === 'recipe_json' || c === 'dash' || c === 'units' || c === 'favs' ? 50000 : 500)) return { error: 'length:' + c };
+      if (s.length > (c === 'avatar' ? 45000 : c === 'recipe_json' || c === 'dash' || c === 'units' || c === 'favs' || c === 'prefs' ? 50000 : 500)) return { error: 'length:' + c };
       if (c === 'avatar' && !/^(photo:data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+|style:[a-z]+:[a-z0-9]{1,12})$/.test(s)) return { error: 'avatar' };
       if (DATE_FIELDS[c] && !/^\d{4}-\d\d-\d\d$/.test(s)) return { error: 'date:' + c };
       if (ENUMS[c] && ENUMS[c].indexOf(s) < 0) return { error: 'enum:' + c };

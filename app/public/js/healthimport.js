@@ -336,14 +336,14 @@ export function stressRows(p, pid, existing, t) {
     const rhr = lastOfDay(p.rhr), nights = nightlySleep(p.sleep);
     const spans = Object.values(nights).map((n) => [Date.parse(n.bed), Date.parse(n.wake)]);
     const hist = {};
-    existing.filter((r) => !r.deleted).forEach((r) => { const v = (x) => (x == null || x === '' || isNaN(Number(x)) ? null : Number(x)); hist[r.date] = { rhr: v(r.rhr), sleep_hr: v(r.sleep_hr) }; });
+    existing.filter((r) => !r.deleted).forEach((r) => { const v = (x) => (x == null || x === '' || isNaN(Number(x)) ? null : Number(x)); hist[r.date] = { rhr: v(r.rhr), sleep_hr: v(r.sleep_hr), still_hr: v(r.still_hr) }; });
     const out = [];
     Object.keys(byDay).sort().forEach((d) => {
         const off = offOf[d], t0 = Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - off * 60000, t1 = t0 + 864e5;
         const steps = p.steps.filter((r) => r.b > t0 && r.a < t1).map((r) => ({ s: r.a, e: r.b, n: r.n }));
         const history = Object.keys(hist).filter((k) => k < d).sort().slice(-30).map((k) => hist[k]);
         const row = stressForDay(d, t0, byDay[d].filter((x) => x.bpm > 25 && x.bpm < 230), steps, spans.filter(([b, w]) => w > t0 - 864e5 && b < t1), rhr[d] != null ? rhr[d] : null, history);
-        hist[d] = { rhr: row.rhr, sleep_hr: row.sleep_hr };
+        hist[d] = { rhr: row.rhr, sleep_hr: row.sleep_hr, still_hr: row.still_hr };
         out.push({ id: 'str-ahk-' + pid + '-' + d, source: 'apple_health', ...row, synced_at: t });
     });
     return out;

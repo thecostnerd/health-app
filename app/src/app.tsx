@@ -25,13 +25,15 @@ import { Activity, Sleep } from './screens/activity.js';
 import { StressScreen } from './screens/stressscr.js';
 import { Plan } from './screens/plan.js';
 import { Tour, TOUR_KEY } from './tour.js';
+import { Badges, BadgeEngine, Celebration, BadgeCount, EXPLORE } from './screens/badges.js';
+import { prefsOf } from './store.js';
 
 const SCREENS: Record<string, [any, string, string]> = {
   home: [Home, 'Today', 'home'], diary: [Diary, 'Food log', 'diary'], plan: [Plan, 'Meal plan', 'diary'], library: [Library, 'Food library', 'diary'], add: [AddFood, 'Add food', 'diary'], food: [FoodEditor, 'Food', 'diary'], recipe: [Recipe, 'Recipe calculator', 'diary'],
   label: [Label, 'Nutrition label', 'diary'], quick: [QuickAdd, 'Quick add', 'diary'], scan: [Scan, 'Scan barcode', 'diary'], photo: [Photo, 'Photo estimate', 'diary'],
   activity: [Activity, 'Steps', 'trends'], sleep: [Sleep, 'Sleep', 'trends'], stress: [StressScreen, 'Stress', 'trends'], weight: [Weight, 'Weight', 'trends'], body: [Body, 'Body', 'trends'], analytics: [Analytics, 'Trends', 'trends'],
   water: [Water, 'Water', 'home'], profile: [Profile, 'Me', 'profile'], profileEdit: [ProfileEdit, 'Personal details', 'profile'], targets: [Targets, 'Daily targets', 'profile'], calc: [Calculator, 'Calorie calculator', 'profile'],
-  units: [Units, 'Units', 'profile'], appearance: [Appearance, 'Appearance', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'],
+  units: [Units, 'Units', 'profile'], appearance: [Appearance, 'Appearance', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'], badges: [Badges, 'Badges', 'profile'],
 };
 const tabOf = (screen: string) => { const x: any = SCREENS[screen]; const t = x ? x[2] : 'home'; return t === 'trends' ? 'analytics' : t; };
 const ROOTS = { home: 1, diary: 1, plan: 1, analytics: 1, profile: 1, activity: 1, sleep: 1, stress: 1, weight: 1, body: 1 } as any;
@@ -67,12 +69,15 @@ function Shell({ session, onSignOut }: any) {
   useEffect(() => { const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }, [cur.screen]);
   // Watch data: read Apple Health / Health Connect when the app opens and when it comes back to the front.
   useEffect(() => { NT.refreshLocal(session.profileId); }, [session.profileId]);
+  // v0.11 smart meal reminders on Android: re-plan the alarms when the food log changes (a logged meal cancels its reminder).
+  useEffect(() => { let t: any = null; const off = db.onChange((tb) => { if (tb !== 'diary') return; clearTimeout(t); t = setTimeout(() => NT.refreshLocal(session.profileId), 3000); }); return () => { clearTimeout(t); off(); }; }, [session.profileId]);
   useEffect(() => { if (!HL.isNative()) return; HL.autoSync(session.profileId); const f = () => { if (document.visibilityState === 'visible') HL.autoSync(session.profileId); }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [session.profileId]);
   const app: App = {
     profileId: session.profileId, name: profile.name || session.name, profile, units: parseUnits(profile), date, setDate,
     screen: cur.screen, params: cur.params,
     nav: (screen, params = {}) => {
       setLog({ open: false });
+      if (EXPLORE.includes(screen)) db.meta<string[]>('explored:' + session.profileId).then((v) => { const l = v || []; if (!l.includes(screen)) db.setMeta('explored:' + session.profileId, l.concat([screen])); });
       const root = ROOTS[screen] && !params.keep;
       if (root) { const order = ['home', 'diary', 'analytics', 'profile']; const a = order.indexOf(tabOf(stack[0].screen)), b = order.indexOf(tabOf(screen)); setAnim(a < 0 || b < 0 || a === b ? 'pg-in' : b > a ? 'pg-tabR' : 'pg-tabL'); }
       else setAnim('pg-fwd');
@@ -90,6 +95,7 @@ function Shell({ session, onSignOut }: any) {
     <header className="top">
       {stack.length > 1 ? <button className="ib2" aria-label="Back" onClick={app.back}><Icon d={I.left} size={22} /></button> : isHome ? <Avatar value={profile.avatar} name={app.name} size={42} ring onClick={() => go('profile')} label="Me" /> : null}
       {isHome ? <div className="f1" style={{ minWidth: 0 }}><div className="hsm">{greet} · {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}</div><h1 style={{ fontSize: 20 }}>Hi, {app.name}</h1></div> : <h1>{title}</h1>}
+      {isHome ? <BadgeCount onClick={() => go('badges')} /> : null}
       <SyncPill />
       {!isHome && stack.length === 1 && tab !== 'profile' ? <Avatar value={profile.avatar} name={app.name} size={36} onClick={() => go('profile')} label="Me" /> : null}
     </header>
@@ -101,6 +107,8 @@ function Shell({ session, onSignOut }: any) {
     <LogSheet open={log.open} meal={log.meal} onClose={() => setLog({ open: false })} />
     {toastEl}
     {tour && stack[stack.length - 1].screen === 'home' ? <Tour pid={session.profileId} onDone={() => setTour(false)} /> : null}
+    <BadgeEngine />
+    {!tour && isHome && prefsOf(profile).celebrate !== false && !(window as any).__noCelebrate ? <Celebration /> : null}
   </div></AppCtx.Provider>;
 }
 

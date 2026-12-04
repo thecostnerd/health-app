@@ -13,6 +13,7 @@ function makeSheet(name) {
   sh.getDataRange = () => ({ getValues: () => sh.data.map((r) => r.slice()) });
   sh.getRange = (r, c, nr = 1, nc = 1) => ({
     setValues: (vals) => { ensure(r + nr - 1, c + nc - 1); for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) sh.data[r - 1 + i][c - 1 + j] = vals[i][j]; },
+    getValues: () => { const out = []; for (let i = 0; i < nr; i++) { const row = sh.data[r - 1 + i] || []; const o = []; for (let j = 0; j < nc; j++) o.push(row[c - 1 + j] ?? ''); out.push(o); } return out; },
     setNumberFormat: () => {}, setNumberFormats: () => {},
   });
   return sh;

@@ -50,7 +50,10 @@ export function targetsOn(rows: any[] | null, date: string): Targets {
 export function parseUnits(p: any): Units { try { return { ...DEFAULT_UNITS, ...(p && p.units ? JSON.parse(p.units) : {}) }; } catch (e) { return DEFAULT_UNITS; } }
 export function parseJSON(s: any, d: any) { try { return s ? JSON.parse(s) : d; } catch (e) { return d; } }
 export { today };
-export const APP_VERSION = '0.10.3';
+/** v0.11 per-profile preferences (one JSON column): mood (calorie card face), celebrate (badge moments), together (shared badges), insights, nextup, fiber. */
+export function prefsOf(p: any): any { return parseJSON(p && p.prefs, {}) || {}; }
+export function setPref(app: App, k: string, v: any) { return app.patchProfile({ prefs: JSON.stringify({ ...prefsOf(app.profile), [k]: v }) }); }
+export const APP_VERSION = '0.11.0';
 
 /** Favourites are per profile (stored on the profile row) because the food library itself is shared. */
 export function favList(app: App, foods: any[] | null): string[] {

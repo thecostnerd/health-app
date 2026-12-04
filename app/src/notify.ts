@@ -82,13 +82,22 @@ export function explainTest(r: any): string {
 const LN = () => { const cap = (window as any).Capacitor; return cap && (typeof cap.registerPlugin === 'function' ? cap.registerPlugin('LocalNotifications') : cap.Plugins && cap.Plugins.LocalNotifications); };
 const CAT: Record<string, string> = { medication: 'Medication', supplements: 'Supplements', water: 'Water', meals: 'Meals', weight: 'Weight', waist: 'Waist', exercise: 'Exercise', walk: 'Walk', other: 'Reminder' };
 function idFor(id: string, day: number) { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) | 0; return (Math.abs(h) % 100000000) * 10 + day; }
-/** What gets scheduled on the Android app: one weekly alarm per reminder per chosen day. Pure, for tests. */
-export function localSchedule(rows: any[], today: string) {
+/** What gets scheduled on the Android app: one weekly alarm per reminder per chosen day. Pure, for tests.
+ *  v0.11 smart meal reminders: one-off alarms for the next 7 days instead, leaving out days that meal is already logged
+ *  (the schedule is refreshed whenever the food log changes). `nowMs` = current time, so today's past times are skipped. */
+export function localSchedule(rows: any[], today: string, diary: any[] = [], nowMs = Date.now()) {
   const out: any[] = [];
+  const logged = new Set((diary || []).filter((e) => !e.deleted).map((e) => e.date + '|' + e.meal));
   for (const r of rows) {
     if (!r || r.deleted || !r.enabled || !/^\d\d:\d\d/.test(String(r.time))) continue;
     if (r.end && String(r.end) < today) continue;
     const [hh, mm] = String(r.time).split(':').map(Number), days = String(r.days || '1111111').padStart(7, '0');
+    if (r.smart && r.meal) {
+      for (let k = 0; k < 7; k++) { const d = C.addDays(today, k), [y, mo, dd] = d.split('-').map(Number), at = new Date(y, mo - 1, dd, hh, mm), wd = (at.getDay() + 6) % 7;
+        if (days[wd] !== '1' || at.getTime() <= nowMs || logged.has(d + '|' + r.meal) || (r.start && d < String(r.start)) || (r.end && d > String(r.end))) continue;
+        out.push({ id: idFor(r.id + ':' + d, 8), title: String(r.title || r.meal), body: r.meal + ' isn’t logged yet · ' + String(r.time).slice(0, 5), schedule: { at, allowWhileIdle: true }, extra: { reminder: r.id } }); }
+      continue;
+    }
     for (let i = 0; i < 7; i++) if (days[i] === '1')
       out.push({ id: idFor(r.id, i), title: String(r.title || 'Reminder'), body: (CAT[r.category] || 'Reminder') + ' · ' + String(r.time).slice(0, 5), schedule: { on: { weekday: ((i + 1) % 7) + 1, hour: hh, minute: mm }, allowWhileIdle: true }, extra: { reminder: r.id } });
   }
@@ -101,7 +110,7 @@ export async function scheduleLocal(pid: string, ask = false) {
   if (p.display !== 'granted') { if (!ask) return { scheduled: 0, permission: p.display }; p = await ln.requestPermissions(); if (p.display !== 'granted') throw new Error('Notifications are blocked for this app. Allow them in Android Settings → Apps → Health → Notifications.'); }
   const pending = await ln.getPending();
   if (pending && pending.notifications && pending.notifications.length) await ln.cancel({ notifications: pending.notifications.map((n: any) => ({ id: n.id })) });
-  const list = localSchedule(await db.all('reminders', pid), C.today());
+  const list = localSchedule(await db.all('reminders', pid), C.today(), await db.all('diary', pid));
   if (list.length) await ln.schedule({ notifications: list });
   await db.setMeta(localKey(pid), true);
   return { scheduled: list.length, permission: 'granted' };
@@ -112,6 +121,14 @@ export async function stopLocal(pid: string) {
 }
 /** Keep the phone's alarms in step with the reminders (called on open and after edits). */
 export async function refreshLocal(pid: string) { if (HL.platform() === 'android' && (await db.meta(localKey(pid)))) { try { await scheduleLocal(pid, false); } catch (e) {} } }
+/** v0.11: the usual time you log a meal (median over the last 14 days), for suggesting smart reminder times. */
+export function usualMealTime(diary: any[], meal: string, today = C.today()): string | null {
+  const hs: number[] = [];
+  (diary || []).forEach((e) => { if (e.deleted || e.meal !== meal || e.date < C.addDays(today, -14) || e.date >= today) return; const t = Date.parse(String(e.logged_at || '')); if (isNaN(t)) return; const x = new Date(t); if (C.isoDate(x) === e.date) hs.push(x.getHours() * 60 + x.getMinutes()); });
+  if (hs.length < 3) return null;
+  hs.sort((a, b) => a - b); const m = hs[Math.floor(hs.length / 2)];
+  return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+}
 
 // ---------- Calendar ----------
 export async function downloadCalendar(pid: string) {
