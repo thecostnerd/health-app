@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.2 — 5 Dec 2026
+- **Fixed: picking an app colour could still leave the screens blank** (calorie card see-through, + button black). The phone was still using an older copy of the style file that didn't know the new colours. Now:
+  - the app sets the chosen colour itself whenever the style file on the phone doesn't have it, so a colour always applies;
+  - web app updates always download fresh files, so an older style file can no longer be kept by mistake.
+- **Installed apps (Android / iPhone): install the new build.** The installed apps carry their own copy of the style file, so 0.12.1's fix only reached them after a reinstall. Me shows 0.12.2 at the bottom when you're on the new one.
+- No `Code.gs` change.
+
 ## 0.12.1 — 5 Dec 2026
 - **Fixed: the 25 new app colours did nothing.** Jeepney, Halo-halo, Mangosteen, Taal, Saba, Dragon fruit, Electric, Peacock, Firefly, Cotton candy, Riptide, Vinta, Ube cheese, Jade, Manila Bay, Cosmos, Kape, Sampaguita, Neon, Northern lights, Seafoam, Lantern, Emerald city, Orchid and Dusk showed in the Appearance picker, but the app had no style for them, so choosing one left the screens on the default colour. Each now has its gradient plus a readable accent and tint for light and dark mode. Anyone whose saved colour was moved to Kape (from Copper or Bronze) gets it properly now too.
 - New test: every colour in the picker must have its style (light and dark), and every colour must sit in a group.

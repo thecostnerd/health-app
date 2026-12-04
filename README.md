@@ -15,6 +15,10 @@ tools/        ← build script, local dev server, Apps Script mock
 
 ---
 
+## Updating to v0.12.2
+1. **Web app:** upload the new `app/public` and commit. Open the app, then close it fully and open it again (Me shows 0.12.2 at the bottom).
+2. **Installed apps:** commit the whole project, then install the new Android / iPhone build. Apps installed before this don't have the new colours' styles. No backend change.
+
 ## Updating to v0.12.0
 1. **Backend (required, with `setup`):** paste the new `backend/Code.gs` into Apps Script and save. Choose **`setup`** and click **Run** once: it adds two columns (`foods.icon`, `reminders.by`), keeping your data. Then **Deploy → Manage deployments → Edit → Version: New version → Deploy** (same `/exec` link).
    - Until `setup` has run, chosen food icons and reminders stay on the phone (sync shows them waiting) instead of landing in the wrong columns. Reminders for someone else need the new backend: they're sent straight to it.

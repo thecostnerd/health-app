@@ -73,6 +73,24 @@ export const gradKey = (accent: string) => { const a = LEGACY[accent] || accent;
 export const gradCss = (k: string) => (GRADS.find((g) => g[0] === gradKey(k)) || GRADS[0])[2];
 export function isDark(theme: string) { return theme === 'dark' || (theme === 'auto' && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches); }
 export function themeClass(p: any) { return (isDark(p.theme) ? 't-dark' : 't-light') + ' g-' + gradKey(p.accent || ''); }
+const FALLBACK_VARS = ['--g', '--acc', '--accSoft', '--glow'];
+/** Puts the theme on <body>. If the stylesheet on this device has no style for the chosen colour (an older cached
+ *  app.css, or an installed app built before the colour existed), the colour is set straight from GRADS instead,
+ *  so picking a colour always changes the screens. */
+export function applyTheme(p: any) {
+  const b = document.body; b.className = themeClass(p);
+  FALLBACK_VARS.forEach((v) => b.style.removeProperty(v));
+  if (getComputedStyle(b).getPropertyValue('--g').trim()) return;
+  const css = gradCss(p.accent || ''), stops = css.match(/#[0-9A-Fa-f]{6}/g) || ['#4F46E5'], dark = isDark(p.theme);
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const mix = (a: number[], c: number[], t: number) => '#' + a.map((x, i) => Math.round(x + (c[i] - x) * t).toString(16).padStart(2, '0')).join('');
+  // The most saturated stop reads best as the solid accent; lighten it in dark mode, darken it in light mode.
+  const sat = (c: number[]) => Math.max(...c) - Math.min(...c), base = rgb(stops.slice().sort((x, y) => sat(rgb(y)) - sat(rgb(x)))[0]);
+  b.style.setProperty('--g', css);
+  b.style.setProperty('--acc', dark ? mix(base, [255, 255, 255], 0.25) : mix(base, [0, 0, 0], 0.15));
+  b.style.setProperty('--accSoft', dark ? mix(base, [11, 13, 18], 0.82) : mix(base, [255, 255, 255], 0.9));
+  b.style.setProperty('--glow', 'rgba(' + base.join(',') + ',.5)');
+}
 
 /** Avatar value: '' (initial on the theme gradient), 'style:<grad>:<glyph>' or 'photo:data:image/jpeg;base64,…' */
 export const GLYPHS = ['initial', 'leaf', 'heart', 'run', 'star', 'apple', 'moon', 'sun'];

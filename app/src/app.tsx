@@ -3,7 +3,7 @@ import * as db from './db.js';
 import * as sync from './sync.js';
 import { useApp, AppCtx, App, parseUnits, useRows } from './store.js';
 import { Icon, I, useToast } from './ui.js';
-import { Avatar, themeClass } from './theme.js';
+import { Avatar, applyTheme } from './theme.js';
 import { LogSheet, QuickAdd, Label } from './screens/log.js';
 import { HealthSettings } from './screens/health.js';
 import { Scan } from './screens/scan.js';
@@ -75,8 +75,8 @@ function Shell({ session, onSignOut }: any) {
   const profile = (profiles || []).find((p) => p.id === session.profileId) || { id: session.profileId, name: session.name };
   const cur = stack[stack.length - 1];
   const [Comp, title, tab] = SCREENS[cur.screen] || SCREENS.home;
-  useEffect(() => { document.body.className = themeClass(profile); const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#F7F6F3'); }, [profile.theme, profile.accent]);
-  useEffect(() => { if (profile.theme !== 'auto' || typeof matchMedia !== 'function') return; const mq = matchMedia('(prefers-color-scheme: dark)'); const f = () => { document.body.className = themeClass(profile); setTick((t) => t + 1); }; mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f); return () => (mq.removeEventListener ? mq.removeEventListener('change', f) : mq.removeListener(f)); }, [profile.theme, profile.accent]);
+  useEffect(() => { applyTheme(profile); const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--bg').trim() || '#F7F6F3'); }, [profile.theme, profile.accent]);
+  useEffect(() => { if (profile.theme !== 'auto' || typeof matchMedia !== 'function') return; const mq = matchMedia('(prefers-color-scheme: dark)'); const f = () => { applyTheme(profile); setTick((t) => t + 1); }; mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f); return () => (mq.removeEventListener ? mq.removeEventListener('change', f) : mq.removeListener(f)); }, [profile.theme, profile.accent]);
   useEffect(() => { const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }, [cur.screen]);
   // Watch data: read Apple Health / Health Connect when the app opens and when it comes back to the front.
   useEffect(() => { NT.refreshLocal(session.profileId); }, [session.profileId]);

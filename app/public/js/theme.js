@@ -68,6 +68,22 @@ export const gradKey = (accent) => { const a = LEGACY[accent] || accent; return 
 export const gradCss = (k) => (GRADS.find((g) => g[0] === gradKey(k)) || GRADS[0])[2];
 export function isDark(theme) { return theme === 'dark' || (theme === 'auto' && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches); }
 export function themeClass(p) { return (isDark(p.theme) ? 't-dark' : 't-light') + ' g-' + gradKey(p.accent || ''); }
+const FALLBACK_VARS = ['--g', '--acc', '--accSoft', '--glow'];
+export function applyTheme(p) {
+    const b = document.body;
+    b.className = themeClass(p);
+    FALLBACK_VARS.forEach((v) => b.style.removeProperty(v));
+    if (getComputedStyle(b).getPropertyValue('--g').trim())
+        return;
+    const css = gradCss(p.accent || ''), stops = css.match(/#[0-9A-Fa-f]{6}/g) || ['#4F46E5'], dark = isDark(p.theme);
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const mix = (a, c, t) => '#' + a.map((x, i) => Math.round(x + (c[i] - x) * t).toString(16).padStart(2, '0')).join('');
+    const sat = (c) => Math.max(...c) - Math.min(...c), base = rgb(stops.slice().sort((x, y) => sat(rgb(y)) - sat(rgb(x)))[0]);
+    b.style.setProperty('--g', css);
+    b.style.setProperty('--acc', dark ? mix(base, [255, 255, 255], 0.25) : mix(base, [0, 0, 0], 0.15));
+    b.style.setProperty('--accSoft', dark ? mix(base, [11, 13, 18], 0.82) : mix(base, [255, 255, 255], 0.9));
+    b.style.setProperty('--glow', 'rgba(' + base.join(',') + ',.5)');
+}
 export const GLYPHS = ['initial', 'leaf', 'heart', 'run', 'star', 'apple', 'moon', 'sun'];
 export function parseAvatar(v) {
     const s = String(v || '');
