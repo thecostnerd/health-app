@@ -23,9 +23,11 @@ export function MiniFace({ m, size = 30 }: { m: MoodKey | null; size?: number })
 /** Next up: the next meal still to log, roughly how much is left for it, and one-tap Log again chips. */
 export function NextUp({ diary, tg, tot }: any) {
   const app = useApp(), u = app.units, now = new Date(), hour = now.getHours() + now.getMinutes() / 60;
+  const fibGone = useMeta<string>('fiberNudge:' + app.profileId);
   if (app.date !== C.today() || prefsOf(app.profile).nextup === false) return null;
   const day = diary.filter((e: any) => e.date === app.date && !e.deleted), nu = nextUp(day, hour, tg.kcal - tot.kcal, (tg.p || 0) - tot.p);
-  if (!nu) return null;
+  if (!nu) return <FiberNudge tg={tg} tot={tot} />;
+  const fib = fiberLow(app, tg, tot, fibGone);
   const chips = frequentFoods(diary, nu.meal, C.addDays(app.date, -1), 3);
   const relog = async (e: any) => { await app.save('diary', { ...e, id: undefined, plan_id: '', date: app.date, meal: nu.meal, logged_at: new Date().toISOString() }); app.toast(e.name + ' added to ' + nu.meal); };
   return <div className="card nextup" style={{ '--mc': MEAL_COL[nu.meal] } as any}>
@@ -33,7 +35,12 @@ export function NextUp({ diary, tg, tot }: any) {
       <div className="f1"><div className="nuk">NEXT UP · {nu.meal.toUpperCase()}</div><div className="nut">{nu.kcal > 0 ? 'About ' + C.fmtE(nu.kcal, u) + ' ' + u.en + (nu.protein > 0 ? ' · ' + nu.protein + ' g protein to go' : '') : 'You’re at your budget. Something light, if you’re hungry.'}</div></div>
       <button className="ib2" aria-label={'Add to ' + nu.meal} onClick={() => app.openLog(nu.meal)}><Icon d={I.plus} size={18} /></button></div>
     {chips.length ? <div className="nuchips">{chips.map((e: any) => <button key={foodKey(e)} onClick={() => relog(e)} aria-label={'Log ' + e.name + ' again, ' + C.fmtE(e.kcal, u) + ' ' + u.en}><Icon d={I.sync} size={13} />{e.name}<b className="num">{C.fmtE(e.kcal, u)}</b></button>)}</div> : null}
+    {fib ? <div className="nufib"><Icon d={I.leaf} size={14} /><span className="f1">Fiber {C.fmt0(tot.fib)}/{C.fmt0(tg.fib)} g · try saba, kamote or monggo</span><button className="ib2" aria-label="Hide fiber tip for today" onClick={() => db.setMeta('fiberNudge:' + app.profileId, C.today())}><Icon d={I.close} size={13} /></button></div> : null}
   </div>;
+}
+/** v0.12: the fiber tip now sits inside Next up (afternoon, under half the fiber target, not hidden today). */
+function fiberLow(app: any, tg: any, tot: any, gone: any) {
+  return !(app.date !== C.today() || prefsOf(app.profile).fiber === false || gone === C.today() || new Date().getHours() < 15 || !(tg.fib > 0) || tot.fib >= tg.fib * 0.5 || !tot.kcal);
 }
 
 /** Gentle fiber nudge in the afternoon when fiber is under half the target. Dismissed for the day with ×. */
@@ -46,14 +53,17 @@ export function FiberNudge({ tg, tot }: any) {
 
 /** Worth knowing: patterns from your last 30 days. Hide from the card. */
 export function WorthKnowing() {
+  const [more, setMore] = useState(false);
   const app = useApp(), pid = app.profileId, diary = useRows('diary', pid), targets = useRows('targets', pid), sleep = useRows('sleep_daily', pid), act = useRows('activity_daily', pid), stress = useRows('stress_daily', pid);
   if (prefsOf(app.profile).insights === false || !diary || !targets || !sleep || !act || !stress) return null;
   const list = insights({ diary, targetsOn: (d) => targetsOn(targets, d), sleep, activity: act, stress, today: C.today() });
   if (!list.length) return null;
   const IC: any = { bowl: I.bowl, moon: I.moon, drum: I.target, leaf: I.leaf, clock: I.clock, heart: I.heart };
+  const shown = more ? list : list.slice(0, 1);
   return <div className="card wk"><div className="row between"><span className="sb" style={{ fontSize: 16 }}>Worth knowing</span><button className="link xs" onClick={() => { setPref(app, 'insights', false); app.toast('Hidden. Turn it back on in Appearance.'); }}>Hide</button></div>
     <div className="lbl xs" style={{ marginTop: 2 }}>From your last 30 days</div>
-    {list.map((x) => { const [b, rest] = x.title.split('</b>'); return <div key={x.k} className="ins"><span className="insi" style={{ background: x.tone }}><Icon d={IC[x.icon] || I.spark} size={16} /></span><div className="f1"><b>{b}</b>{rest}{x.text}</div></div>; })}
+    {shown.map((x) => { const [b, rest] = x.title.split('</b>'); return <div key={x.k} className="ins"><span className="insi" style={{ background: x.tone }}><Icon d={IC[x.icon] || I.spark} size={16} /></span><div className="f1"><b>{b}</b>{rest}{x.text}</div></div>; })}
+    {list.length > 1 ? <button className="link xs" style={{ marginTop: 6 }} aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Show less' : list.length - 1 + ' more pattern' + (list.length - 1 === 1 ? '' : 's')}</button> : null}
   </div>;
 }
 
@@ -61,7 +71,7 @@ export function WorthKnowing() {
 export function NotSetUp({ items }: any) {
   const app = useApp();
   if (!items.length) return null;
-  return <div className="nsu"><div className="f1"><div className="sb sm">Not set up yet</div><div className="nsuc">{items.map((t: any) => <button key={t.k} onClick={() => app.nav(t.nav, t.navp || {})}>{t.title}</button>)}</div></div>
+  return <div className="nsu"><div className="f1"><div className="sb sm">Not set up yet</div><div className="lbl xs">Hidden on Today until they get data</div><div className="nsuc">{items.map((t: any) => <button key={t.k} onClick={() => app.nav(t.nav, t.navp || {})}>{t.title}</button>)}</div></div>
     <button className="chip s" onClick={() => app.openLog()}><Icon d={I.plus} size={14} />Add a reading</button></div>;
 }
 

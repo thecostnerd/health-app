@@ -63,11 +63,11 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
   assert.ok(eatenRow && plans.some((r) => r[col('meal_plan', 'id')] === eatenRow[col('diary', 'plan_id')]));
   log('meal plan (eaten + skipped) and the plan-linked diary entry synced to the Sheet');
   // Me + Appearance
-  await page.click('nav >> text=Me'); await page.waitForSelector('text=Daily targets'); for (const r of ['Targets & tips', 'Calorie calculator', 'Meal plan', 'Watch & health', 'Reminders', 'Appearance', 'Profile picture', 'Units', 'Privacy & backup']) assert.ok(await page.isVisible('.megr button:has-text("' + r + '")'), r);
-  await page.click('.megr button:has-text("Appearance")'); assert.equal(await page.locator('.accsw').count(), 52); assert.equal(await page.locator('.arcsw').count(), 38);
+  await page.click('nav >> text=Me'); await page.waitForSelector('text=Daily targets'); for (const r of ['Targets & calculator', 'Meal plan', 'Watch & health', 'Reminders', 'Appearance', 'Profile picture', 'Units', 'Privacy, backup & data', 'Help & quick tour', 'Sign out']) assert.ok(await page.isVisible('.megr button:has-text("' + r + '")'), r);
+  await page.click('.megr button:has-text("Appearance")'); assert.equal(await page.locator('.accsw').count(), 59); assert.equal(await page.locator('.arcsw').count(), 38);
   await page.click('button[aria-label="Calamansi theme"]'); await page.waitForFunction(() => document.body.className.includes('g-calamansi'));
   await page.click('button[aria-label="Rainbow arc"]');
-  log('Me: every setting row present; Appearance has 52 app colours and 38 arc colours; Calamansi applied');
+  log('Me: every setting row present; Appearance has 59 app colours and 38 arc colours; Calamansi applied');
   // v0.10.1: Trends opens with section tabs; tiles in a 3-column grid
   await page.click('nav >> text=Trends'); await page.waitForSelector('button[role=tab]:has-text("Stress")');
   const xs = await page.$$eval('.metg .met', (els) => els.slice(0, 3).map((e) => Math.round(e.getBoundingClientRect().left)));
@@ -92,11 +92,11 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
   for (let day = 10; day >= 1; day--) { for (let h = 7; h < 23; h++) for (let m = 0; m < 60; m += 10) xml += rec('HKQuantityTypeIdentifierHeartRate', at(day, h, m), at(day, h, m), h >= 9 && h < 17 ? 78 : 63, 'count/min'); xml += rec('HKQuantityTypeIdentifierRestingHeartRate', at(day, 7, 0), at(day, 7, 0), 58, 'count/min'); }
   xml += '</HealthData>\n'; require('fs').writeFileSync('/tmp/export.xml', xml);
   await page.click('nav >> text=Me'); await page.click('.megr button:has-text("Watch & health")'); await page.waitForSelector('text=Heart rate for the stress score');
-  await page.click('button:has-text("Set up import")'); await page.setInputFiles('input[type=file][accept*=".zip"]', '/tmp/export.xml');
+  await page.click('.li:has-text("Apple Health history")'); await page.click('.sheet button:has-text("Set up import")'); await page.setInputFiles('input[type=file][accept*=".zip"]', '/tmp/export.xml');
   await page.click('button.btn:has-text("Import")'); await page.waitForSelector('.okbox:has-text("heart rate on 10 days (3 stress scores")', { timeout: 30000 });
   await synced(); const sh2 = await sheets(); const sc2 = sh2.stress_daily.slice(1).filter((r) => r[sh2.stress_daily[0].indexOf('source')] === 'apple_health');
   assert.equal(sc2.length, 10);
-  await page.click('nav >> text=Trends'); await page.click('button[role=tab]:has-text("Stress")'); await page.waitForSelector('text=Chichay Stress');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300); await page.click('nav >> text=Trends'); await page.click('button[role=tab]:has-text("Stress")'); await page.waitForSelector('text=Chichay Stress');
   log('Apple Health export with 10 days of heart rate: 10 stress days synced, 3 scored (7 build the baseline), Stress screen shows the score');
   // v0.10.2: earlier stress days and sleep nights; weight as a line
   await page.click('.hnav button[aria-label="Earlier day"]'); const sd = await page.textContent('.hnav'); assert.ok(!/Today so far/.test(sd)); await page.waitForSelector('.hnav .hnow');
@@ -126,7 +126,7 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
   await page.waitForSelector('.prow:has-text("Banana E2E") .pchk.fut'); assert.equal(await page.locator('.prow:has-text("Banana E2E") .pskip').count(), 0);
   log('Meal plan: a future day can be chosen and planned (ticking waits for the day)');
   // v0.10.3: shared scale — typed in, and the screenshot path explains a missing Gemini key
-  await page.click('nav >> text=Me'); await page.click('.megr button:has-text("Watch & health")'); await page.click('.sharebox button:has-text("Type it in")');
+  await page.click('nav >> text=Me'); await page.click('.megr button:has-text("Watch & health")'); await page.click('.li:has-text("Smart scale")'); await page.click('.sharebox button:has-text("Type it in")');
   await page.fill('input[aria-label="kg"]', '64.8'); await page.fill('input[aria-label="body_fat"]', '27.4'); await page.click('button:has-text("Save weigh-in")'); await page.waitForSelector('text=Weigh-in saved');
   await page.click('.sharebox button:has-text("Read a Eufy screenshot")');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'); require('fs').writeFileSync('/tmp/shot.png', png);
@@ -143,8 +143,8 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
   await p2.fill('#name', 'Tess'); await p2.fill('#newpin', '2468'); await p2.fill('#newpin2', '2468'); await p2.fill('#code', code2); await p2.click('button:has-text("Create profile")');
   await p2.waitForSelector('.tour'); await p2.click('.tournext'); await p2.waitForSelector('.tourhole'); await p2.click('.tourskip'); await p2.waitForSelector('.tour', { state: 'detached' });
   await p2.reload(); await p2.waitForSelector('h1:has-text("Hi,")'); await p2.waitForTimeout(1500); assert.equal(await p2.locator('.tour').count(), 0);
-  await p2.click('nav >> text=Me'); await p2.click('button:has-text("Take the quick tour")'); await p2.waitForSelector('.tour');
-  log('Quick tour: shows on a new profile, Skip ends it for good, Me → Take the quick tour replays it');
+  await p2.click('nav >> text=Me'); await p2.click('.megr button:has-text("Help & quick tour")'); await p2.waitForSelector('.tour');
+  log('Quick tour: shows on a new profile, Skip ends it for good, Me → Help & quick tour replays it');
   assert.deepEqual(errors, []); log('no script errors');
   console.log('V0.10 E2E PASSED'); await browser.close();
 })().catch(async (e) => { console.error('V0.10 E2E FAILED:', e.message); try { await global.__pg.screenshot({ path: '/tmp/e2efail.png' }); console.error('errors', JSON.stringify(global.__errs)); } catch (x) {} process.exit(1); });

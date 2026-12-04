@@ -27,7 +27,7 @@ test('plan: safety floor and 1%/week cap', () => {
   assert.ok(big.weeklyKg >= -1.5 - 1e-9);
 });
 test('plan: gain goal while goal weight is lower moves away from goal', () => { const p = C.plan({ kg: 78, cm: 172, age: 34, sex: 'male', activity: 1.375, goalKg: 72, goal: 'gain' }); assert.equal(p.towardGoal, false); assert.equal(p.weeks, null); });
-test('recommendations', () => { const p = C.plan({ kg: 80, cm: 172, age: 34, sex: 'male', activity: 1.375, goalKg: 72, goal: 'moderate' }); const r = C.recommend(p, 80); assert.equal(r.water_ml, 2800); assert.equal(r.steps, 10000); assert.equal(r.p, 130); assert.equal(r.sleep_min, 480); assert.equal(r.fib, Math.round((p.kcal / 1000) * 14)); });
+test('recommendations', () => { const p = C.plan({ kg: 80, cm: 172, age: 34, sex: 'male', activity: 1.375, goalKg: 72, goal: 'moderate' }); const r = C.recommend(p, 80); assert.equal(r.water_ml, 2800); assert.equal(r.steps, 10000); assert.equal(r.p, 120) /* v0.12: 1.6 g × BMI-25 weight (74 kg) */; assert.equal(r.sleep_min, 480); assert.equal(r.fib, Math.round((p.kcal / 1000) * 14)); });
 test('age from date of birth', () => { assert.equal(C.ageOn('1992-03-12', '2026-12-01'), 34); assert.equal(C.ageOn('1992-12-02', '2026-12-01'), 33); });
 test('moving average uses a 7-day calendar window', () => { const m = C.movingAverage([{ date: '2026-11-01', v: 80 }, { date: '2026-11-05', v: 78 }, { date: '2026-11-09', v: 76 }]); close(m[2].v, 77); close(m[1].v, 79); });
 test('dates', () => { assert.equal(C.addDays('2026-12-01', -1), '2026-11-30'); assert.equal(C.daysBetween('2026-11-01', '2026-12-01'), 30); assert.equal(C.dateRange('2026-02-27', '2026-03-01').length, 3); });

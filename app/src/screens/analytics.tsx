@@ -14,6 +14,7 @@ export function Analytics() {
   const app = useApp(), u = app.units, pid = app.profileId;
   const diary = useRows('diary', pid), targets = useRows('targets', pid), water = useRows('water', pid), weights = useRows('weights', pid), steps = useRows('activity_daily', pid), sleep = useRows('sleep_daily', pid), measures = useRows('measures', pid);
   const [recap, setRecap] = useState(false);
+  const holdUsed = (() => { try { return !!localStorage.getItem('chichay:holdUsed'); } catch (e) { return false; } })();
   const [tab, setTab] = useState('nutrition'); const [macro, setMacro] = useState('kcal'); const [bm, setBm] = useState(''); const [sv, setSv] = useState('h');
   const r = useRange('30d');
   if (!diary || !targets || !water || !weights || !steps || !sleep || !measures) return null;
@@ -28,7 +29,7 @@ export function Analytics() {
     const tgAvg = avg(days.map((d) => targetsOn(targets, d)[macro])) || 0;
     title = 'Average daily ' + M[macro][0].toLowerCase();
     const within = logged.filter((x) => Math.abs(x.t.kcal - targetsOn(targets, x.d).kcal) <= 0.1 * targetsOn(targets, x.d).kcal).length;
-    tiles = [['Average ' + M[macro][0].toLowerCase(), logged.length ? C.fmt0(conv(avg(logged.map((x) => x.t[macro])))) + ' ' + M[macro][1] : '—'], ['Days logged', logged.length + ' of ' + days.length], ['Days within ±10% of energy budget', logged.length ? Math.round((within / logged.length) * 100) + '%' : '—'], ['Average protein', logged.length ? C.fmt0(avg(logged.map((x) => x.t.p))) + ' g' : '—']];
+    tiles = [['Average ' + M[macro][0].toLowerCase(), logged.length ? C.fmt0(conv(avg(logged.map((x) => x.t[macro])))) + ' ' + M[macro][1] : '—'], ['Days logged', logged.length + ' of ' + days.length], ['Days within ±10% of energy budget', logged.length ? Math.round((within / logged.length) * 100) + '%' : '—'], macro === 'p' ? ['Average energy', logged.length ? C.fmtE(avg(logged.map((x) => x.t.kcal)), u) + ' ' + u.en : '—'] : ['Average protein', logged.length ? C.fmt0(avg(logged.map((x) => x.t.p))) + ' g' : '—']];
     chart = <div><Chips items={Object.keys(M).map((k) => [k, M[k][0]])} value={macro} onPick={setMacro} /><div style={{ marginTop: 12 }}><Bars data={bucket(days, (d) => { const t = per(d); return t ? conv(t[macro]) : null; })} target={conv(tgAvg)} color={M[macro][2]} dimBelow={false} fmt={(v: number) => C.fmt0(v)} unit={M[macro][1]} /></div><div className="lbl xs" style={{ marginTop: 6 }}>Dashed line: your average {M[macro][0].toLowerCase()} target, <span className="num" id="tg-avg">{macro === 'kcal' ? C.fmtE(tgAvg, u) + ' ' + u.en : C.fmt0(tgAvg) + ' g'}</span></div></div>;
     exportT = 'diary';
   } else if (tab === 'steps') {
@@ -98,7 +99,7 @@ export function Analytics() {
   const sg = (v: number) => (v > 0 ? '+' : '−');
   const MET: [string, string, string, string, string, string, (d: string) => number | null][] = [
     ['nutrition', 'Food', I.flame, (() => { const a = avgD(kOf); return a != null ? C.fmtE(a, u) : '—'; })(), 'avg ' + u.en, 'linear-gradient(150deg,#FDBA74,#F26B3A)', kOf],
-    ['steps', 'Steps', I.feet, (() => { const a = avgD(sOf); return a != null ? C.fmt0(a) : '—'; })(), 'avg / day', 'linear-gradient(150deg,#7FA6F7,#4C7CE8)', sOf],
+    ['steps', 'Steps', I.feet, (() => { const a = avgD(sOf); return a != null ? C.fmt0(a) : '—'; })(), 'avg / day', 'linear-gradient(150deg,#FDBA74,#EC4899)', sOf],
     ['sleep', 'Sleep', I.moon, (() => { const a = avgD(slOf); return a != null ? C.fmtHm(a) : '—'; })(), 'avg / night', 'linear-gradient(150deg,#5B52D6,#2E2A86)', slOf],
     ['body', 'Weight', I.scale, (() => { const c = chg(wOf); return c != null ? sg(c) + C.fmt1(Math.abs(C.toW(c, u))) : '—'; })(), u.w + ' in period', 'linear-gradient(150deg,#4AD29E,#1FA97A)', wOf],
     ['water', 'Water', I.drop, (() => { const a = avgD(waOf); return a != null ? (u.vol === 'ml' ? C.fmt1(a / 1000) + ' L' : C.fmt0(C.toVol(a, u))) : '—'; })(), u.vol === 'ml' ? 'avg / day' : u.vol + ' / day', 'linear-gradient(150deg,#3ED0E2,#0EA5B7)', waOf],
@@ -109,15 +110,15 @@ export function Analytics() {
   const SC = ['#F26B3A', '#4C7CE8', '#1FA97A', '#7C3AED'];
   return <div className="col gap12">
     <ProgressTabs />
-    <button className="recapbtn" onClick={() => setRecap(true)}><Icon d={I.cal} size={18} /><span className="f1"><b>Last week’s recap</b><span>{C.fmtDate(C.addDays(weekStart(C.today()), -7))} – {C.fmtDate(C.addDays(weekStart(C.today()), -1))}</span></span><Icon d={I.right} size={16} /></button>
+    <div className="row" style={{ justifyContent: 'flex-end', marginBottom: -4 }}><button className="recapchip" onClick={() => setRecap(true)} aria-label={'Last week’s recap, ' + C.fmtDate(C.addDays(weekStart(C.today()), -7)) + ' to ' + C.fmtDate(C.addDays(weekStart(C.today()), -1))}><Icon d={I.cal} size={14} />Last week’s recap</button></div>
     <WeeklyRecap open={recap} onClose={() => setRecap(false)} start={C.addDays(weekStart(C.today()), -7)} />
     <RangeBar r={r} options={['7d', '14d', '30d', '90d', '6m', '1y']} />
     <div className="metg" role="tablist" aria-label="Metric">{MET.map(([k, l, ic, v, sub, bg, f]) => <button key={k} role="tab" aria-selected={tab === k} className={'met' + (tab === k ? ' on' : '')} style={{ background: bg }} onClick={() => setTab(k)}>
       <span className="metic"><Icon d={ic} size={15} /></span><span className="metn">{l}</span><span className="metv num">{v}</span><span className="mets">{sub}</span>
       <span className="metsp" aria-hidden="true">{sparkOf(f).map((x: number, i: number) => <i key={i} style={{ height: x + '%' }} />)}</span></button>)}</div>
     <div className="card col gap8"><div className="row between"><span className="b">{title}</span><span className="lbl sm">{r.label}</span></div>{chart}
-      <div className="lbl sm row" style={{ gap: 6 }}><Icon d={I.bolt} size={13} />{tab === 'waist' ? 'Hold the line to read any reading · one dot per weigh-in' : tab === 'body' ? 'Hold the line to read a weigh-in · one dot per weigh-in, line = 7-weigh-in trend' : <>Hold a bar to read it · {(({ day: 'daily', week: 'weekly averages', month: 'monthly averages' }) as any)[r.group !== 'auto' ? r.group : days.length <= 31 ? 'day' : days.length <= 120 ? 'week' : 'month']} · empty days are left out of averages</>}</div></div>
-    <div className="stg">{tiles.map(([l, v], i) => <div key={l} className="st" style={{ '--sc': SC[i % 4] } as any}><i /><span>{l}</span><b className="num">{v}</b></div>)}</div>
+      <div className="lbl sm row" style={{ gap: 6 }}><Icon d={I.bolt} size={13} />{tab === 'waist' ? 'Hold the line to read any reading · one dot per weigh-in' : tab === 'body' ? 'Hold the line to read a weigh-in · one dot per weigh-in, line = 7-weigh-in trend' : <>{holdUsed ? '' : 'Hold a bar to read it · '}{(({ day: 'daily', week: 'weekly averages', month: 'monthly averages' }) as any)[r.group !== 'auto' ? r.group : days.length <= 31 ? 'day' : days.length <= 120 ? 'week' : 'month']} · empty days are left out of averages</>}</div></div>
+    <div className="stg">{tiles.map(([l, v], i) => <div key={tab + i} className="st" style={{ '--sc': SC[i % 4] } as any}><i /><span>{l}</span><b className="num">{v}</b></div>)}</div>
     <div className="row" style={{ gap: 8 }}><button className="acts f1" onClick={() => app.nav(detail[tab][0])}><Icon d={I.chart} size={17} />{detail[tab][1]}</button>
       <button className="acts f1" onClick={() => exportCSV(exportT, rowsFor[exportT].filter((x: any) => x.date >= r.from && x.date <= r.to), app.name.replace(/\W+/g, '_'))}><Icon d={I.exp} size={17} />Export CSV</button></div>
   </div>;

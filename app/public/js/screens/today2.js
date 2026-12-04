@@ -23,11 +23,13 @@ export function MiniFace({ m, size = 30 }) {
 }
 export function NextUp({ diary, tg, tot }) {
     const app = useApp(), u = app.units, now = new Date(), hour = now.getHours() + now.getMinutes() / 60;
+    const fibGone = useMeta('fiberNudge:' + app.profileId);
     if (app.date !== C.today() || prefsOf(app.profile).nextup === false)
         return null;
     const day = diary.filter((e) => e.date === app.date && !e.deleted), nu = nextUp(day, hour, tg.kcal - tot.kcal, (tg.p || 0) - tot.p);
     if (!nu)
-        return null;
+        return h(FiberNudge, { tg: tg, tot: tot });
+    const fib = fiberLow(app, tg, tot, fibGone);
     const chips = frequentFoods(diary, nu.meal, C.addDays(app.date, -1), 3);
     const relog = async (e) => { await app.save('diary', { ...e, id: undefined, plan_id: '', date: app.date, meal: nu.meal, logged_at: new Date().toISOString() }); app.toast(e.name + ' added to ' + nu.meal); };
     return h("div", { className: "card nextup", style: { '--mc': MEAL_COL[nu.meal] } },
@@ -44,7 +46,20 @@ export function NextUp({ diary, tg, tot }) {
         chips.length ? h("div", { className: "nuchips" }, chips.map((e) => h("button", { key: foodKey(e), onClick: () => relog(e), "aria-label": 'Log ' + e.name + ' again, ' + C.fmtE(e.kcal, u) + ' ' + u.en },
             h(Icon, { d: I.sync, size: 13 }),
             e.name,
-            h("b", { className: "num" }, C.fmtE(e.kcal, u))))) : null);
+            h("b", { className: "num" }, C.fmtE(e.kcal, u))))) : null,
+        fib ? h("div", { className: "nufib" },
+            h(Icon, { d: I.leaf, size: 14 }),
+            h("span", { className: "f1" },
+                "Fiber ",
+                C.fmt0(tot.fib),
+                "/",
+                C.fmt0(tg.fib),
+                " g \u00B7 try saba, kamote or monggo"),
+            h("button", { className: "ib2", "aria-label": "Hide fiber tip for today", onClick: () => db.setMeta('fiberNudge:' + app.profileId, C.today()) },
+                h(Icon, { d: I.close, size: 13 }))) : null);
+}
+function fiberLow(app, tg, tot, gone) {
+    return !(app.date !== C.today() || prefsOf(app.profile).fiber === false || gone === C.today() || new Date().getHours() < 15 || !(tg.fib > 0) || tot.fib >= tg.fib * 0.5 || !tot.kcal);
 }
 export function FiberNudge({ tg, tot }) {
     const app = useApp(), pid = app.profileId, gone = useMeta('fiberNudge:' + pid), hour = new Date().getHours();
@@ -65,6 +80,7 @@ export function FiberNudge({ tg, tot }) {
             h(Icon, { d: I.close, size: 15 })));
 }
 export function WorthKnowing() {
+    const [more, setMore] = useState(false);
     const app = useApp(), pid = app.profileId, diary = useRows('diary', pid), targets = useRows('targets', pid), sleep = useRows('sleep_daily', pid), act = useRows('activity_daily', pid), stress = useRows('stress_daily', pid);
     if (prefsOf(app.profile).insights === false || !diary || !targets || !sleep || !act || !stress)
         return null;
@@ -72,18 +88,20 @@ export function WorthKnowing() {
     if (!list.length)
         return null;
     const IC = { bowl: I.bowl, moon: I.moon, drum: I.target, leaf: I.leaf, clock: I.clock, heart: I.heart };
+    const shown = more ? list : list.slice(0, 1);
     return h("div", { className: "card wk" },
         h("div", { className: "row between" },
             h("span", { className: "sb", style: { fontSize: 16 } }, "Worth knowing"),
             h("button", { className: "link xs", onClick: () => { setPref(app, 'insights', false); app.toast('Hidden. Turn it back on in Appearance.'); } }, "Hide")),
         h("div", { className: "lbl xs", style: { marginTop: 2 } }, "From your last 30 days"),
-        list.map((x) => { const [b, rest] = x.title.split('</b>'); return h("div", { key: x.k, className: "ins" },
+        shown.map((x) => { const [b, rest] = x.title.split('</b>'); return h("div", { key: x.k, className: "ins" },
             h("span", { className: "insi", style: { background: x.tone } },
                 h(Icon, { d: IC[x.icon] || I.spark, size: 16 })),
             h("div", { className: "f1" },
                 h("b", null, b),
                 rest,
-                x.text)); }));
+                x.text)); }),
+        list.length > 1 ? h("button", { className: "link xs", style: { marginTop: 6 }, "aria-expanded": more, onClick: () => setMore(!more) }, more ? 'Show less' : list.length - 1 + ' more pattern' + (list.length - 1 === 1 ? '' : 's')) : null);
 }
 export function NotSetUp({ items }) {
     const app = useApp();
@@ -92,6 +110,7 @@ export function NotSetUp({ items }) {
     return h("div", { className: "nsu" },
         h("div", { className: "f1" },
             h("div", { className: "sb sm" }, "Not set up yet"),
+            h("div", { className: "lbl xs" }, "Hidden on Today until they get data"),
             h("div", { className: "nsuc" }, items.map((t) => h("button", { key: t.k, onClick: () => app.nav(t.nav, t.navp || {}) }, t.title)))),
         h("button", { className: "chip s", onClick: () => app.openLog() },
             h(Icon, { d: I.plus, size: 14 }),

@@ -1,6 +1,6 @@
 import { h, Fragment, useState, useMemo } from '../react.js';
 import { favList, toggleFav, useApp, useRows, parseJSON } from '../store.js';
-import { Icon, I, MEALS, MEAL_IC, Chips, Stepper, SrcTag, Empty, NumField, TextField, Sheet, Segs, NumInput } from '../ui.js';
+import { Icon, I, FoodIcon, MEALS, MEAL_IC, Chips, Stepper, SrcTag, Empty, NumField, TextField, Sheet, Segs, NumInput } from '../ui.js';
 import * as C from '../calc.js';
 import { searchOFF, searchUSDA, toFoodRow, OnlineFood } from '../online.js';
 
@@ -42,9 +42,9 @@ export function Library() {
   return <div className="col gap12">
     <div style={{ position: 'relative' }}><input className="inp" aria-label="Search foods" placeholder="Search your library or online" value={q} onChange={(e: any) => { setQ(e.target.value); setOnline(null); }} onKeyDown={(e: any) => { if (e.key === 'Enter' && !shown.length) goOnline(); }} style={{ paddingLeft: 40 }} /><span style={{ position: 'absolute', left: 13, top: 13, color: 'var(--mut)' }}><Icon d={I.search} size={18} /></span></div>
     {!q ? <Chips items={[['prepared', 'Prepared'], ['ingredient', 'Ingredients'], ['recipe', 'Recipes'], ['fav', 'Favorites']]} value={tab} onPick={setTab} small={false} /> : null}
-    {usual.length ? <><div className="lbl">Usual for {meal.toLowerCase()}</div><div className="card list">{usual.map((f) => <button key={f.id} className="li" onClick={() => app.nav('add', { foodId: f.id, meal })}><Icon d={I.sync} size={16} /><span className="f1" style={{ fontWeight: 500 }}>{f.name}</span><span className="lbl sm">{atMeal[f.id]}× lately</span><Icon d={I.right} size={16} /></button>)}</div></> : null}
+    {usual.length ? <><div className="lbl">Usual for {meal.toLowerCase()}</div><div className="card list">{usual.map((f) => <button key={f.id} className="li" onClick={() => app.nav('add', { foodId: f.id, meal })}><FoodIcon name={f.name} food={f} size={34} /><span className="f1" style={{ fontWeight: 500 }}>{f.name}</span><span className="lbl sm">{atMeal[f.id]}× lately</span><Icon d={I.right} size={16} /></button>)}</div></> : null}
     <div className="lbl">Adding to {meal} · {C.fmtDate(app.date)}{q ? ' · Your library (shared)' : ''}</div>
-    {shown.length ? <div className="card list">{shown.map((f) => <div key={f.id} className="li" style={{ cursor: 'default' }}>
+    {shown.length ? <div className="card list">{shown.map((f) => <div key={f.id} className="li" style={{ cursor: 'default' }}><FoodIcon name={f.name} food={f} size={34} />
       <button className="row f1" style={{ border: 0, background: 'none', padding: 0, color: 'var(--ink)', font: 'inherit', textAlign: 'left', cursor: 'pointer', gap: 12 }} onClick={() => app.nav('add', { foodId: f.id, meal })}>
         <div className="f1"><div style={{ fontWeight: 500 }}>{f.name}</div><div className="row wrap" style={{ gap: 6, marginTop: 3 }}><span className="lbl sm">{C.fmtE(f.kcal, u)} {u.en} per {C.fmtX(f.ref_qty)} {f.ref_unit}</span>{f.fib == null || f.fib === '' ? <span className="tag" style={{ color: 'var(--amber)' }}>fiber unknown</span> : null}<SrcTag origin={f.origin === 'manual' ? '' : f.origin} /></div></div>
       </button>
@@ -167,7 +167,9 @@ export function FoodEditor() {
 export function Recipe() {
   const app = useApp(), u = app.units, foods = useRows('foods', app.profileId);
   const existing = (foods || []).find((f) => f.id === app.params.id);
-  const init = useMemo(() => existing ? { name: existing.name, ...parseJSON(existing.recipe_json, { items: [], cooked: null }) } : { name: '', items: [], cooked: null }, [existing && existing.id, !!foods]);
+  // v0.12: "Recipe" from selected Food log items arrives with params.items (grams); the cooked weight starts as their total.
+  const pre = app.params.items as any[] | undefined;
+  const init = useMemo(() => existing ? { name: existing.name, ...parseJSON(existing.recipe_json, { items: [], cooked: null }) } : { name: '', items: pre || [], cooked: pre ? pre.reduce((a: number, x: any) => a + Number(x.qty || 0), 0) || null : null }, [existing && existing.id, !!foods]);
   const [r, setR] = useState<any>(null);
   const [pick, setPick] = useState(false); const [q, setQ] = useState('');
   if (!foods) return null;
@@ -213,7 +215,7 @@ export function Recipe() {
     {existing ? <button className="btn2" style={{ color: 'var(--red)' }} onClick={async () => { if (!confirm('Delete recipe ' + existing.name + '?')) return; await app.remove('foods', existing); app.back(); }}><Icon d={I.trash} size={18} />Delete recipe</button> : null}
     <Sheet open={pick} onClose={() => setPick(false)} title="Add ingredient">
       <input className="inp" placeholder="Search" aria-label="Search ingredients" value={q} onChange={(e: any) => setQ(e.target.value)} />
-      <div className="col" style={{ marginTop: 8 }}>{cands.slice(0, 40).map((f) => <button key={f.id} className="li" onClick={() => { set({ items: cur.items.concat([{ food_id: f.id, qty: f.ref_qty, unit: f.ref_unit }]) }); setPick(false); setQ(''); }}><span className="f1">{f.name}</span><span className="lbl sm">{f.kind === 'ingredient' ? 'Ingredient' : 'Prepared'}</span></button>)}</div>
+      <div className="col" style={{ marginTop: 8 }}>{cands.slice(0, 40).map((f) => <button key={f.id} className="li" onClick={() => { set({ items: cur.items.concat([{ food_id: f.id, qty: f.ref_qty, unit: f.ref_unit }]) }); setPick(false); setQ(''); }}><FoodIcon name={f.name} food={f} size={30} /><span className="f1">{f.name}</span><span className="lbl sm">{f.kind === 'ingredient' ? 'Ingredient' : 'Prepared'}</span></button>)}</div>
       {!cands.length ? <div className="lbl sm" style={{ marginTop: 8 }}>No foods found. Create the ingredient first in the library.</div> : null}
       <button className="btn2" style={{ marginTop: 10, width: '100%' }} onClick={() => { setPick(false); app.nav('food', { kind: 'ingredient', name: q }); }}><Icon d={I.plus} size={18} />Create new ingredient</button>
     </Sheet>

@@ -67,12 +67,14 @@ export function Profile() {
   const gname = (GRADS.find((g) => g[0] === gradKey(p.accent || '')) || GRADS[0])[1];
   const mode = ({ light: 'Light', auto: 'Auto', dark: 'Dark' } as any)[p.theme || 'light'];
   const M = [['Protein', tg.p, 'var(--pro)'], ['Carbs', tg.c, 'var(--carb)'], ['Fat', tg.f, 'var(--fat)'], ['Fiber', tg.fib, 'var(--fib)']];
+  // v0.12: four groups; Help & tour and Sign out live in "More" instead of loose buttons.
   const G: [string, [string, string, string, string, string][]][] = [
-    ['Plan & goals', [['Targets & tips', I.target, '#F26B3A', tg.isDefault ? 'Defaults' : C.fmtE(tg.kcal, u) + ' ' + u.en, 'targets'], ['Calorie calculator', I.sigma, '#6C5CE7', goal, 'calc'], ['Meal plan', I.cal, '#0EA5B7', planN ? planN + ' items today' : 'Nothing planned today', 'plan']]],
+    ['Plan & goals', [['Targets & calculator', I.target, '#F26B3A', tg.isDefault ? 'Defaults' : C.fmtE(tg.kcal, u) + ' ' + u.en + ' · ' + goal.toLowerCase(), 'targets'], ['Meal plan', I.cal, '#0EA5B7', planN ? planN + ' items today' : 'Nothing planned today', 'plan']]],
     ['Devices & alerts', [['Watch & health', I.watch, '#DB2777', 'Steps · sleep · HR', 'health'], ['Reminders', I.bell, '#EAB308', remOn ? remOn + ' on' : 'Off', 'reminders']]],
-    ['Personalise', [['Appearance', I.spark, '#4F46E5', mode + ' · ' + gname, 'appearance'], ['Profile picture', I.camera, '#0D9488', '', 'avatar'], ['Units', I.ruler, '#16A34A', u.en + ' · ' + u.w + ' · ' + u.len, 'units']]],
-    ['Account & data', [['Privacy & backup', I.shield, '#2563EB', 'Export · PIN', 'privacy']]],
+    ['You', [['Appearance', I.spark, '#4F46E5', mode + ' · ' + gname, 'appearance'], ['Profile picture', I.camera, '#0D9488', '', 'avatar'], ['Units', I.ruler, '#16A34A', u.en + ' · ' + u.w + ' · ' + u.len, 'units']]],
+    ['More', [['Privacy, backup & data', I.shield, '#2563EB', 'Export · PIN', 'privacy'], ['Help & quick tour', I.info, '#64748B', '', '__tour'], ['Sign out', I.close, '#DC2626', '', '__out']]],
   ];
+  const goTo = (k: string) => k === '__tour' ? (app.nav('home'), setTimeout(() => window.dispatchEvent(new Event('chichay-tour')), 300)) : k === '__out' ? app.signOut() : app.nav(k);
   return <div className="col gap12">
     <div className="mehero"><span className="glare" />
       <div className="row" style={{ gap: 12, position: 'relative' }}><Avatar value={p.avatar} name={app.name} size={60} ring onClick={() => app.nav('avatar')} label="Change profile picture" />
@@ -89,9 +91,7 @@ export function Profile() {
         <div className="f1 metgm">{M.map(([l, v, c]: any) => <div key={l}><i style={{ background: c }} /><b className="num">{C.fmt0(v)}<small>g</small></b><span>{l}</span></div>)}</div></div>
       <div className="metgx"><span><Icon d={I.feet} size={14} />{C.fmt0(tg.steps)} steps</span><span><Icon d={I.drop} size={14} />{u.vol === 'ml' ? C.fmt1(tg.water_ml / 1000) + ' L' : C.fmt0(C.toVol(tg.water_ml, u)) + ' ' + u.vol}</span><span><Icon d={I.moon} size={14} />{C.fmtHm(tg.sleep_min).replace(' 00 m', '')} sleep</span></div>
     </button>
-    {G.map(([t, rows]) => <div key={t}><div className="megl">{t}</div><div className="card list megr">{rows.map(([l, ic, c, v, go]) => <button key={go} className="li" onClick={() => app.nav(go)}><span className="megi" style={{ background: c }}><Icon d={ic} size={17} /></span><span className="f1 sb">{l}</span>{v ? <span className="megv">{v}</span> : null}<Icon d={I.right} size={16} /></button>)}</div></div>)}
-    <button className="acts" onClick={() => { app.nav('home'); setTimeout(() => window.dispatchEvent(new Event('chichay-tour')), 300); }}><Icon d={I.spark} size={16} />Take the quick tour</button>
-    <button className="acts" style={{ color: 'var(--red)' }} onClick={app.signOut}><Icon d={I.close} size={16} />Sign out</button>
+    {G.map(([t, rows]) => <div key={t}><div className="megl">{t}</div><div className="card list megr">{rows.map(([l, ic, c, v, go]) => <button key={go} className="li" onClick={() => goTo(go)}><span className="megi" style={{ background: c }}><Icon d={ic} size={17} /></span><span className="f1 sb">{l}</span>{v ? <span className="megv">{v}</span> : null}<Icon d={I.right} size={16} /></button>)}</div></div>)}
     <div className="lbl xs" style={{ textAlign: 'center', lineHeight: 1.5 }}>Version {APP_VERSION} · For personal tracking and general wellness. Not for diagnosis or treatment.</div>
   </div>;
 }
@@ -113,7 +113,7 @@ export function Appearance() {
     </div>
     <div className="card col gap12" style={{ padding: 14 }}>
       <div className="row between"><div><div className="sb" style={{ fontSize: 14 }}>Calorie card face</div><div className="lbl sm">The arc smiles, frowns or wobbles with your day, judged against when you usually eat</div></div><Switch on={moodOn} label="Calorie card face" onToggle={() => setPref(app, 'mood', !moodOn)} /></div>
-      {([['nextup', 'Next up', 'Next meal, what’s left for it, and Log again'], ['insights', 'Worth knowing', 'Patterns from your last 30 days'], ['fiber', 'Fiber nudge', 'An afternoon tip when fiber is low']] as [string, string, string][]).map(([k, l, d]) => { const on = prefsOf(p)[k] !== false; return <div key={k} className="row between"><div><div className="sb" style={{ fontSize: 14 }}>{l} <span className="lbl xs">on Today</span></div><div className="lbl sm">{d}</div></div><Switch on={on} label={l} onToggle={() => setPref(app, k, !on)} /></div>; })}
+      {([['nextup', 'Next up', 'Next meal, what’s left for it, and Log again'], ['insights', 'Worth knowing', 'Patterns from your last 30 days'], ['fiber', 'Fiber tip', 'Inside Next up in the afternoon when fiber is low']] as [string, string, string][]).map(([k, l, d]) => { const on = prefsOf(p)[k] !== false; return <div key={k} className="row between"><div><div className="sb" style={{ fontSize: 14 }}>{l} <span className="lbl xs">on Today</span></div><div className="lbl sm">{d}</div></div><Switch on={on} label={l} onToggle={() => setPref(app, k, !on)} /></div>; })}
       <div><div className="sb" style={{ fontSize: 14, marginBottom: 8 }}>Calorie card</div><div className="chipsrow">{CARD_STYLES.map(([k, l]) => <button key={k} className={(p.cal_card || 'accent') === k ? 'on' : ''} aria-pressed={(p.cal_card || 'accent') === k} onClick={() => app.patchProfile({ cal_card: k })}>{l}</button>)}</div></div>
       <div><div className="sb" style={{ fontSize: 14, marginBottom: 8 }}>Calorie arc</div>
         {[['Classic & bright', ARCS.filter((a) => !ARC_BOLD.includes(a[0]))], ['Bold & dark', ARCS.filter((a) => ARC_BOLD.includes(a[0]))]].map(([gl, list]: any) => <div key={gl} className="accfam"><div className="lbl xs">{gl}</div><div className="arcrow" role="group" aria-label={'Calorie arc colour: ' + gl}>{list.map(([k, l, stops, solid]: any) => <button key={k} className={'arcsw' + ((p.cal_arc || 'glow') === k ? ' on' : '')} aria-pressed={(p.cal_arc || 'glow') === k} aria-label={l + ' arc'} title={l} onClick={() => app.patchProfile({ cal_arc: k })}><span style={{ background: stops ? 'linear-gradient(90deg,' + stops.join(',') + ')' : solid }} /><em>{l}</em></button>)}</div></div>)}</div>

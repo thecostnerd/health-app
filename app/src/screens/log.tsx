@@ -1,6 +1,6 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, favList } from '../store.js';
-import { Icon, I, MEALS, MEAL_IC, MEAL_COL, Sheet, Segs, NumField, TextField, NumInput } from '../ui.js';
+import { Icon, I, FoodIcon, MEALS, MEAL_IC, MEAL_COL, Sheet, Segs, NumField, TextField, NumInput } from '../ui.js';
 import { defaultMeal } from './food.js';
 import * as C from '../calc.js';
 
@@ -36,7 +36,7 @@ export function LogSheet({ open, meal: m0, onClose }: any) {
     <div className="ways">{WAYS.map(([t, sub, icon, grad, f]) => <button key={t} className="way" onClick={f} aria-label={t + ': ' + sub}><span className="wayi" style={{ background: grad }}><i /><Icon d={icon} size={24} /></span><b>{t}</b><span>{sub}</span></button>)}</div>
     <div className="seg2"><button className={tab === 'recent' ? 'on' : ''} aria-pressed={tab === 'recent'} onClick={() => setTab('recent')}>Recent</button><button className={tab === 'fav' ? 'on' : ''} aria-pressed={tab === 'fav'} onClick={() => setTab('fav')}>Favourites</button><button className="see" onClick={() => go('library', tab === 'fav' ? { tab: 'fav' } : {})}>See all</button></div>
     {tab === 'recent' ? (recents.length ? <div className="reclist">{recents.map((d) => <div key={d.id} className="rc">
-        <span className="rci" style={{ background: MEAL_COL[d.meal] + '1F', color: MEAL_COL[d.meal] }}><Icon d={MEAL_IC[d.meal] || I.apple} size={16} /></span>
+        <FoodIcon name={d.name} size={36} />
         <div className="f1"><div className="rcn">{d.name}</div><div className="rcs">{C.fmtX(d.qty)} {d.unit} · {C.fmtE(d.kcal, u)} {u.en}</div></div>
         <button className="rca" aria-label={'Add ' + d.name + ' again to ' + meal1} onClick={() => relog(d)}><Icon d={I.plus} size={18} /></button>
       </div>)}</div> : <div className="lbl sm recempty">Foods you log show up here for one-tap re-adding.</div>)

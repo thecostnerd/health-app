@@ -11,6 +11,10 @@ export interface App {
   nav: (screen: string, params?: any) => void; back: () => void; params: any; screen: string;
   save: (t: db.Table, row: any) => Promise<any>; patchProfile: (fields: any) => Promise<any>; remove: (t: db.Table, row: any) => Promise<any>; toast: (m: string) => void;
   signOut: () => void; openLog: (meal?: string) => void;
+  /** v0.12: extra buttons in the page header (e.g. Select), set by the page; cleared on navigation. */
+  setHead: (el: any) => void;
+  /** v0.12: toast with one action, e.g. Undo. */
+  toastAction: (msg: string, label: string, fn: () => void) => void;
 }
 
 export function useRows(table: db.Table, profileId: string) {
@@ -53,7 +57,7 @@ export { today };
 /** v0.11 per-profile preferences (one JSON column): mood (calorie card face), celebrate (badge moments), together (shared badges), insights, nextup, fiber. */
 export function prefsOf(p: any): any { return parseJSON(p && p.prefs, {}) || {}; }
 export function setPref(app: App, k: string, v: any) { return app.patchProfile({ prefs: JSON.stringify({ ...prefsOf(app.profile), [k]: v }) }); }
-export const APP_VERSION = '0.11.0';
+export const APP_VERSION = '0.12.0';
 
 /** Favourites are per profile (stored on the profile row) because the food library itself is shared. */
 export function favList(app: App, foods: any[] | null): string[] {

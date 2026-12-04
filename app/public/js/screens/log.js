@@ -1,6 +1,6 @@
 import { h, useState } from '../react.js';
 import { useApp, useRows, favList } from '../store.js';
-import { Icon, I, MEALS, MEAL_IC, MEAL_COL, Sheet, Segs, NumField, TextField, NumInput } from '../ui.js';
+import { Icon, I, FoodIcon, MEALS, MEAL_IC, MEAL_COL, Sheet, Segs, NumField, TextField, NumInput } from '../ui.js';
 import { defaultMeal } from './food.js';
 import * as C from '../calc.js';
 export function LogSheet({ open, meal: m0, onClose }) {
@@ -52,8 +52,7 @@ export function LogSheet({ open, meal: m0, onClose }) {
             h("button", { className: tab === 'fav' ? 'on' : '', "aria-pressed": tab === 'fav', onClick: () => setTab('fav') }, "Favourites"),
             h("button", { className: "see", onClick: () => go('library', tab === 'fav' ? { tab: 'fav' } : {}) }, "See all")),
         tab === 'recent' ? (recents.length ? h("div", { className: "reclist" }, recents.map((d) => h("div", { key: d.id, className: "rc" },
-            h("span", { className: "rci", style: { background: MEAL_COL[d.meal] + '1F', color: MEAL_COL[d.meal] } },
-                h(Icon, { d: MEAL_IC[d.meal] || I.apple, size: 16 })),
+            h(FoodIcon, { name: d.name, size: 36 }),
             h("div", { className: "f1" },
                 h("div", { className: "rcn" }, d.name),
                 h("div", { className: "rcs" },

@@ -1,15 +1,20 @@
 import { h, useState } from '../react.js';
-import { useApp, useRows, targetsOn, DEFAULT_TARGETS } from '../store.js';
+import { useApp, useRows, targetsOn, DEFAULT_TARGETS, prefsOf, setPref } from '../store.js';
+import { Switch } from '../ui.js';
 import { Icon, I, Chips, NumInput } from '../ui.js';
 import * as C from '../calc.js';
 export function useProfileMath() {
-    const app = useApp(), p = app.profile, weights = useRows('weights', app.profileId), targets = useRows('targets', app.profileId);
+    const app = useApp(), p = app.profile, weights = useRows('weights', app.profileId), targets = useRows('targets', app.profileId), meas = useRows('measures', app.profileId), diary = useRows('diary', app.profileId);
     const lastW = (weights || []).slice().sort((a, b) => a.date.localeCompare(b.date)).pop();
     const age = C.ageOn(p.dob, C.today());
     const missing = [!p.dob && 'date of birth', !p.sex && 'sex', !(Number(p.height_cm) > 0) && 'height', !lastW && 'a weigh-in'].filter(Boolean);
     const tg = targetsOn(targets, C.today());
-    const input = missing.length ? null : { kg: Number(lastW.kg), cm: Number(p.height_cm), age, sex: p.sex, activity: Number(p.activity) || 1.375, goalKg: tg.goal_kg, goal: p.goal || 'moderate' };
-    return { app, p, input, missing, tg, targets, lastW, ready: !!weights && !!targets };
+    const bfRow = (meas || []).filter((m) => !m.deleted && m.site === 'body_fat' && m.date >= C.addDays(C.today(), -60)).sort((a, b) => a.date.localeCompare(b.date)).pop();
+    const pr = prefsOf(p);
+    const base = missing.length ? null : { kg: Number(lastW.kg), cm: Number(p.height_cm), age, sex: p.sex, activity: Number(p.activity) || 1.375, goalKg: tg.goal_kg, goal: p.goal || 'moderate', bf: bfRow ? Number(bfRow.value) : null };
+    const learned = base && diary && weights ? C.learnedMaintenance(diary, weights, C.tdee(base)) : null;
+    const input = base ? { ...base, maint: pr.useLearned && learned ? learned.kcal : null } : null;
+    return { app, p, input, base, learned, missing, tg, targets, lastW, ready: !!weights && !!targets && !!meas && !!diary };
 }
 async function writeTargets(app, targets, cur, changes, src) {
     const t = C.today();
@@ -28,7 +33,7 @@ export function Targets() {
     const pl = input ? C.plan(input) : null, rec = pl ? C.recommend(pl, input.kg) : null;
     const ROWS = [
         ['kcal', 'Energy', 50, (v) => C.fmtE(v, u) + ' ' + u.en, 'var(--ink)', 'From the calculator: ' + (pl ? pl.label.toLowerCase() : '')],
-        ['p', 'Protein', 5, (v) => C.fmt0(v) + ' g', 'var(--pro)', '1.6 g per kg of body weight'], ['c', 'Carbs', 5, (v) => C.fmt0(v) + ' g', 'var(--carb)', 'Energy left after protein and fat'], ['f', 'Fat', 5, (v) => C.fmt0(v) + ' g', 'var(--fat)', '25% of energy'], ['fib', 'Fiber', 1, (v) => C.fmt0(v) + ' g', 'var(--fib)', '14 g per 1,000 kcal'],
+        ['p', 'Protein', 5, (v) => C.fmt0(v) + ' g', 'var(--pro)', input && C.proteinWeight(input.kg, input.cm) < input.kg ? '1.6 g per kg of a BMI-25 weight' : '1.6 g per kg of body weight'], ['c', 'Carbs', 5, (v) => C.fmt0(v) + ' g', 'var(--carb)', 'Energy left after protein and fat'], ['f', 'Fat', 5, (v) => C.fmt0(v) + ' g', 'var(--fat)', '25% of energy'], ['fib', 'Fiber', 1, (v) => C.fmt0(v) + ' g', 'var(--fib)', '14 g per 1,000 kcal'],
         ['steps', 'Steps', 500, (v) => C.fmt0(v), 'var(--acc)', 'General guidance for your goal'], ['water_ml', 'Water', 250, (v) => C.fmt0(C.toVol(v, u)) + ' ' + u.vol, 'var(--fib)', '35 ml per kg of body weight'], ['sleep_min', 'Sleep', 15, (v) => C.fmtHm(v), 'var(--fat)', 'Adults: 7–9 hours a night'],
     ];
     const set = (k, v, s) => writeTargets(app, targets, tg, { [k]: Math.max(0, v) }, { [k]: s });
@@ -110,7 +115,7 @@ export function Targets() {
         h("div", { className: "lbl sm", style: { lineHeight: 1.5 } }, "Step, water and sleep suggestions are general guidance, not medical advice."));
 }
 export function Calculator() {
-    const { app, p, input, missing, tg, targets, ready } = useProfileMath();
+    const { app, p, input, base, learned, missing, tg, targets, ready } = useProfileMath();
     const [info, setInfo] = useState(false);
     if (!ready)
         return null;
@@ -123,7 +128,13 @@ export function Calculator() {
             h("div", { className: "row", style: { gap: 8, marginTop: 10 } },
                 h("button", { className: "btn2 f1", onClick: () => app.nav('profileEdit') }, "Edit profile"),
                 missing.includes('a weigh-in') ? h("button", { className: "btn2 f1", onClick: () => app.nav('weight', { add: 1, keep: 1 }) }, "Add weigh-in") : null));
-    const td = C.tdee(input), pl = C.plan(input);
+    const pl = C.plan(input), td = pl.maint, pr = prefsOf(p), formula = C.tdee(base);
+    const switchLearned = async (on) => { await setPref(app, 'useLearned', on); if (on && learned) {
+        const r = C.recommend(C.plan({ ...base, maint: learned.kcal }), base.kg);
+        await writeTargets(app, targets, tg, { kcal: r.kcal, p: r.p, c: r.c, f: r.f, fib: r.fib }, { kcal: 'rec', p: 'rec', c: 'rec', f: 'rec', fib: 'rec' });
+        app.toast('Target now uses your learned maintenance · previous kept in history');
+    } };
+    const addAct = !!pr.addActive;
     const setP = (k, v) => app.patchProfile({ [k]: v });
     const apply = async () => { const r = C.recommend(pl, input.kg); await writeTargets(app, targets, tg, { kcal: r.kcal, p: r.p, c: r.c, f: r.f, fib: r.fib }, { kcal: 'rec', p: 'rec', c: 'rec', f: 'rec', fib: 'rec' }); app.toast('Energy and macro targets updated · previous kept in history'); app.nav('targets', { keep: 1 }); };
     return h("div", { className: "col gap12" },
@@ -140,9 +151,47 @@ export function Calculator() {
             (C.ACTIVITY.find((a) => a.v === input.activity) || C.ACTIVITY[1]).d,
             " \u00B7 \u00D7",
             input.activity),
-        h("div", { className: "grid3" }, [['BMI', C.fmt1(C.bmi(input.kg, input.cm))], ['BMR (' + u.en + ')', C.fmtE(C.bmr(input.kg, input.cm, input.age, input.sex), u)], ['Maintenance', C.fmtE(td, u)]].map(([l, v]) => h("div", { key: l, className: "card", style: { padding: 12 } },
+        h("div", { className: "grid3" }, [['BMI', C.fmt1(C.bmi(input.kg, input.cm))], [pl.method === 'katch' ? 'BMR · lean mass' : 'BMR (' + u.en + ')', C.fmtE(C.bmrBest(input).v, u)], [pl.method === 'learned' ? 'Maintenance · learned' : 'Maintenance', C.fmtE(td, u)]].map(([l, v]) => h("div", { key: l, className: "card", style: { padding: 12 } },
             h("div", { className: "lbl sm" }, l),
             h("div", { className: "num b", style: { fontSize: 19, marginTop: 4 } }, v)))),
+        learned ? h("div", { className: 'card col gap8 learned' + (pl.method === 'learned' ? ' on' : '') },
+            h("div", { className: "row", style: { gap: 10 } },
+                h("span", { className: "av", style: { background: 'var(--accSoft)', color: 'var(--acc)' } },
+                    h(Icon, { d: I.bolt })),
+                h("div", { className: "f1" },
+                    h("div", { className: "sb" },
+                        "Learned from your log: ",
+                        C.fmtE(learned.kcal, u),
+                        " ",
+                        u.en),
+                    h("div", { className: "lbl xs" },
+                        "You ate about ",
+                        C.fmtE(learned.intake, u),
+                        " ",
+                        u.en,
+                        " a day on ",
+                        learned.days,
+                        " logged days, and your weight trend moved ",
+                        (learned.weeklyKg >= 0 ? '+' : '−') + Math.abs(C.toW(learned.weeklyKg, u)).toFixed(2),
+                        " ",
+                        u.w,
+                        "/week (",
+                        learned.weighins,
+                        " weigh-ins). The formula says ",
+                        C.fmtE(formula, u),
+                        "."))),
+            pl.method === 'learned' ? h("div", { className: "row between" },
+                h("span", { className: "lbl sm" }, "Your targets use this now"),
+                h("button", { className: "chip s", onClick: () => switchLearned(false) }, "Use the formula"))
+                : h("button", { className: "btn2", onClick: () => switchLearned(true) }, "Switch my target to learned maintenance")) : h("div", { className: "lbl xs", style: { lineHeight: 1.5 } }, "After 3 weeks of logging most days with a few weigh-ins, Chichay learns your real maintenance from what you ate and how your weight moved."),
+        h("div", { className: "card row between", style: { gap: 10 } },
+            h("div", { className: "f1" },
+                h("div", { className: "sb sm" }, "Add exercise to my daily budget"),
+                h("div", { className: "lbl xs" }, addAct ? 'Active energy from your watch is added to each day’s budget. Activity is set to Sedentary so it isn’t counted twice.' : 'Off: the activity level above already includes your usual exercise, so watch calories are shown but not added.')),
+            h(Switch, { on: addAct, label: "Add exercise to my daily budget", onToggle: async () => { await setPref(app, 'addActive', !addAct); if (!addAct && input.activity !== 1.2) {
+                    await setP('activity', 1.2);
+                    app.toast('Activity set to Sedentary; exercise is now added each day');
+                } } })),
         h("div", { className: "lbl" }, "Goal"),
         h("div", { className: "col", style: { gap: 6 } }, C.GOALS.map((g) => {
             const x = C.plan({ ...input, goal: g.id }), on = pl.goal === g.id;
@@ -150,7 +199,7 @@ export function Calculator() {
                 h("div", { className: "f1" },
                     h("div", { style: { fontWeight: 500 } }, g.l),
                     h("div", { className: "lbl sm num" },
-                        (x.weeklyKg > 0 ? '+' : x.weeklyKg < 0 ? '−' : '±') + Math.abs(C.toW(x.weeklyKg, u)).toFixed(2),
+                        (x.weeklyKg > 0.004 ? '+' : x.weeklyKg < -0.004 ? '−' : '±') + Math.abs(C.toW(x.weeklyKg, u)).toFixed(2),
                         " ",
                         u.w,
                         " / week")),
@@ -169,13 +218,13 @@ export function Calculator() {
                 h("div", null,
                     h("div", { className: "lbl sm" }, "Estimated change"),
                     h("div", { className: "num sb" },
-                        (pl.weeklyKg > 0 ? '+' : pl.weeklyKg < 0 ? '−' : '±') + Math.abs(C.toW(pl.weeklyKg, u)).toFixed(2),
+                        (pl.weeklyKg > 0.004 ? '+' : pl.weeklyKg < -0.004 ? '−' : '±') + Math.abs(C.toW(pl.weeklyKg, u)).toFixed(2),
                         " ",
                         u.w,
                         " / week")),
                 h("div", null,
                     h("div", { className: "lbl sm" }, "Time to goal"),
-                    h("div", { className: "num sb" }, !tg.goal_kg ? 'Set a goal weight' : pl.goal === 'maintain' ? 'Holds weight' : pl.towardGoal ? '~' + pl.weeks + ' weeks' : 'Moves away from goal'))),
+                    h("div", { className: "num sb" }, !tg.goal_kg ? 'Set a goal weight' : pl.goal === 'maintain' ? 'Holds weight' : pl.towardGoal ? (pl.weeksHi && pl.weeksHi > (pl.weeks || 0) ? pl.weeks + '–' + pl.weeksHi + ' weeks' : '~' + pl.weeks + ' weeks') : 'Moves away from goal'))),
             h("div", { style: { display: 'flex', height: 10, borderRadius: 5, overflow: 'hidden', gap: 2, marginTop: 12 }, role: "img", "aria-label": "Macro split" },
                 h("span", { style: { flex: pl.protein * 4, background: 'var(--pro)' } }),
                 h("span", { style: { flex: pl.carbs * 4, background: 'var(--carb)' } }),
@@ -204,7 +253,7 @@ export function Calculator() {
         h("button", { className: "btn2", onClick: () => setInfo(!info), "aria-expanded": info },
             h(Icon, { d: I.info, size: 18 }),
             "How this is calculated"),
-        info ? h("div", { className: "card lbl sm", style: { lineHeight: 1.5 } }, "Mifflin-St Jeor BMR \u00D7 activity factor. About 7,700 kcal per kg of body weight. Never below 1,500 kcal (men) or 1,200 kcal (women), and never more than 1% of body weight lost a week. Protein 1.6 g per kg; fat 25% of energy; carbs the rest. Estimates only \u2014 bodies vary. For general wellness, not medical advice; talk to a doctor before large changes.") : null);
+        info ? h("div", { className: "card lbl sm", style: { lineHeight: 1.5 } }, "BMR: Mifflin-St Jeor, or Katch-McArdle (from lean mass) when you have a body-fat reading from the last 60 days, which is closer for people with more or less muscle than average. Maintenance = BMR \u00D7 activity factor, or \u2014 if you switch to it \u2014 your learned maintenance: average intake over the last 4 weeks minus your weight trend \u00D7 7,700 kcal per kg. Never below 1,500 kcal (men) or 1,200 kcal (women), and never more than 1% of body weight lost a week. Time to goal is a range because the body burns a little less as weight drops. Protein 1.6 g per kg (of a BMI-25 weight if you're above it); fat 25% of energy; carbs the rest. Estimates only, not medical advice.") : null);
 }
 const TG_UNIT = {
     kcal: [(v, u) => Math.round(C.toEnergy(v, u)), (v, u) => C.fromEnergy(v, u), (u) => u.en],

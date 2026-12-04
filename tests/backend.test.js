@@ -535,3 +535,40 @@ test('v0.11: smart meal reminders are skipped when that meal is already logged',
   const items = JSON.parse(JSON.stringify(g.ctx.pushDue_(new Date('2026-12-02T12:00:20Z')))).items;   // 20:00 Manila
   assert.deepEqual(items.map((i) => i.payload.body), ['Dinner isn’t logged yet · 20:00']);
 });
+test('v0.12: reminders for someone else: stored as theirs, only the sender can change them, recipient can opt out', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'Chichay', pin: '1111' });
+  const b = g.call({ action: 'createProfile', setupCode: code, name: 'Gina', pin: '2222' });
+  const c = g.call({ action: 'createProfile', setupCode: code, name: 'Third', pin: '3333' });
+  const rem = { id: 'r-for-gina-0001', title: 'Vitamins', category: 'supplements', time: '08:00', days: '1111111', start: '', end: '', enabled: true, updated_at: now() };
+  assert.ok(g.call({ action: 'remindSave', token: a.token, to: b.profileId, reminder: rem }).ok);
+  const got = g.call({ action: 'pull', token: b.token }).rows.reminders;
+  assert.equal(got.length, 1); assert.equal(got[0].by, a.profileId);
+  const list = g.call({ action: 'remindList', token: a.token });
+  assert.deepEqual(list.sent.map((r) => r.id), ['r-for-gina-0001']); assert.deepEqual(list.people.map((p) => p.name).sort(), ['Gina', 'Third']);
+  // someone else can't take it over, and nobody can send to themselves
+  assert.equal(g.call({ action: 'remindSave', token: c.token, to: b.profileId, reminder: { ...rem, title: 'x', updated_at: now() } }).error, 'forbidden');
+  assert.equal(g.call({ action: 'remindSave', token: a.token, to: a.profileId, reminder: rem }).error, 'no_profile');
+  // push text names the sender
+  g.props.VAPID_PUBLIC = 'BPUB'; g.props.PUSH_SECRET = 's3cret-s3cret-s3cret';
+  g.call({ action: 'pushSubscribe', token: b.token, sub: { endpoint: 'https://web.push.apple.com/g', keys: { p256dh: 'P', auth: 'A' } } });
+  g.props.PUSH_LAST = '2026-12-02T23:58:00Z';
+  let items = JSON.parse(JSON.stringify(g.ctx.pushDue_(new Date('2026-12-03T00:00:20Z')))).items;   // 08:00 Manila
+  assert.deepEqual(items.map((i) => i.payload.body), ['Chichay reminds you · Supplements · 08:00']);
+  // recipient turns off reminders from others: nothing sent, and new ones are refused
+  const me = g.call({ action: 'pull', token: b.token }).rows.profiles.find((p) => p.id === b.profileId);
+  g.call({ action: 'push', token: b.token, changes: { profiles: [{ ...me, prefs: JSON.stringify({ fromOthers: false }), updated_at: now() }] } });
+  g.props.PUSH_LAST = '2026-12-03T23:58:00Z';
+  items = JSON.parse(JSON.stringify(g.ctx.pushDue_(new Date('2026-12-04T00:00:20Z')))).items;
+  assert.equal(items.length, 0);
+  assert.equal(g.call({ action: 'remindSave', token: a.token, to: b.profileId, reminder: { ...rem, id: 'r-for-gina-0002', updated_at: now() } }).error, 'not_allowed');
+  // the sender can still delete it
+  assert.ok(g.call({ action: 'remindSave', token: a.token, to: b.profileId, reminder: { ...rem, deleted: true, updated_at: now() } }).ok);
+  assert.equal(g.call({ action: 'remindList', token: a.token }).sent.length, 0);
+});
+test('v0.12: foods keep a chosen icon', () => {
+  const { g, code } = fresh();
+  const a = g.call({ action: 'createProfile', setupCode: code, name: 'A', pin: '1111' });
+  g.call({ action: 'push', token: a.token, changes: { foods: [{ id: 'f-adobo-0001', name: 'Adobo', kind: 'prepared', ref_qty: 100, ref_unit: 'g', kcal: 200, icon: 'chicken', updated_at: now() }] } });
+  assert.equal(g.call({ action: 'pull', token: a.token }).rows.foods[0].icon, 'chicken');
+});

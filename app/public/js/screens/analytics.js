@@ -13,6 +13,12 @@ export function Analytics() {
     const app = useApp(), u = app.units, pid = app.profileId;
     const diary = useRows('diary', pid), targets = useRows('targets', pid), water = useRows('water', pid), weights = useRows('weights', pid), steps = useRows('activity_daily', pid), sleep = useRows('sleep_daily', pid), measures = useRows('measures', pid);
     const [recap, setRecap] = useState(false);
+    const holdUsed = (() => { try {
+        return !!localStorage.getItem('chichay:holdUsed');
+    }
+    catch (e) {
+        return false;
+    } })();
     const [tab, setTab] = useState('nutrition');
     const [macro, setMacro] = useState('kcal');
     const [bm, setBm] = useState('');
@@ -31,7 +37,7 @@ export function Analytics() {
         const tgAvg = avg(days.map((d) => targetsOn(targets, d)[macro])) || 0;
         title = 'Average daily ' + M[macro][0].toLowerCase();
         const within = logged.filter((x) => Math.abs(x.t.kcal - targetsOn(targets, x.d).kcal) <= 0.1 * targetsOn(targets, x.d).kcal).length;
-        tiles = [['Average ' + M[macro][0].toLowerCase(), logged.length ? C.fmt0(conv(avg(logged.map((x) => x.t[macro])))) + ' ' + M[macro][1] : '—'], ['Days logged', logged.length + ' of ' + days.length], ['Days within ±10% of energy budget', logged.length ? Math.round((within / logged.length) * 100) + '%' : '—'], ['Average protein', logged.length ? C.fmt0(avg(logged.map((x) => x.t.p))) + ' g' : '—']];
+        tiles = [['Average ' + M[macro][0].toLowerCase(), logged.length ? C.fmt0(conv(avg(logged.map((x) => x.t[macro])))) + ' ' + M[macro][1] : '—'], ['Days logged', logged.length + ' of ' + days.length], ['Days within ±10% of energy budget', logged.length ? Math.round((within / logged.length) * 100) + '%' : '—'], macro === 'p' ? ['Average energy', logged.length ? C.fmtE(avg(logged.map((x) => x.t.kcal)), u) + ' ' + u.en : '—'] : ['Average protein', logged.length ? C.fmt0(avg(logged.map((x) => x.t.p))) + ' g' : '—']];
         chart = h("div", null,
             h(Chips, { items: Object.keys(M).map((k) => [k, M[k][0]]), value: macro, onPick: setMacro }),
             h("div", { style: { marginTop: 12 } },
@@ -132,7 +138,7 @@ export function Analytics() {
     const sg = (v) => (v > 0 ? '+' : '−');
     const MET = [
         ['nutrition', 'Food', I.flame, (() => { const a = avgD(kOf); return a != null ? C.fmtE(a, u) : '—'; })(), 'avg ' + u.en, 'linear-gradient(150deg,#FDBA74,#F26B3A)', kOf],
-        ['steps', 'Steps', I.feet, (() => { const a = avgD(sOf); return a != null ? C.fmt0(a) : '—'; })(), 'avg / day', 'linear-gradient(150deg,#7FA6F7,#4C7CE8)', sOf],
+        ['steps', 'Steps', I.feet, (() => { const a = avgD(sOf); return a != null ? C.fmt0(a) : '—'; })(), 'avg / day', 'linear-gradient(150deg,#FDBA74,#EC4899)', sOf],
         ['sleep', 'Sleep', I.moon, (() => { const a = avgD(slOf); return a != null ? C.fmtHm(a) : '—'; })(), 'avg / night', 'linear-gradient(150deg,#5B52D6,#2E2A86)', slOf],
         ['body', 'Weight', I.scale, (() => { const c = chg(wOf); return c != null ? sg(c) + C.fmt1(Math.abs(C.toW(c, u))) : '—'; })(), u.w + ' in period', 'linear-gradient(150deg,#4AD29E,#1FA97A)', wOf],
         ['water', 'Water', I.drop, (() => { const a = avgD(waOf); return a != null ? (u.vol === 'ml' ? C.fmt1(a / 1000) + ' L' : C.fmt0(C.toVol(a, u))) : '—'; })(), u.vol === 'ml' ? 'avg / day' : u.vol + ' / day', 'linear-gradient(150deg,#3ED0E2,#0EA5B7)', waOf],
@@ -143,15 +149,10 @@ export function Analytics() {
     const SC = ['#F26B3A', '#4C7CE8', '#1FA97A', '#7C3AED'];
     return h("div", { className: "col gap12" },
         h(ProgressTabs, null),
-        h("button", { className: "recapbtn", onClick: () => setRecap(true) },
-            h(Icon, { d: I.cal, size: 18 }),
-            h("span", { className: "f1" },
-                h("b", null, "Last week\u2019s recap"),
-                h("span", null,
-                    C.fmtDate(C.addDays(weekStart(C.today()), -7)),
-                    " \u2013 ",
-                    C.fmtDate(C.addDays(weekStart(C.today()), -1)))),
-            h(Icon, { d: I.right, size: 16 })),
+        h("div", { className: "row", style: { justifyContent: 'flex-end', marginBottom: -4 } },
+            h("button", { className: "recapchip", onClick: () => setRecap(true), "aria-label": 'Last week’s recap, ' + C.fmtDate(C.addDays(weekStart(C.today()), -7)) + ' to ' + C.fmtDate(C.addDays(weekStart(C.today()), -1)) },
+                h(Icon, { d: I.cal, size: 14 }),
+                "Last week\u2019s recap")),
         h(WeeklyRecap, { open: recap, onClose: () => setRecap(false), start: C.addDays(weekStart(C.today()), -7) }),
         h(RangeBar, { r: r, options: ['7d', '14d', '30d', '90d', '6m', '1y'] }),
         h("div", { className: "metg", role: "tablist", "aria-label": "Metric" }, MET.map(([k, l, ic, v, sub, bg, f]) => h("button", { key: k, role: "tab", "aria-selected": tab === k, className: 'met' + (tab === k ? ' on' : ''), style: { background: bg }, onClick: () => setTab(k) },
@@ -169,10 +170,10 @@ export function Analytics() {
             h("div", { className: "lbl sm row", style: { gap: 6 } },
                 h(Icon, { d: I.bolt, size: 13 }),
                 tab === 'waist' ? 'Hold the line to read any reading · one dot per weigh-in' : tab === 'body' ? 'Hold the line to read a weigh-in · one dot per weigh-in, line = 7-weigh-in trend' : h(Fragment, null,
-                    "Hold a bar to read it \u00B7 ",
+                    holdUsed ? '' : 'Hold a bar to read it · ',
                     ({ day: 'daily', week: 'weekly averages', month: 'monthly averages' })[r.group !== 'auto' ? r.group : days.length <= 31 ? 'day' : days.length <= 120 ? 'week' : 'month'],
                     " \u00B7 empty days are left out of averages"))),
-        h("div", { className: "stg" }, tiles.map(([l, v], i) => h("div", { key: l, className: "st", style: { '--sc': SC[i % 4] } },
+        h("div", { className: "stg" }, tiles.map(([l, v], i) => h("div", { key: tab + i, className: "st", style: { '--sc': SC[i % 4] } },
             h("i", null),
             h("span", null, l),
             h("b", { className: "num" }, v)))),

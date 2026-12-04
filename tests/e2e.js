@@ -43,7 +43,7 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
   await page.waitForSelector('.huge:has-text("78.5")');
   log('weight 78.5 kg recorded'); if (process.env.TRACE) { await page.waitForTimeout(3000); console.log('   sync state:', await page.getAttribute('header button[title]', 'title')); }
 
-  await page.click('nav >> text=Log'); await page.click('main button:has-text("Add food")'); await page.click('.sheet button.sbar'); await page.click('button:has-text("New food")');
+  await page.click('nav >> text=Log'); await page.click('button[aria-label="Log food or a measurement"]'); await page.click('.sheet button.sbar'); await page.click('button:has-text("New food")');
   await page.fill('#food-name', 'Low-calorie beef patty'); await page.fill('#food-ref', '150'); await page.fill('#food-kcal', '215'); await page.fill('#food-p', '30'); await page.fill('#food-c', '0'); await page.fill('#food-f', '10.5');
   await page.locator('label:has-text("1 piece =") input').fill('150');
   await page.click('button:has-text("Save food")');
@@ -61,7 +61,7 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
   await page.screenshot({ path: shots + '/03-diary.png' });
 
   // Recipe from ingredients with cooked-weight denominator
-  await page.click('main button:has-text("Add food")'); await page.click('.sheet button.sbar'); await page.click('button.chip:has-text("Ingredients")');
+  await page.click('button[aria-label="Log food or a measurement"]'); await page.click('.sheet button.sbar'); await page.click('button.chip:has-text("Ingredients")');
   for (const [n, k, p, c, f, fib, tbsp] of [['Chicken breast raw', 120, 22.5, 0, 2.6, 0, ''], ['Cooking oil', 884, 0, 0, 100, 0, '13.6']]) {
     await page.click('button:has-text("New food")'); await page.fill('#food-name', n); await page.fill('#food-ref', '100'); await page.fill('#food-kcal', String(k)); await page.fill('#food-p', String(p)); await page.fill('#food-c', String(c)); await page.fill('#food-f', String(f)); await page.fill('#food-fib', String(fib));
     if (tbsp) await page.locator('label:has-text("1 tbsp =") input').fill(tbsp);
@@ -82,7 +82,7 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
   log('recipe: 3,000 g chicken + 2 tbsp oil (27.2 g), 2,250 g cooked → ' + expect100 + ' kcal per 100 g, saved to library');
 
   // Targets: recommendations
-  await page.click('nav >> text=Me'); await page.click('main button:has-text("Targets & tips")');
+  await page.click('nav >> text=Me'); await page.click('main button:has-text("Targets & calculator")');
   await page.waitForSelector('text=Recommendations are based on');
   await page.screenshot({ path: shots + '/05-targets.png', fullPage: true });
   await page.click('button:has-text("Use all recommended")');
@@ -128,7 +128,7 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
   const b = await newUser(browser, 'Sam', '5678');
   await b.page.click('nav >> text=Trends'); await b.page.click('.metg button:has-text("Weight")'); await b.page.click('main button:has-text("Weight details")'); await b.page.waitForSelector('text=No weigh-ins yet.');
   await b.page.click('nav >> text=Log'); const sd = await b.page.textContent('main'); assert.ok(!/beef patty/.test(sd));
-  await b.page.click('main button:has-text("Add food")'); await b.page.click('.sheet button.sbar');
+  await b.page.click('button[aria-label="Log food or a measurement"]'); await b.page.click('.sheet button.sbar');
   await b.page.waitForSelector('text=Low-calorie beef patty');                   // the food library is shared
   await b.page.click('button.chip:has-text("Favorites")'); await b.page.waitForSelector('text=No favorites yet');   // favourites are not
   log('second profile Sam: sees the shared food library, but none of Alex\'s weight, diary or favourites');
@@ -205,7 +205,7 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
   log('gradient avatar style, dark mode and Lagoon theme applied');
 
   // Wrong PIN path
-  await page.click('nav >> text=Me'); await page.click('button:has-text("Sign out")'); await page.click('button.li:has-text("Alex")'); await page.fill('#pin', '0000'); await page.click('button:has-text("Sign in")');
+  await page.click('nav >> text=Me'); await page.click('.megr button:has-text("Sign out")'); await page.click('button.li:has-text("Alex")'); await page.fill('#pin', '0000'); await page.click('button:has-text("Sign in")');
   await page.waitForSelector('text=Wrong PIN.'); await page.fill('#pin', '1234'); await page.click('button:has-text("Sign in")'); await page.waitForSelector('h1:has-text("Hi,")');
   log('sign out, wrong PIN refused, right PIN signs back in');
 
@@ -277,7 +277,7 @@ const synced = async (page) => { await page.waitForFunction(() => { const i = wi
   await synced(gi.page); sh = await sheets();
   assert.equal(sh.activity_daily.filter((r) => r[col('activity_daily', 'profile_id')] === gid).length, 30);
   assert.equal(sh.sleep_daily.filter((r) => r[col('sleep_daily', 'profile_id')] === gid).length, 1);
-  await gi.page.click('button:has-text("Open Health Connect settings")');
+  await gi.page.click('.li:has-text("Garmin")'); await gi.page.click('.sheet button:has-text("Open Health Connect settings")');
   assert.ok((await gi.page.evaluate(() => window.__hcCalls)).some((c) => c[0] === 'settings'));
   log('second sync adds no duplicate days; "Open Health Connect settings" calls the plugin');
   // Gina's watch data is private to Gina

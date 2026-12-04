@@ -15,6 +15,12 @@ tools/        ← build script, local dev server, Apps Script mock
 
 ---
 
+## Updating to v0.12.0
+1. **Backend (required, with `setup`):** paste the new `backend/Code.gs` into Apps Script and save. Choose **`setup`** and click **Run** once: it adds two columns (`foods.icon`, `reminders.by`), keeping your data. Then **Deploy → Manage deployments → Edit → Version: New version → Deploy** (same `/exec` link).
+   - Until `setup` has run, chosen food icons and reminders stay on the phone (sync shows them waiting) instead of landing in the wrong columns. Reminders for someone else need the new backend: they're sent straight to it.
+2. **Web app:** upload the new `app/public` and commit. **Installed apps:** commit the whole project (the Android release shows 0.12.0).
+3. Saved app colours that were removed as near-duplicates switch to the closest remaining colour automatically.
+
 ## Updating to v0.11.0
 1. **Backend (required, with `setup`):** paste the new `backend/Code.gs` into Apps Script and save. Choose **`setup`** and click **Run** once: it adds the new `badges` tab and new columns (`profiles.prefs`, `reminders.meal` and `reminders.smart`, `stress_daily.still_hr`), keeping all your data in the right columns. Then **Deploy → Manage deployments → Edit → Version: New version → Deploy**.
    - Until `setup` has run, the Sheet refuses changes to the tabs that gained columns (sync shows them as waiting, with "run_setup"), instead of writing values into the wrong columns. Nothing is lost: they upload after `setup`.
@@ -276,6 +282,7 @@ Then go to **Automation → + → App → Health (or any app you open daily) →
 - A profile photo is stored in one Sheet cell, so it's kept small on purpose. It's visible to anyone who can open your Sheet, which is only you.
 
 ## Tests (run in this build)
+- **v0.12:** `node --test --experimental-strip-types tests/v012.test.ts`: 5 pass (Katch-McArdle vs Mifflin-St Jeor, BMI-25 protein weight, time-to-goal range and learned maintenance in the plan, learned maintenance maths and its data minimums, food icon choice). `node tests/e2e-v012.js`: 8 steps pass (Food log select + copy, Foods page + icon saved to the Sheet, multi-day planning with macros and Week view + Clear with Undo, a reminder for another profile, the Trends tile fix, Me groups + Watch & health layout, calculator learned maintenance). `tests/backend.test.js` 37 (adds reminders for others incl. opt-out and push text, foods.icon). `calc.test.ts` 17 (protein now from a BMI-25 weight). `e2e.js` 25, `e2e-v010.js` 21 (59 app colours), `e2e-v011.js` 10 updated for the new layout and pass.
 - **v0.11:** `node --test --experimental-strip-types tests/v011.test.ts`: 10 pass (moods by time of day, learned usual pace incl. late eaters, finished-day moods; 50 badges / 145 levels, streaks, Kain Na!, Sakto!, Balik-Loob, Suwerte, Noche Buena, nothing rewards eating less, never taken away, goal levels both directions, steps/water/explorer; Next up shares, frequent foods; insights and weekly recap)
 - **v0.11:** `node tests/e2e-v011.js`: 10 steps pass (first-open badges summary, calorie card face, Next up and Not set up yet, badges screen + Sheet rows, Food log Same as yesterday, weekly recap, smart Dinner reminder saved with its usual time, face off in Appearance, drag that follows the finger)
 - **v0.11:** `tests/scores.test.ts` 14 (adds sleep efficiency, REM 18–27 %, calm awake heart rate, cycling/recovery as activity, single-reading blocks left out); `tests/backend.test.js` 35 (adds badges tab, setup guard, together counts, smart reminders); `tests/notify.test.mjs` adds smart Android alarms. `e2e.js` (25) and `e2e-v010.js` (21) still pass.

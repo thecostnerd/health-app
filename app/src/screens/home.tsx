@@ -7,7 +7,7 @@ import * as C from '../calc.js';
 import { scoreAll } from '../sleepscore.js';
 import { stressBand } from '../stress.js';
 import { planDay } from './plan.js';
-import { NextUp, FiberNudge, WorthKnowing, NotSetUp, BadgeBanner, RecapAuto } from './today2.js';
+import { NextUp, WorthKnowing, NotSetUp, BadgeBanner, RecapAuto } from './today2.js';
 
 const Art = ({ name, cls = '' }: any) => <span className={'artw ' + cls} aria-hidden="true" dangerouslySetInnerHTML={{ __html: artHtml(name) }} />;
 
@@ -115,6 +115,9 @@ export const STREAK_TXT: Record<string, string> = { fire: 'On fire', going: 'Kee
 /** Calories card: glossy gradient (follows the app colour by default), sinigang bowl illustration, smile arc. */
 export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, plan = null, streak = null, diary = null, date = '', preview = null }: any) {
   const app = useApp(), u = app.units, p = app.profile;
+  // v0.12: watch calories are only added to the budget when you turned that on (activity is then Sedentary).
+  const addOn = !!prefsOf(p).addActive && burned != null && burned > 0;
+  if (addOn) tg = { ...tg, kcal: tg.kcal + Math.round(burned) };
   const left = tg.kcal - tot.kcal, used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
   // v0.11 moods: today = judged against your usual pace at this time; past days = how the day ended. Off in Appearance.
   const moodOn = prefsOf(p).mood !== false, [, tick] = useState(0), day = date || C.today(), isToday = day === C.today();
@@ -134,7 +137,7 @@ export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, 
     <div className={'arcw' + (mood ? ' moodw m-' + mood.key : '')}>{mood ? <MoodArc pct={used * 100} mood={mood} plan={hasPlan ? (plan.planned / tg.kcal) * 100 : null} arcKey={p.cal_arc || 'glow'} track={light ? '#FFFFFF' : 'rgba(255,255,255,.25)'} /> : <SmileArc pct={used * 100} plan={hasPlan ? (plan.planned / tg.kcal) * 100 : null} arcKey={p.cal_arc || 'glow'} track={light ? '#FFFFFF' : 'rgba(255,255,255,.25)'} />}<div className="arcends"><span>0</span><span className="num">{C.fmtE(tg.kcal, u)}</span></div></div>
     {mood && mood.tip && !compact ? <div className="moodtip">{mood.tip}</div> : null}
     {hasPlan ? <div className="calplan" onClick={(e: any) => { e.stopPropagation(); app.nav('plan'); }}><span className="cpdot" /><b>Plan {C.fmtE(plan.planned, u)}</b><span>{plan.done} of {plan.items.length} eaten</span>{plan.extra ? <span className="cpx">+{C.fmtE(plan.extra, u)} extra</span> : null}<Icon d={I.right} size={14} /></div> : null}
-    <div className={'cstats' + (hasPlan ? ' c4' : '')}><div><b className="num">{C.fmtE(tg.kcal, u)}</b><span>budget</span></div>{hasPlan ? <div><b className="num">{C.fmtE(plan.planned, u)}</b><span>planned</span></div> : null}<div><b className="num">{burned != null ? '+' + C.fmtE(burned, u) : '—'}</b><span>active</span></div><div><b className="num">{tot.kcal ? '−' + C.fmtE(tot.kcal, u) : '0'}</b><span>eaten</span></div></div>
+    <div className={'cstats' + (hasPlan ? ' c4' : '')}><div><b className="num">{C.fmtE(tg.kcal, u)}</b><span>budget</span></div>{hasPlan ? <div><b className="num">{C.fmtE(plan.planned, u)}</b><span>planned</span></div> : null}<div><b className="num">{burned != null ? (addOn ? '+' : '') + C.fmtE(burned, u) : '—'}</b><span>{addOn ? 'exercise added' : 'burned'}</span></div><div><b className="num">{tot.kcal ? '−' + C.fmtE(tot.kcal, u) : '0'}</b><span>eaten</span></div></div>
   </button>{streak ? <StreakSheet open={sk} onClose={() => setSk(false)} streak={streak} /> : null}</>;
 }
 
@@ -172,7 +175,7 @@ export function MacroTiles({ tot, tg, onClick }: any) {
 type Size = 's' | 'w' | 'l';
 type TileDef = { k: string; title: string; cat: string; bg: string; art: string; src: string; nav: string; navp?: any };
 export const TILES: TileDef[] = [
-  { k: 'steps', title: 'Steps', cat: 'Activity', bg: 'linear-gradient(160deg,#6E9BF5,#4C7CE8)', art: 'steps', src: 'Watch · Shortcut', nav: 'activity' },
+  { k: 'steps', title: 'Steps', cat: 'Activity', bg: 'linear-gradient(160deg,#FDBA74,#EC4899)', art: 'steps', src: 'Watch · Shortcut', nav: 'activity' },
   { k: 'sleep', title: 'Sleep', cat: 'Sleep', bg: 'linear-gradient(160deg,#4338CA,#2E2A86)', art: 'moon', src: 'Watch · Shortcut', nav: 'sleep' },
   { k: 'water', title: 'Water', cat: 'Nutrition', bg: 'linear-gradient(160deg,#2CC4D8,#0EA5B7)', art: 'water', src: 'Logged here', nav: 'water' },
   { k: 'weight', title: 'Weight', cat: 'Body', bg: 'linear-gradient(160deg,#3CCB94,#1FA97A)', art: 'weight', src: 'Weigh-ins', nav: 'weight' },
@@ -354,20 +357,29 @@ export function Home() {
   // v0.11 drag: the tile follows your finger (a floating copy), its old place shows a dashed slot, and the other
   // tiles slide to their new places (FLIP: measure before the swap, animate from the old spot after it).
   const rects = () => { const m: Record<string, DOMRect> = {}; document.querySelectorAll('.today [data-k]').forEach((el: any) => { m[el.getAttribute('data-k')] = el.getBoundingClientRect(); }); return m; };
+  // v0.12 drag: hit-testing uses where tiles will *sit* (slots measured after each reorder, before the slide starts),
+  // a tile only moves once the finger reaches its middle half, and no new swap starts while tiles are sliding.
+  const mainEl = () => document.querySelector('.main') as any;
+  const slotsNow = () => { const m = rects(), st = mainEl() ? mainEl().scrollTop : 0; return { m, st }; };
   useLayoutEffect(() => {
     const before = flip.current; flip.current = null; if (!before) return;
+    if (drag.current) drag.current.slots = slotsNow();   // final positions, measured before any transform is applied
     const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     document.querySelectorAll('.today [data-k]').forEach((el: any) => { const k = el.getAttribute('data-k'), a = before[k]; if (!a || reduce) return; const b = el.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top; if (!dx && !dy) return;
       el.style.transition = 'none'; el.style.transform = `translate(${dx}px,${dy}px)`; el.getBoundingClientRect();
-      el.style.transition = 'transform .28s cubic-bezier(.2,.9,.3,1)'; el.style.transform = ''; const done = () => { el.style.transition = ''; el.removeEventListener('transitionend', done); }; el.addEventListener('transitionend', done); });
+      el.style.transition = 'transform .22s cubic-bezier(.2,.85,.25,1.05)'; el.style.transform = ''; const done = () => { el.style.transition = ''; el.removeEventListener('transitionend', done); }; el.addEventListener('transitionend', done); });
   }, [items]);
   useEffect(() => {
     const move = (e: any) => { const d = drag.current; if (!d) return; e.preventDefault && e.preventDefault();
-      d.ghost.style.transform = `translate3d(${e.clientX - d.dx}px,${e.clientY - d.dy}px,0) scale(1.04) rotate(-1.2deg)`;
-      const main: any = document.querySelector('.main'); if (main) { if (e.clientY < 110) main.scrollTop -= 14; else if (e.clientY > innerHeight - 120) main.scrollTop += 14; }
-      const el: any = document.elementFromPoint(e.clientX, e.clientY); const over = el && el.closest ? el.closest('.today [data-k]') : null; if (!over) return; const ok = over.getAttribute('data-k'); if (ok === d.k) return;
-      if (Date.now() - d.at < 160 && ok === d.lastOver) return;   // the tile that just slid away is still under the finger: don't swap back
-      d.lastOver = ok; d.at = Date.now();
+      d.ghost.style.transform = `translate3d(${e.clientX - d.dx}px,${e.clientY - d.dy}px,0) scale(1.04) rotate(-1deg)`;
+      const main = mainEl(); if (main) { if (e.clientY < 110) main.scrollTop -= 12; else if (e.clientY > innerHeight - 120) main.scrollTop += 12; }
+      if (Date.now() < d.lockUntil) return;   // tiles are still sliding
+      const shift = (main ? main.scrollTop : 0) - d.slots.st;
+      let ok = '';
+      for (const k of Object.keys(d.slots.m)) { if (k === d.k) continue; const r = d.slots.m[k], top = r.top - shift, ix = r.width * 0.25, iy = r.height * 0.25;
+        if (e.clientX > r.left + ix && e.clientX < r.right - ix && e.clientY > top + iy && e.clientY < top + r.height - iy) { ok = k; break; } }
+      if (!ok) return;
+      d.lockUntil = Date.now() + 240;
       setItems((cur: any[]) => { const from = cur.findIndex((x) => x.k === d.k), to = cur.findIndex((x) => x.k === ok); if (from < 0 || to < 0) return cur; flip.current = rects(); const n = cur.slice(); const [m] = n.splice(from, 1); n.splice(to, 0, m); d.items = n; return n; }); };
     const up = () => { const d = drag.current; if (!d) return; drag.current = null; document.body.classList.remove('dragging');
       const src: any = document.querySelector('.today [data-k="' + d.k + '"]'), g = d.ghost;
@@ -382,19 +394,18 @@ export function Home() {
     const ghost = el.cloneNode(true) as HTMLElement; ghost.classList.add('dragghost'); ghost.removeAttribute('data-k');
     Object.assign(ghost.style, { animation: 'none', position: 'fixed', left: '0', top: '0', width: r.width + 'px', height: r.height + 'px', margin: '0', zIndex: '90', pointerEvents: 'none', transform: `translate3d(${r.left}px,${r.top}px,0)` });
     document.body.appendChild(ghost); requestAnimationFrame(() => { ghost.style.transform = `translate3d(${r.left}px,${r.top}px,0) scale(1.04) rotate(-1.2deg)`; });
-    drag.current = { k, items: null, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top, at: 0, lastOver: '' }; setSel(''); setDragK(k); document.body.classList.add('dragging'); };
+    document.body.classList.add('dragging'); drag.current = { k, items: null, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top, lockUntil: 0, slots: slotsNow() }; setSel(''); setDragK(k); document.body.classList.add('dragging'); };
   if (!D) return null;
   const { tg } = D;
   const diary = D.diary;
   const day = diary.filter((d: any) => d.date === app.date), tot = C.sumNut(day);
   const burned = C.dailyValue(D.steps, app.date, 'active_kcal');
-  const meals = MEALS.filter((m) => m !== 'Other' || day.some((d: any) => d.meal === 'Other'));
   const setSize = (k: string, s: Size) => save(items.map((x) => (x.k === k ? { ...x, s } : x)));
   const remove = (k: string) => { setSel(''); save(items.filter((x) => x.k !== k)); };
   const add = (k: string, s: Size) => { if (!items.some((x) => x.k === k)) save(items.concat([{ k, s }])); app.toast(tdef(k).title + ' added'); };
   const fixed = (k: string) => k === 'cal' ? <CalorieCard tot={tot} tg={tg} burned={burned} streak={D.stk} plan={planDay(planRows, diary, app.date)} diary={diary} date={app.date} onClick={() => !edit && app.nav('diary')} /> : <MacroTiles tot={tot} tg={tg} onClick={() => !edit && app.nav('diary')} />;
   const groups: any[] = []; // full-width cards and runs of tiles, in saved order
-  const empty = edit ? [] : items.filter((x) => x.k !== 'cal' && x.k !== 'macros' && neverHadData(x.k, D)).map((x) => tdef(x.k));
+  const emptyAll = items.filter((x) => x.k !== 'cal' && x.k !== 'macros' && neverHadData(x.k, D)).map((x) => tdef(x.k)), empty = edit ? [] : emptyAll;
   items.filter((x) => !empty.some((t) => t.k === x.k)).forEach((x) => { if (x.k === 'cal' || x.k === 'macros') groups.push({ fixed: x.k }); else { const last = groups[groups.length - 1]; if (last && last.tiles) last.tiles.push(x); else groups.push({ tiles: [x] }); } });
   const available = TILES.filter((t) => !items.some((x) => x.k === t.k)).length;
 
@@ -402,20 +413,15 @@ export function Home() {
     {!edit ? <BadgeBanner /> : null}
     {edit ? <div className="edhead"><div className="f1"><div className="lbl sm">Today</div><div className="h2" style={{ fontSize: 21 }}>Edit layout</div></div><button className="donebtn" onClick={() => { setEdit(false); setSel(''); }}>Done</button></div> : <DateBar />}
     {edit ? <div className="edtip"><Icon d={I.grip} size={16} />Drag ⠿ to move · tap a tile to resize · <Icon d={I.minus} size={13} /> removes it</div> : null}
+    {edit ? <NotSetUp items={emptyAll} /> : null}
     {tg.isDefault && !edit ? <button className="quick" onClick={() => app.nav('targets')}><span className="qi" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.target} size={18} /></span><span className="f1"><b>Using default targets</b><span>Set yours from your details and goal weight</span></span><Icon d={I.right} size={18} /></button> : null}
-    {groups.map((g, gi) => g.fixed ? (edit ? <div key={g.fixed} data-k={g.fixed} className={'fixedbar' + (dragK === g.fixed ? ' dragsrc' : '')}><div className="f1"><div className="b">{g.fixed === 'cal' ? 'Calories' : 'Macros'}</div><div className="lbl sm">{g.fixed === 'cal' ? 'Curved gauge · always shown' : 'Protein · Carbs · Fat · Fiber'}</div></div><span className="tgrip dark" aria-label={'Drag to move ' + (g.fixed === 'cal' ? 'Calories' : 'Macros')} onPointerDown={(e: any) => onGrip(e, g.fixed)}><Icon d={I.grip} size={20} /></span></div> : <div key={g.fixed} data-k={g.fixed} className="col gap12">{fixed(g.fixed)}{g.fixed === 'cal' ? <NextUp diary={diary} tg={tg} tot={tot} /> : <FiberNudge tg={tg} tot={tot} />}</div>)
+    {groups.map((g, gi) => g.fixed ? (edit ? <div key={g.fixed} data-k={g.fixed} className={'fixedbar' + (dragK === g.fixed ? ' dragsrc' : '')}><div className="f1"><div className="b">{g.fixed === 'cal' ? 'Calories' : 'Macros'}</div><div className="lbl sm">{g.fixed === 'cal' ? 'Curved gauge · always shown' : 'Protein · Carbs · Fat · Fiber'}</div></div><span className="tgrip dark" aria-label={'Drag to move ' + (g.fixed === 'cal' ? 'Calories' : 'Macros')} onPointerDown={(e: any) => onGrip(e, g.fixed)}><Icon d={I.grip} size={20} /></span></div> : <div key={g.fixed} data-k={g.fixed} className="col gap12">{fixed(g.fixed)}{g.fixed === 'cal' ? <NextUp diary={diary} tg={tg} tot={tot} /> : null}</div>)
       : <div key={'g' + gi} className="tgrid">{g.tiles.map((x: any) => <Tile key={x.k} k={x.k} size={x.s} D={D} edit={edit} drag={dragK === x.k} sel={sel === x.k} onSel={() => setSel(sel === x.k ? '' : x.k)} onRemove={() => remove(x.k)} onSize={(s: Size) => setSize(x.k, s)} onGrip={onGrip} />)}
         {edit && gi === groups.length - 1 ? <button className="tile addt" onClick={() => setGallery(true)}><Icon d={I.plus} size={26} /><b>Add tiles</b><span>{available} more available</span></button> : null}</div>)}
     {edit && !(groups.length && groups[groups.length - 1].tiles) ? <div className="tgrid"><button className="tile addt" onClick={() => setGallery(true)}><Icon d={I.plus} size={26} /><b>Add tiles</b><span>{available} more available</span></button></div> : null}
     {edit ? <div className="col" style={{ alignItems: 'center', gap: 8 }}><div className="lbl sm">Start from a preset</div><div className="chipsrow" style={{ justifyContent: 'center' }}>{PRESETS.map(([k, l, list]) => <button key={k} onClick={() => { save(list.map((x) => ({ ...x }))); app.toast(l + ' layout'); }}>{l}</button>)}</div>
       <button className="chip" onClick={() => { save(DEFAULT_LAYOUT.map((x) => ({ ...x }))); app.toast('Layout reset'); }}>Reset to default</button></div> : <>
-      <NotSetUp items={empty} />
       <WorthKnowing />
-      <div className="mealsc"><div className="row between"><span className="h2" style={{ fontSize: 17 }}>Meals</span><button className="link" onClick={() => app.nav('diary')}>Open diary</button></div>
-        <div className={meals.length > 4 ? 'grid5' : 'meals'} style={{ gap: 6, marginTop: 10 }}>{meals.map((m) => { const its = day.filter((d: any) => d.meal === m), k = C.sumNut(its).kcal;
-          return <button key={m} className={'ml' + (its.length ? '' : ' empty')} aria-label={m + (its.length ? ', ' + C.fmtE(k, u) + ' ' + u.en : ', nothing logged. Add food')} onClick={() => (its.length ? app.nav('diary') : app.openLog(m))}>
-            <span className="mli" style={{ color: MEAL_COL[m], background: MEAL_COL[m] + '1F' }}><Icon d={MEAL_IC[m]} size={18} /></span>
-            <span className="mlk num">{its.length ? C.fmtE(k, u) : <Icon d={I.plus} size={16} />}</span><span className="mln">{m}</span></button>; })}</div></div>
       <button className="editbtn" onClick={() => setEdit(true)}><Icon d={I.grip} size={16} />Edit layout</button></>}
     {!edit ? <RecapAuto /> : null}
     <AddTiles open={gallery} onClose={() => setGallery(false)} items={items} onAdd={add} onRemove={remove} />

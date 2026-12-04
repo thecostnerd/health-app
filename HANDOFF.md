@@ -1,6 +1,20 @@
-# Chichay — handoff (v0.11.0, 4 Dec 2026)
+# Chichay — handoff (v0.12.0, 5 Dec 2026)
 
 v0.10.0 was built in a second Claude account while the original was unavailable. This file says what changed and where, so the original account (or anyone) can continue. Start from this folder: it is the complete project.
+
+## v0.12.0 — released (mockups 34–39 approved; Steps = Mango → Pink, Stress = Lotus on water, calculator offers to switch to learned maintenance, plan shows all macros)
+- **Multi-select** — `screens/multi.tsx`: `SelHead` / `ActBar` (portals, z-index 18 under the sheet scrim), `Tick`, `useLongPress` (450 ms; `wasLong()` swallows the click), `DayPicker` (week strip, presets, `multi`, `min`), `MealChips`, `copyRows()` (bulk `db.saveMany`; to plan → `status: 'planned'`, to log → `origin`, `logged_at`), `removeWithUndo()` (soft delete + `app.toastAction` Undo), `CopySheet`, `MoveSheet`. Header buttons go through `app.setHead(el)` (cleared on nav/back).
+- **Foods page** — `screens/foods.tsx` (routes `foods`, `fooddetail`): list/filter/sort, select mode, `LogFoodsSheet`, `IconPicker`, `FoodDetail`. `LogSwitch` (plan.tsx) has 3 tabs.
+- **Food icons** — `foodicons.ts`: 32 SVG icons, `guessIcon(name, food)` (food.icon → keyword regexes → recipe pot → barcode box → plate). `FoodIcon` in ui.tsx. Column `foods.icon`.
+- **Meal plan** — plan.tsx: `eatPlanned()` (exported), `MacroLine` (P/C/F/Fib vs target), `ViewSeg` (Day|Week, kept in sessionStorage `planView`), `PlanWeek` (copy last week skips items already there, repeat a day, clear week with Undo, select days → mark eaten (past/today only) / copy (1 day → picked days; several → same weekdays 1–3 weeks later) / move (one day) / clear). `PlanAdd` takes several days (`DayPicker`).
+- **Reminders for others** — Code.gs `remindList_` (household people + `allows`, reminders you sent) and `remindSave_` (writes the row as the recipient's via `push_`, `by` = sender; only the sender may change it; refused if the recipient's `prefs.fromOthers === false`). `pushDue_` skips them when the recipient opted out and prefixes “{name} reminds you · ”. Client: reminders.tsx `useOthers()` (cached in meta `remOut:<pid>`), `saveForOther()`; notify.ts `myReminders()` filters for Android alarms and the calendar file.
+- **Calculator** — calc.ts `katch`, `bmrBest` (Katch-McArdle with body fat 4–60 %), `proteinWeight` (BMI 25 cap), `plan()` takes `bf`, `maint` and returns `weeksHi`, `maint`, `method`; `learnedMaintenance(diary, weights, formula)` (last 28 days, ≥ 18 days ≥ 600 kcal over ≥ 20 days, ≥ 4 weigh-ins over ≥ 14 days, linear trend; null if outside 0.65–1.5 × formula). Prefs `useLearned`, `addActive` (CalorieCard adds active kcal to the budget only then).
+- **Watch & health** — health.tsx `HealthSettings`: status card (`.hchips`), Ways to connect (sheets reuse `HistoryImport`, `ScaleCard expanded`, `HeartRateCard`), Help sheets.
+- **Colours** — theme.tsx `GRADS` 59 + `GRAD_GROUPS` 6; `LEGACY` maps the 18 removed keys. Dedupe script idea: OKLab distance along the gradient (threshold in design notes).
+- **Drag** — home.tsx: final slot rects stored after each swap (`drag.current.slots`), hit-test against the middle half of a slot, 240 ms lock after a swap, FLIP `.22s cubic-bezier(.2,.85,.25,1.05)`, jiggle off while `body.dragging`.
+- **Trends fix** — analytics.tsx tile keys were the labels (duplicates when the macro tab was Protein) → keyed by tab + index; 4th tile becomes “Average energy” on the Protein tab.
+- **Declutter** — today2.tsx `NextUp` holds the fiber tip (`FiberNudge` only when there's no Next up), `WorthKnowing` 1 + more, `NotSetUp` only in Edit layout; Meals card removed from home.tsx; profile.tsx `G` = 4 groups (`__tour`, `__out` rows); analytics `.recapchip`; `localStorage chichay:holdUsed`.
+- **Sync icon** — app.tsx `SyncPill` → `.syncic s-ok|run|wait|off|err` with a count badge.
 
 ## v0.11.0 — released (mockups 29–33 approved: Option B face, all recommendations, extra badges)
 - **Calorie card face** — `app/src/mood.ts` (pure): `usualCurve(diary, today)` learns the cumulative share of a day's kcal by hour from the last 14 days (≥5 days with 2+ entries; `entryHour` uses `logged_at` when logged the same day, else the meal's usual hour), else `DEFAULT_CURVE`. `moodNow(eaten, budget, hour, pts, fmt)` → `{key, eyes, k, amp, waves, sparkle, tag, tip, tone}`; rules: >110 % wayover, >103 % over, ≥97 % after 6 pm nailed, ≥90 % near, before the usual first meal sleepy, then pace = eaten share ÷ usual share: low if pace < 0.5 after 2 pm or < 60 % after 8 pm *when usually ≥ 85 % done*, behind if < 0.75, else on track. `dayMood`/`pastMood` for finished days; `dotClass` for the date strip (`em.ok/.lo/.bit/.over`). UI: `MoodArc` in `screens/home.tsx` (mouth path from 121 points: parabola k + sine wobble; eyes at y = −28 use `currentColor`; plan band/marker and the coral over-lap use the same path). `CalorieCard` props `diary`, `date`, `preview` (Appearance samples). A 60 s ticker re-renders today's card. Off: `prefs.mood === false`.
@@ -13,7 +27,7 @@ v0.10.0 was built in a second Claude account while the original was unavailable.
 - **Smart reminders** — reminders columns `meal`, `smart`. Code.gs `pushDue_` skips smart ones when that meal is logged (lazy diary index). Android: `localSchedule(rows, today, diary, nowMs)` makes one-off alarms for the next 7 days for smart reminders; Shell re-plans 3 s after any diary change. `usualMealTime()` in notify.ts for the “usual + 1 h” button.
 - **Scoring review** — sleepscore.ts: continuity = efficiency (`ramp(awake/(asleep+awake), 0.06, 0.2)`), REM plateau 18–27 %. A short-night cap was tried and dropped: duration already makes a night 2 h short of an 8 h target lose ≥ 22.5 points, so it could never matter. stress.ts: reference = median of history `still_hr` (≥ 5 days) else resting + 6; `FULL_BPM` 24; ≥ 2 samples per block; exertion (calm + 40) and one recovery block (calm + 12, not chained) are active; each day stores `still_hr` (25th percentile of still-block means).
 - **Backend safety** — `headerOk_`: push refuses rows (`run_setup`) and pull skips a tab whose header doesn't match `SCHEMA` yet. `API_VERSION` 2.
-- **Not built:** home-screen widget (needs native WidgetKit/AppWidget code that can only be checked with a real device build; see “Not done”).
+- **Not built:** home-screen widget — dropped by the owner.
 
 ## v0.10.3 — released (mockups 22–28 approved)
 Already built (bug fixes):
@@ -47,7 +61,7 @@ Approved and built:
 - Run locally: `node tools/dev-server.js` (app on :8080, the real `Code.gs` on a mock Sheet on :8081). Setup code: `GET http://localhost:8081/__setupcode`.
 - Tests: see README → Tests. All pass except two that also failed in 0.9.1 in this sandbox (noted there).
 - Before delivering: bump `APP_VERSION` in `app/src/store.tsx` and `native/package.json`, add a CHANGELOG entry, rebuild, run the tests.
-- Mockups and design sources are in `design/` (`mockups/01–17`, `logo/` = the approved logo as SVG layers, `logo-options/` = the 7 candidates).
+- Mockups and design sources are in `design/` (`mockups/01–39`, `logo/` = the approved logo as SVG layers, `logo-options/` = the 7 candidates).
 
 ## Owner decisions in this round
 | Topic | Decision |
@@ -74,10 +88,11 @@ Approved and built:
 - **Local data** — IndexedDB version 2 (adds `stress_daily`, `meal_plan` stores).
 
 ## Not done / to check
-- **Home-screen widget (approved in v0.11 mockup 32, not built yet).** iPhone needs a WidgetKit extension target plus an App Group, which `patch-native.js` can't add safely to the generated Xcode project; Android needs an AppWidgetProvider (Kotlin + layout XML) reading data the app writes (e.g. `@capacitor/preferences`). Neither can be compiled or tried in this sandbox, and a compile error would stop the APK/iPhone builds. Do it as its own release with a test build on both phones.
+- v0.12: drag feel and the food icons need a look on the real phones. Reminders for others need both profiles on the same Sheet (household) and the recipient's phone set up for notifications.
+- Planned items: still no full in-place edit (change the amount, or remove and re-add).
+- Home-screen widget: dropped (owner, 4 Dec 2026). Don't build it unless asked again.
 - First real-data check of the v0.11 stress method (calm awake heart rate) on both watches.
 - **First device test** of heart rate on both phones: does Garmin pass all-day heart rate to Health Connect (not only workouts)? Does the iPhone app get heart rate on the free signing?
 - Stress through the iPhone **Shortcut**: not supported (would need heart-rate samples and the same algorithm in `Code.gs`). The Apple Health export import covers past days instead.
 - Stress in the Trends overview tiles and a stress Trends chart (only the Stress tab exists).
-- Planned items can't be edited in place beyond the amount presets (remove and re-add to change the food).
 - The profile picture screen still also has the theme picker from 0.9 (kept so nothing was removed; Appearance is the main place now).

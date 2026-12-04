@@ -1,14 +1,19 @@
-import { h, useState } from '../react.js';
+import { h, Fragment, useState, useEffect } from '../react.js';
 import { LogSwitch } from './plan.js';
 import { useApp, useRows, targetsOn } from '../store.js';
-import { Icon, I, MEAL_IC, MEAL_COL, MEALS, Sheet, NumField, Chips } from '../ui.js';
+import { Icon, I, FoodIcon, MEAL_IC, MEAL_COL, MEALS, Sheet, NumField, Chips } from '../ui.js';
 import { DateBar, SmileArc } from './home.js';
 import * as C from '../calc.js';
+import { SelHead, ActBar, Tick, useLongPress, CopySheet, MoveSheet, removeWithUndo } from './multi.js';
 import { frequentFoods, foodKey } from '../insights.js';
 export function Diary() {
     const app = useApp(), u = app.units, pid = app.profileId, eu = u.en;
     const diary = useRows('diary', pid), targets = useRows('targets', pid), foods = useRows('foods', pid);
     const [edit, setEdit] = useState(null);
+    const [sel, setSel] = useState(null);
+    const [sheet, setSheet] = useState('');
+    useEffect(() => { app.setHead(sel ? null : h("button", { className: "hdl", onClick: () => setSel([]) }, "Select")); }, [sel == null]);
+    const lp = useLongPress(() => { });
     if (!diary || !targets)
         return null;
     const tg = targetsOn(targets, app.date);
@@ -30,6 +35,22 @@ export function Diary() {
     const relog = async (e, m) => { await app.save('diary', { ...e, id: undefined, plan_id: '', date: app.date, meal: m, logged_at: new Date().toISOString() }); app.toast(e.name + ' added to ' + m); };
     const SRC = { usda: ['Imported', I.imp], off: ['Imported', I.imp], imported: ['Imported', I.imp], recipe: ['Recipe', I.pot], ai: ['AI', I.spark], label: ['Label', I.label], quick: ['Quick', I.bolt], synced: ['Synced', I.sync], calculated: ['Calculated', I.sigma] };
     const used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
+    const fById = {};
+    (foods || []).forEach((f) => (fById[f.id] = f));
+    const picked = sel ? day.filter((d) => sel.includes(d.id)) : [];
+    const tog = (id) => setSel((s) => (s || []).includes(id) ? (s || []).filter((x) => x !== id) : (s || []).concat([id]));
+    const toRecipe = () => {
+        const withFood = picked.filter((d) => d.food_id && fById[d.food_id]);
+        if (!withFood.length) {
+            app.toast('These items have no library food to build a recipe from');
+            return;
+        }
+        const left = picked.length - withFood.length;
+        if (left)
+            app.toast(left + ' quick-add item' + (left === 1 ? '' : 's') + ' left out');
+        setSel(null);
+        app.nav('recipe', { items: withFood.map((d) => ({ food_id: d.food_id, qty: Math.round(Number(d.grams) || Number(d.qty) || 0), unit: 'g' })) });
+    };
     return h("div", { className: "col gap12" },
         h(LogSwitch, { on: "diary" }),
         h(DateBar, null),
@@ -56,9 +77,6 @@ export function Diary() {
             "Some totals are partial: an item is missing ",
             Object.keys(tot.partial).filter((k) => tot.partial[k]).map((k) => ({ kcal: 'energy', p: 'protein', c: 'carbs', f: 'fat', fib: 'fiber' }[k])).join(', '),
             ".") : null,
-        h("button", { className: "actp", onClick: () => app.openLog() },
-            h(Icon, { d: I.plus, size: 18 }),
-            "Add food"),
         MEALS.map((m) => {
             const items = day.filter((d) => d.meal === m);
             const mt = C.sumNut(items);
@@ -70,7 +88,7 @@ export function Diary() {
                     h("span", { className: "mealic" },
                         h(Icon, { d: MEAL_IC[m], size: 18 })),
                     h("div", { className: "f1" },
-                        h("div", { className: "mealn" },
+                        h("div", { className: "mealn", onClick: sel ? () => { const ids = items.map((x) => x.id), all = ids.every((x) => sel.includes(x)); setSel(all ? sel.filter((x) => !ids.includes(x)) : Array.from(new Set(sel.concat(ids)))); } : undefined },
                             m,
                             first ? h("span", { className: "mealt" }, new Date(first).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : null),
                         items.length ? h("div", { className: "mbar", "aria-hidden": "true" },
@@ -92,8 +110,13 @@ export function Diary() {
                         e.name,
                         h("b", { className: "num" }, C.fmtE(e.kcal, u))))) : null,
                 items.map((e) => {
-                    const sr = SRC[e.origin];
-                    return h("button", { key: e.id, className: "itm", onClick: () => setEdit(e) },
+                    const sr = SRC[e.origin], on = !!sel && sel.includes(e.id);
+                    return h("button", { key: e.id, className: 'itm' + (on ? ' selon' : ''), "aria-pressed": sel ? on : undefined, onPointerDown: lp.onPointerDown, onPointerUp: lp.onPointerUp, onPointerLeave: lp.onPointerLeave, onPointerCancel: lp.onPointerCancel, onContextMenu: lp.onContextMenu, onClick: () => { if (lp.wasLong()) {
+                            setSel((s) => Array.from(new Set((s || []).concat([e.id]))));
+                            return;
+                        } sel ? tog(e.id) : setEdit(e); } },
+                        sel ? h(Tick, { on: on }) : null,
+                        h(FoodIcon, { name: e.name, food: fById[e.food_id], size: 38 }),
                         h("div", { className: "f1" },
                             h("div", { className: "itn" }, e.name),
                             h("div", { className: "itm2" },
@@ -122,7 +145,11 @@ export function Diary() {
         h("button", { className: "link", style: { alignSelf: 'center' }, onClick: copyPrev },
             h(Icon, { d: I.copy, size: 15 }),
             " Copy everything from the day before"),
-        h("div", { className: "lbl sm", style: { textAlign: 'center', padding: '0 20px' } }, "Tap an item to change the amount or meal, duplicate or delete it. P = protein \u00B7 C = carbs \u00B7 F = fat \u00B7 Fib = fiber, in grams."),
+        sel ? h(Fragment, null,
+            h(SelHead, { n: picked.length, onAll: () => setSel(picked.length === day.length ? [] : day.map((d) => d.id)), allOn: !!day.length && picked.length === day.length, onCancel: () => setSel(null) }),
+            h(ActBar, { items: [[I.move, 'Move', () => setSheet('move'), false, !picked.length], [I.copy, 'Copy', () => setSheet('copy'), false, !picked.length], [I.cal, 'To plan', () => setSheet('plan'), false, !picked.length], [I.pot, 'Recipe', toRecipe, false, !picked.length], [I.trash, 'Delete', async () => { await removeWithUndo(app, 'diary', picked, picked.length + ' item' + (picked.length === 1 ? '' : 's')); setSel(null); }, true, !picked.length]] })) : null,
+        h(CopySheet, { open: sheet === 'copy' || sheet === 'plan', rows: picked, anchor: app.date, plan0: sheet === 'plan', onClose: () => setSheet(''), onDone: () => setSel(null) }),
+        h(MoveSheet, { open: sheet === 'move', rows: picked, table: "diary", anchor: app.date, onClose: () => setSheet(''), onDone: () => setSel(null) }),
         h(EntrySheet, { entry: edit, foods: foods || [], onClose: () => setEdit(null) }));
 }
 function EntrySheet({ entry, foods, onClose }) {

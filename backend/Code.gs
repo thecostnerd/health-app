@@ -4,7 +4,7 @@
  * Every request after sign-in carries a session token; all reads and writes are scoped to that token's profile.
  */
 
-var API_VERSION = 2;   // v0.11: badges tab, profiles.prefs, reminders.meal/smart, stress_daily.still_hr, together
+var API_VERSION = 3;   // v0.12: foods.icon, reminders.by, remindList/remindSave. v0.11: badges tab, profiles.prefs, reminders.meal/smart, stress_daily.still_hr, together
 var SESSION_DAYS = 180;
 var MAX_FAILED = 5;
 var LOCK_MINUTES = 15;
@@ -14,12 +14,12 @@ var BACKUPS_KEPT = 14;
 var SCHEMA = {
   profiles: ['id', 'profile_id', 'name', 'dob', 'sex', 'height_cm', 'activity', 'goal', 'units', 'theme', 'accent', 'dash', 'avatar', 'favs', 'cal_card', 'cal_arc', 'prefs', 'created_at', 'updated_at', 'deleted', 'server_at'],
   targets: ['id', 'profile_id', 'effective_from', 'kcal', 'p', 'c', 'f', 'fib', 'steps', 'water_ml', 'sleep_min', 'goal_kg', 'src', 'updated_at', 'deleted', 'server_at'],
-  foods: ['id', 'profile_id', 'name', 'kind', 'ref_qty', 'ref_unit', 'kcal', 'p', 'c', 'f', 'fib', 'sugar', 'satfat', 'sodium', 'piece_g', 'tbsp_g', 'tsp_g', 'cup_g', 'custom_name', 'custom_g', 'origin', 'barcode', 'fav', 'recipe_json', 'updated_at', 'deleted', 'server_at'],
+  foods: ['id', 'profile_id', 'name', 'kind', 'ref_qty', 'ref_unit', 'kcal', 'p', 'c', 'f', 'fib', 'sugar', 'satfat', 'sodium', 'piece_g', 'tbsp_g', 'tsp_g', 'cup_g', 'custom_name', 'custom_g', 'origin', 'barcode', 'fav', 'recipe_json', 'icon', 'updated_at', 'deleted', 'server_at'],
   diary: ['id', 'profile_id', 'date', 'meal', 'food_id', 'name', 'qty', 'unit', 'grams', 'kcal', 'p', 'c', 'f', 'fib', 'origin', 'plan_id', 'logged_at', 'updated_at', 'deleted', 'server_at'],
   weights: ['id', 'profile_id', 'date', 'kg', 'note', 'updated_at', 'deleted', 'server_at'],
   measures: ['id', 'profile_id', 'date', 'site', 'value', 'updated_at', 'deleted', 'server_at'],
   water: ['id', 'profile_id', 'date', 'time', 'ml', 'updated_at', 'deleted', 'server_at'],
-  reminders: ['id', 'profile_id', 'title', 'category', 'time', 'days', 'start', 'end', 'enabled', 'meal', 'smart', 'updated_at', 'deleted', 'server_at'],
+  reminders: ['id', 'profile_id', 'title', 'category', 'time', 'days', 'start', 'end', 'enabled', 'meal', 'smart', 'by', 'updated_at', 'deleted', 'server_at'],
   activity_daily: ['id', 'profile_id', 'date', 'source', 'steps', 'distance_m', 'active_kcal', 'exercise_min', 'synced_at', 'updated_at', 'deleted', 'server_at'],
   sleep_daily: ['id', 'profile_id', 'date', 'source', 'asleep_min', 'deep_min', 'rem_min', 'light_min', 'awake_min', 'bed_at', 'wake_at', 'synced_at', 'updated_at', 'deleted', 'server_at'],
   // v0.10: Chichay Stress Score per day (worked out on the phone from heart rate, steps and sleep times)
@@ -84,6 +84,8 @@ function handle_(req) {
   if (a === 'push') return withLock_(function () { return push_(s.profile_id, req.changes || {}); });
   if (a === 'pull') return pull_(s.profile_id, req.since || '');
   if (a === 'together') return together_(s.profile_id);
+  if (a === 'remindList') return remindList_(s.profile_id);
+  if (a === 'remindSave') return withLock_(function () { return remindSave_(s.profile_id, req.reminder, String(req.to || '')); });
   if (a === 'logout') return withLock_(function () { return logout_(req.token); });
   if (a === 'changePin') return withLock_(function () { return changePin_(s.profile_id, req.oldPin, req.newPin); });
   if (a === 'deleteMyData') return withLock_(function () { return deleteMyData_(s.profile_id, req.pin); });
@@ -265,6 +267,30 @@ function pull_(profileId, since) {
     out[table] = rows_(table).filter(function (r) { return (SHARED[table] || r.profile_id === profileId) && (!since || String(r.server_at) > since); }).map(parseRow_);
   });
   return { ok: true, rows: out, serverTime: t };
+}
+
+// ---------------- v0.12 Reminders for someone else in the household ----------------
+// A reminder set for another profile is stored as that profile's row (so their phone schedules it) with by = the sender.
+// Only the sender can change or delete it through remindSave; the recipient can still switch it off on their side.
+function prefsOf_(p) { try { return JSON.parse(String(p.prefs || '{}')) || {}; } catch (e) { return {}; } }
+function allowsOthers_(p) { return prefsOf_(p).fromOthers !== false; }
+function remindList_(pid) {
+  var profs = rows_('profiles').filter(function (p) { return !truthy_(p.deleted) && String(p.id) !== pid; });
+  var tz = Session.getScriptTimeZone(), hm = function (v) { return v instanceof Date ? Utilities.formatDate(v, tz, 'HH:mm') : String(v || '').slice(0, 5); }, dd = function (v) { return v instanceof Date ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : String(v || ''); };
+  var sent = rows_('reminders').filter(function (r) { return String(r.by) === pid && String(r.profile_id) !== pid && !truthy_(r.deleted); }).map(function (r) {
+    return { id: r.id, profile_id: String(r.profile_id), title: r.title, category: r.category, time: hm(r.time), days: String(r.days || '1111111'), start: dd(r.start), end: dd(r.end), enabled: truthy_(r.enabled), meal: r.meal || '', smart: truthy_(r.smart), by: pid };
+  });
+  return { ok: true, people: profs.map(function (p) { return { id: String(p.id), name: p.name, allows: allowsOthers_(p) }; }), sent: sent };
+}
+function remindSave_(pid, raw, to) {
+  var target = rows_('profiles').filter(function (p) { return String(p.id) === to && !truthy_(p.deleted); })[0];
+  if (!target || to === pid) return { ok: false, error: 'no_profile' };
+  if (!allowsOthers_(target) && !(raw && raw.deleted)) return { ok: false, error: 'not_allowed' };
+  var old = rows_('reminders').filter(function (r) { return String(r.id) === String(raw && raw.id); })[0];
+  if (old && (String(old.by) !== pid || String(old.profile_id) !== to)) return { ok: false, error: 'forbidden' };
+  var row = {}; Object.keys(raw || {}).forEach(function (k) { row[k] = raw[k]; }); row.by = pid;
+  var r = push_(to, { reminders: [row] });
+  return r.rejected && r.rejected.length ? { ok: false, error: r.rejected[0].reason } : { ok: true };
 }
 
 // ---------------- v0.11 Together badges ----------------
@@ -729,7 +755,9 @@ function pushDue_(now) {
   var items = [], add = function (pid, payload) { (subs[pid] || []).forEach(function (sb) { items.push({ endpoint: sb.endpoint, p256dh: sb.p256dh, auth: sb.auth, payload: payload }); }); };
   JSON.parse(props.getProperty('PUSH_TESTS') || '[]').forEach(function (pid) { add(pid, { title: 'Notifications are on', body: 'Your reminders will arrive like this.', tag: 'test', url: './' }); });
   props.deleteProperty('PUSH_TESTS');
-  var rems = rows_('reminders').filter(function (r) { return truthy_(r.enabled) && !truthy_(r.deleted) && subs[r.profile_id]; });
+  var profs = {}; rows_('profiles').forEach(function (p) { profs[String(p.id)] = p; });
+  var rems = rows_('reminders').filter(function (r) { return truthy_(r.enabled) && !truthy_(r.deleted) && subs[r.profile_id] && (!r.by || String(r.by) === String(r.profile_id) || (profs[r.profile_id] && allowsOthers_(profs[r.profile_id]))); });
+  var from = function (r) { var b = r.by && String(r.by) !== String(r.profile_id) && profs[r.by]; return b ? String(b.name || 'Someone') + ' reminds you · ' : ''; };
   // v0.11 smart meal reminders: skipped when that meal is already logged that day.
   var dIdx = null, logged = function (pid, day, meal) {
     if (!dIdx) { dIdx = {}; rows_('diary').forEach(function (x) { if (truthy_(x.deleted)) return; var dd = x.date instanceof Date ? Utilities.formatDate(x.date, tz, 'yyyy-MM-dd') : String(x.date); dIdx[x.profile_id + '|' + dd + '|' + x.meal] = 1; }); }
@@ -743,8 +771,8 @@ function pushDue_(now) {
         var days = String(r.days || '1111111'); if (days.length < 7) days = ('0000000' + days).slice(-7);
         var start = r.start instanceof Date ? Utilities.formatDate(r.start, tz, 'yyyy-MM-dd') : String(r.start || ''), end = r.end instanceof Date ? Utilities.formatDate(r.end, tz, 'yyyy-MM-dd') : String(r.end || '');
         if (time !== hm || days.charAt(dow) !== '1' || (start && day < start) || (end && day > end)) return;
-        if (truthy_(r.smart) && r.meal) { if (logged(r.profile_id, day, r.meal)) return; add(r.profile_id, { title: String(r.title || r.meal), body: r.meal + ' isn’t logged yet · ' + hm, tag: 'rem-' + r.id + '-' + day, url: './' }); return; }
-        add(r.profile_id, { title: String(r.title || 'Reminder'), body: (CATEGORY_NAMES_[r.category] || 'Reminder') + ' · ' + hm, tag: 'rem-' + r.id + '-' + day, url: './' });
+        if (truthy_(r.smart) && r.meal) { if (logged(r.profile_id, day, r.meal)) return; add(r.profile_id, { title: String(r.title || r.meal), body: from(r) + r.meal + ' isn’t logged yet · ' + hm, tag: 'rem-' + r.id + '-' + day, url: './' }); return; }
+        add(r.profile_id, { title: String(r.title || 'Reminder'), body: from(r) + (CATEGORY_NAMES_[r.category] || 'Reminder') + ' · ' + hm, tag: 'rem-' + r.id + '-' + day, url: './' });
       });
     }
   }

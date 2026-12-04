@@ -25,6 +25,7 @@ import { Activity, Sleep } from './screens/activity.js';
 import { StressScreen } from './screens/stressscr.js';
 import { Plan } from './screens/plan.js';
 import { Tour, TOUR_KEY } from './tour.js';
+import { Foods, FoodDetail } from './screens/foods.js';
 import { Badges, BadgeEngine, Celebration, BadgeCount, EXPLORE } from './screens/badges.js';
 import { prefsOf } from './store.js';
 
@@ -33,10 +34,10 @@ const SCREENS: Record<string, [any, string, string]> = {
   label: [Label, 'Nutrition label', 'diary'], quick: [QuickAdd, 'Quick add', 'diary'], scan: [Scan, 'Scan barcode', 'diary'], photo: [Photo, 'Photo estimate', 'diary'],
   activity: [Activity, 'Steps', 'trends'], sleep: [Sleep, 'Sleep', 'trends'], stress: [StressScreen, 'Stress', 'trends'], weight: [Weight, 'Weight', 'trends'], body: [Body, 'Body', 'trends'], analytics: [Analytics, 'Trends', 'trends'],
   water: [Water, 'Water', 'home'], profile: [Profile, 'Me', 'profile'], profileEdit: [ProfileEdit, 'Personal details', 'profile'], targets: [Targets, 'Daily targets', 'profile'], calc: [Calculator, 'Calorie calculator', 'profile'],
-  units: [Units, 'Units', 'profile'], appearance: [Appearance, 'Appearance', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'], badges: [Badges, 'Badges', 'profile'],
+  units: [Units, 'Units', 'profile'], appearance: [Appearance, 'Appearance', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'], badges: [Badges, 'Badges', 'profile'], foods: [Foods, 'Foods', 'diary'], fooddetail: [FoodDetail, 'Food', 'diary'],
 };
 const tabOf = (screen: string) => { const x: any = SCREENS[screen]; const t = x ? x[2] : 'home'; return t === 'trends' ? 'analytics' : t; };
-const ROOTS = { home: 1, diary: 1, plan: 1, analytics: 1, profile: 1, activity: 1, sleep: 1, stress: 1, weight: 1, body: 1 } as any;
+const ROOTS = { home: 1, diary: 1, plan: 1, foods: 1, analytics: 1, profile: 1, activity: 1, sleep: 1, stress: 1, weight: 1, body: 1 } as any;
 const TABS: [string, string, string][] = [['home', I.home, 'Today'], ['diary', I.book, 'Log'], ['', '', ''], ['analytics', I.chart, 'Trends'], ['profile', I.user, 'Me']];
 
 function SyncPill() {
@@ -47,7 +48,16 @@ function SyncPill() {
   const txt = s.status === 'syncing' ? 'Syncing…' : s.status === 'offline' ? `Offline · ${s.pending} waiting` : s.status === 'error' ? 'Sync problem: ' + (s.message || '') : s.pending ? `${s.pending} waiting to sync` : 'All changes saved';
   const app = useApp();
   const tap = async () => { await sync.syncNow(); const st: any = await new Promise((r) => { const off: any = sync.onSync((x) => { r(x); }); off(); }); const rej: any[] = (st.status === 'idle' && st.pending ? await db.meta<any[]>('syncRejected') : null) || []; app.toast(st.status === 'idle' ? (st.pending ? st.pending + ' change(s) still waiting' + (rej.length ? '. Your Sheet refused ' + rej.length + ': ' + Array.from(new Set(rej.map((r: any) => r.table + ' (' + r.reason + ')'))).slice(0, 3).join(', ') + '. If you recently updated Code.gs, deploy it as a New version.' : '') : 'All changes saved to your Sheet') : st.status === 'offline' ? 'Can\'t reach your Sheet. Changes are kept on this phone and will sync when it can.' : 'Sync problem: ' + (st.message || 'unknown')); };
-  return <button className="pill" onClick={tap} aria-label={txt + '. Sync now'} title={txt} style={{ cursor: 'pointer', fontFamily: 'inherit' }}><span className="dot" style={{ width: 7, height: 7, background: col, boxShadow: '0 0 0 3px color-mix(in srgb,' + col + ' 22%,transparent)' }} />{short}</button>;
+  // v0.12: an icon instead of a text pill. Saved = green cloud with a tick, Syncing = blue arrow (pulses), Waiting = amber with a count,
+  // Offline = grey crossed cloud, Problem = red with "!". The full status is still in the label/tooltip and the toast on tap.
+  const kind = s.status === 'error' ? 'err' : s.status === 'offline' ? 'off' : s.status === 'syncing' ? 'run' : s.pending ? 'wait' : 'ok';
+  const C2: any = { ok: 'var(--green)', run: 'var(--blue, #2563EB)', wait: 'var(--amber)', off: 'var(--mut)', err: 'var(--red)' };
+  const mark: any = { ok: <path d="M9.5 13l2 2 3.5-3.5" />, run: <path d="M12 10v5M9.5 12.5L12 10l2.5 2.5" />, wait: null, off: <path d="M4 4l16 16" />, err: <path d="M12 10v3M12 15.5h.01" /> };
+  void col; void short;
+  return <button className={'syncic s-' + kind} onClick={tap} aria-label={txt + '. Sync now'} title={txt}>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={C2[kind]} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.5 3.5 0 0 0 7 18z" />{mark[kind]}</svg>
+    {kind === 'wait' || (kind === 'off' && s.pending) ? <span className="syncn">{s.pending}</span> : null}
+  </button>;
 }
 
 function Shell({ session, onSignOut }: any) {
@@ -56,6 +66,7 @@ function Shell({ session, onSignOut }: any) {
   const [log, setLog] = useState<{ open: boolean; meal?: string }>({ open: false });
   const [anim, setAnim] = useState('pg-in');   // which entrance the next screen plays
   const [toastEl, toast] = useToast();
+  const [headX, setHeadX] = useState<any>(null);
   // v0.10.3: quick tour on a new profile's first visit to Today (profiles that already have food logged skip it) (and again from Me → Take the quick tour)
   const [tour, setTour] = useState(false);
   useEffect(() => { let off = false; setTimeout(() => Promise.all([db.meta(TOUR_KEY(session.profileId)), db.all('diary', session.profileId)]).then(([v, d]: any) => { if (!off && !v && !(d || []).length && !(window as any).__noTour) setTour(true); }), 900); const h2 = () => setTour(true); window.addEventListener('chichay-tour', h2); return () => { off = true; window.removeEventListener('chichay-tour', h2); }; }, []);
@@ -76,17 +87,18 @@ function Shell({ session, onSignOut }: any) {
     profileId: session.profileId, name: profile.name || session.name, profile, units: parseUnits(profile), date, setDate,
     screen: cur.screen, params: cur.params,
     nav: (screen, params = {}) => {
-      setLog({ open: false });
+      setLog({ open: false }); setHeadX(null);
       if (EXPLORE.includes(screen)) db.meta<string[]>('explored:' + session.profileId).then((v) => { const l = v || []; if (!l.includes(screen)) db.setMeta('explored:' + session.profileId, l.concat([screen])); });
       const root = ROOTS[screen] && !params.keep;
       if (root) { const order = ['home', 'diary', 'analytics', 'profile']; const a = order.indexOf(tabOf(stack[0].screen)), b = order.indexOf(tabOf(screen)); setAnim(a < 0 || b < 0 || a === b ? 'pg-in' : b > a ? 'pg-tabR' : 'pg-tabL'); }
       else setAnim('pg-fwd');
       setStack((s) => (root ? [{ screen, params }] : s.concat([{ screen, params }])));
     },
-    back: () => { setAnim('pg-back'); setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)); },
+    back: () => { setHeadX(null); setAnim('pg-back'); setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)); },
     save: (t, row) => db.save(t, session.profileId, row),
     patchProfile: async (fields) => { const cur: any = (await db.getRow('profiles', session.profileId)) || { id: session.profileId, name: session.name }; return db.save('profiles', session.profileId, { ...cur, ...fields }); }, remove: (t, row) => db.remove(t, session.profileId, row), toast, signOut: onSignOut,
     openLog: (meal) => setLog({ open: true, meal }),
+    setHead: (el) => setHeadX(() => el), toastAction: (msg, label, fn) => toast({ msg, label, fn } as any),
   };
   const go = (s: string) => app.nav(s);
   const isHome = cur.screen === 'home' && stack.length === 1;
@@ -96,6 +108,7 @@ function Shell({ session, onSignOut }: any) {
       {stack.length > 1 ? <button className="ib2" aria-label="Back" onClick={app.back}><Icon d={I.left} size={22} /></button> : isHome ? <Avatar value={profile.avatar} name={app.name} size={42} ring onClick={() => go('profile')} label="Me" /> : null}
       {isHome ? <div className="f1" style={{ minWidth: 0 }}><div className="hsm">{greet} · {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}</div><h1 style={{ fontSize: 20 }}>Hi, {app.name}</h1></div> : <h1>{title}</h1>}
       {isHome ? <BadgeCount onClick={() => go('badges')} /> : null}
+      {headX}
       <SyncPill />
       {!isHome && stack.length === 1 && tab !== 'profile' ? <Avatar value={profile.avatar} name={app.name} size={36} onClick={() => go('profile')} label="Me" /> : null}
     </header>

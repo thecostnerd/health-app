@@ -8,7 +8,7 @@ const shine = (x: number, y: number, rx: number, ry: number, rot = -30, a = .75)
 const foot = (g?: any) => `<g>${'<ellipse cx="30" cy="52" rx="17" ry="27" fill="url(#ftG)"/>'}<circle cx="16" cy="18" r="6.5" fill="url(#ftG)"/><circle cx="27" cy="13" r="5.5" fill="url(#ftG)"/><circle cx="37" cy="14" r="4.8" fill="url(#ftG)"/><circle cx="45" cy="19" r="4.2" fill="url(#ftG)"/><circle cx="50" cy="27" r="3.6" fill="url(#ftG)"/>${shine(24, 44, 5, 12, 10, .6)}</g>`;
 const steps = svg(104, 96, 'right:-6px;top:-10px',
   `<g transform="translate(52 4) rotate(20 30 45) scale(.78)">${foot()}</g><g transform="translate(14 12) rotate(-6 30 45) scale(.62)" opacity=".8">${foot()}</g>`,
-  rg('ftG', [[0, '#FFFFFF'], [.35, '#CFE0FF'], [1, '#5B8DEF']]));
+  rg('ftG', [[0, '#FFFFFF'], [.35, '#FFE4E6'], [1, '#F472B6']]));
 
 const water = svg(104, 128, 'right:-6px;top:-16px',
   `<path d="M52 8 C52 8 16 54 16 80 a36 36 0 0 0 72 0 C88 54 52 8 52 8z" fill="url(#drG)"/>${shine(38, 72, 7, 16, 20, .8)}<circle cx="64" cy="96" r="5" fill="#fff" opacity=".5"/>
@@ -102,12 +102,14 @@ const person = S(`<circle cx="48" cy="24" r="14" fill="url(#psA)"/><path d="M22 
 const moon = svg(112, 112, 'right:-16px;top:-18px', `<circle cx="58" cy="54" r="40" fill="url(#mnA)" mask="url(#mnM)"/>${shine(36, 40, 8, 4, -40, .7)}
   <path d="M18 22 l2.4 6 6 2.4 -6 2.4 -2.4 6 -2.4 -6 -6 -2.4 6 -2.4z" fill="#fff"/><path d="M28 62 l1.4 3.6 3.6 1.4 -3.6 1.4 -1.4 3.6 -1.4 -3.6 -3.6 -1.4 3.6 -1.4z" fill="#fff" opacity=".85"/>`,
   rg('mnA', [[0, '#FFFFFF'], [.3, '#C7C4FF'], [1, '#6D64E8']], '34%', '30%') + '<mask id="mnM"><rect width="112" height="112" fill="#fff"/><circle cx="78" cy="38" r="32" fill="#000"/></mask>');
-// ---- stress tile: glossy balancing stones with a leaf (v0.10) ----
-const stones = svg(116, 120, 'right:-14px;top:-14px',
-  `<ellipse cx="58" cy="100" rx="40" ry="15" fill="url(#stA)"/><ellipse cx="56" cy="74" rx="31" ry="13" fill="url(#stB)"/><ellipse cx="60" cy="52" rx="22" ry="10" fill="url(#stC)"/><ellipse cx="58" cy="34" rx="13" ry="7" fill="url(#stA)"/>
-   ${shine(40, 96, 10, 3, -8, .7)}${shine(44, 70, 8, 2.6, -8, .75)}${shine(52, 49, 6, 2, -8, .8)}${shine(53, 32, 4, 1.6, -8, .85)}
-   <path d="M70 26 C74 10 92 4 104 8 C100 22 86 30 70 26z" fill="url(#stL)"/><path d="M72 25 L96 12" stroke="#ECFDF5" stroke-width="1.6" opacity=".8"/>`,
-  rg('stA', [[0, '#FFFFFF'], [.4, '#CCFBF1'], [1, '#0F766E']]) + rg('stB', [[0, '#FFFFFF'], [.4, '#E0E7FF'], [1, '#4F46E5']]) + rg('stC', [[0, '#FFFFFF'], [.4, '#FCE7F3'], [1, '#DB2777']]) + rg('stL', [[0, '#fff'], [.3, '#BBF7D0'], [1, '#15803D']]));
+// ---- stress tile (v0.12): lotus on water ----
+const petal = (rot: number, id: string, len = 34, wd = 13) => `<path d="M60 74 C${60 - wd} ${74 - len * .5} ${60 - wd * .6} ${74 - len} 60 ${74 - len - 4} C${60 + wd * .6} ${74 - len} ${60 + wd} ${74 - len * .5} 60 74z" fill="url(#${id})" transform="rotate(${rot} 60 74)"/>`;
+const stones = svg(124, 118, 'right:-16px;top:-8px',
+  `<ellipse cx="60" cy="94" rx="52" ry="12" fill="url(#ltW)"/><ellipse cx="60" cy="94" rx="34" ry="7" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.5"/><ellipse cx="60" cy="94" rx="46" ry="10" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="1.2"/>
+   <path d="M18 88 C26 76 44 76 54 86 C42 92 28 93 18 88z" fill="url(#ltL)"/><path d="M102 88 C94 76 76 76 66 86 C78 92 92 93 102 88z" fill="url(#ltL)"/>
+   ${petal(-62, 'ltB', 30, 12)}${petal(62, 'ltB', 30, 12)}${petal(-32, 'ltA', 36, 13)}${petal(32, 'ltA', 36, 13)}${petal(0, 'ltA', 42, 14)}
+   <ellipse cx="60" cy="74" rx="10" ry="5" fill="url(#ltY)"/>${shine(56, 46, 3, 8, 0, .6)}${shine(41, 56, 2.4, 6, -32, .5)}`,
+  rg('ltW', [[0, '#FFFFFF', .9], [.5, '#A5F3FC', .7], [1, '#0E7490', .5]], '50%', '40%') + rg('ltA', [[0, '#FFFFFF'], [.45, '#FBCFE8'], [1, '#DB2777']], '40%', '20%') + rg('ltB', [[0, '#FFFFFF'], [.5, '#F9A8D4'], [1, '#BE185D']], '40%', '20%') + rg('ltL', [[0, '#ECFDF5'], [.5, '#6EE7B7'], [1, '#047857']]) + rg('ltY', [[0, '#FEF9C3'], [1, '#F59E0B']]));
 // ---- calorie card (v0.10): silog plate — garlic rice, fried egg, tomato ----
 const silog = svg(160, 140, 'right:-20px;top:4px',
   `<ellipse cx="80" cy="80" rx="72" ry="46" fill="url(#sgP)"/><ellipse cx="80" cy="78" rx="56" ry="34" fill="url(#sgQ)"/>

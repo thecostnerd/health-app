@@ -103,6 +103,12 @@ export function localSchedule(rows: any[], today: string, diary: any[] = [], now
   }
   return out;
 }
+/** v0.12: reminders this phone should ring for: your own, plus ones others set for you unless you turned that off. */
+export async function myReminders(pid: string) {
+  const rows = await db.all('reminders', pid), me = (await db.all('profiles', pid)).find((p: any) => p.id === pid);
+  let prefs: any = {}; try { prefs = JSON.parse((me && me.prefs) || '{}') || {}; } catch (e) {}
+  return rows.filter((r: any) => !r.by || r.by === pid || prefs.fromOthers !== false);
+}
 export const localKey = (pid: string) => 'notify:local:' + pid;
 export async function scheduleLocal(pid: string, ask = false) {
   const ln = LN(); if (!ln) throw new Error('not_native');
@@ -110,7 +116,7 @@ export async function scheduleLocal(pid: string, ask = false) {
   if (p.display !== 'granted') { if (!ask) return { scheduled: 0, permission: p.display }; p = await ln.requestPermissions(); if (p.display !== 'granted') throw new Error('Notifications are blocked for this app. Allow them in Android Settings → Apps → Health → Notifications.'); }
   const pending = await ln.getPending();
   if (pending && pending.notifications && pending.notifications.length) await ln.cancel({ notifications: pending.notifications.map((n: any) => ({ id: n.id })) });
-  const list = localSchedule(await db.all('reminders', pid), C.today(), await db.all('diary', pid));
+  const list = localSchedule(await myReminders(pid), C.today(), await db.all('diary', pid));
   if (list.length) await ln.schedule({ notifications: list });
   await db.setMeta(localKey(pid), true);
   return { scheduled: list.length, permission: 'granted' };
@@ -132,7 +138,7 @@ export function usualMealTime(diary: any[], meal: string, today = C.today()): st
 
 // ---------- Calendar ----------
 export async function downloadCalendar(pid: string) {
-  const text = buildICS(await db.all('reminders', pid), C.today());
+  const text = buildICS(await myReminders(pid), C.today());
   const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });
   const file = new File([blob], 'chichay-reminders.ics', { type: 'text/calendar' });
   const nav: any = navigator;

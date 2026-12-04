@@ -25,6 +25,7 @@ import { Activity, Sleep } from './screens/activity.js';
 import { StressScreen } from './screens/stressscr.js';
 import { Plan } from './screens/plan.js';
 import { Tour, TOUR_KEY } from './tour.js';
+import { Foods, FoodDetail } from './screens/foods.js';
 import { Badges, BadgeEngine, Celebration, BadgeCount, EXPLORE } from './screens/badges.js';
 import { prefsOf } from './store.js';
 const SCREENS = {
@@ -32,10 +33,10 @@ const SCREENS = {
     label: [Label, 'Nutrition label', 'diary'], quick: [QuickAdd, 'Quick add', 'diary'], scan: [Scan, 'Scan barcode', 'diary'], photo: [Photo, 'Photo estimate', 'diary'],
     activity: [Activity, 'Steps', 'trends'], sleep: [Sleep, 'Sleep', 'trends'], stress: [StressScreen, 'Stress', 'trends'], weight: [Weight, 'Weight', 'trends'], body: [Body, 'Body', 'trends'], analytics: [Analytics, 'Trends', 'trends'],
     water: [Water, 'Water', 'home'], profile: [Profile, 'Me', 'profile'], profileEdit: [ProfileEdit, 'Personal details', 'profile'], targets: [Targets, 'Daily targets', 'profile'], calc: [Calculator, 'Calorie calculator', 'profile'],
-    units: [Units, 'Units', 'profile'], appearance: [Appearance, 'Appearance', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'], badges: [Badges, 'Badges', 'profile'],
+    units: [Units, 'Units', 'profile'], appearance: [Appearance, 'Appearance', 'profile'], privacy: [Privacy, 'Privacy and data', 'profile'], reminders: [Reminders, 'Reminders', 'profile'], avatar: [ProfilePicture, 'Profile picture', 'profile'], health: [HealthSettings, 'Watch and health data', 'profile'], badges: [Badges, 'Badges', 'profile'], foods: [Foods, 'Foods', 'diary'], fooddetail: [FoodDetail, 'Food', 'diary'],
 };
 const tabOf = (screen) => { const x = SCREENS[screen]; const t = x ? x[2] : 'home'; return t === 'trends' ? 'analytics' : t; };
-const ROOTS = { home: 1, diary: 1, plan: 1, analytics: 1, profile: 1, activity: 1, sleep: 1, stress: 1, weight: 1, body: 1 };
+const ROOTS = { home: 1, diary: 1, plan: 1, foods: 1, analytics: 1, profile: 1, activity: 1, sleep: 1, stress: 1, weight: 1, body: 1 };
 const TABS = [['home', I.home, 'Today'], ['diary', I.book, 'Log'], ['', '', ''], ['analytics', I.chart, 'Trends'], ['profile', I.user, 'Me']];
 function SyncPill() {
     const [s, setS] = useState({ status: 'idle', pending: 0 });
@@ -45,9 +46,16 @@ function SyncPill() {
     const txt = s.status === 'syncing' ? 'Syncing…' : s.status === 'offline' ? `Offline · ${s.pending} waiting` : s.status === 'error' ? 'Sync problem: ' + (s.message || '') : s.pending ? `${s.pending} waiting to sync` : 'All changes saved';
     const app = useApp();
     const tap = async () => { await sync.syncNow(); const st = await new Promise((r) => { const off = sync.onSync((x) => { r(x); }); off(); }); const rej = (st.status === 'idle' && st.pending ? await db.meta('syncRejected') : null) || []; app.toast(st.status === 'idle' ? (st.pending ? st.pending + ' change(s) still waiting' + (rej.length ? '. Your Sheet refused ' + rej.length + ': ' + Array.from(new Set(rej.map((r) => r.table + ' (' + r.reason + ')'))).slice(0, 3).join(', ') + '. If you recently updated Code.gs, deploy it as a New version.' : '') : 'All changes saved to your Sheet') : st.status === 'offline' ? 'Can\'t reach your Sheet. Changes are kept on this phone and will sync when it can.' : 'Sync problem: ' + (st.message || 'unknown')); };
-    return h("button", { className: "pill", onClick: tap, "aria-label": txt + '. Sync now', title: txt, style: { cursor: 'pointer', fontFamily: 'inherit' } },
-        h("span", { className: "dot", style: { width: 7, height: 7, background: col, boxShadow: '0 0 0 3px color-mix(in srgb,' + col + ' 22%,transparent)' } }),
-        short);
+    const kind = s.status === 'error' ? 'err' : s.status === 'offline' ? 'off' : s.status === 'syncing' ? 'run' : s.pending ? 'wait' : 'ok';
+    const C2 = { ok: 'var(--green)', run: 'var(--blue, #2563EB)', wait: 'var(--amber)', off: 'var(--mut)', err: 'var(--red)' };
+    const mark = { ok: h("path", { d: "M9.5 13l2 2 3.5-3.5" }), run: h("path", { d: "M12 10v5M9.5 12.5L12 10l2.5 2.5" }), wait: null, off: h("path", { d: "M4 4l16 16" }), err: h("path", { d: "M12 10v3M12 15.5h.01" }) };
+    void col;
+    void short;
+    return h("button", { className: 'syncic s-' + kind, onClick: tap, "aria-label": txt + '. Sync now', title: txt },
+        h("svg", { width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: C2[kind], strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+            h("path", { d: "M7 18h10a4 4 0 0 0 .5-8 6 6 0 0 0-11.5 1.5A3.5 3.5 0 0 0 7 18z" }),
+            mark[kind]),
+        kind === 'wait' || (kind === 'off' && s.pending) ? h("span", { className: "syncn" }, s.pending) : null);
 }
 function Shell({ session, onSignOut }) {
     const [stack, setStack] = useState([{ screen: 'home', params: {} }]);
@@ -55,6 +63,7 @@ function Shell({ session, onSignOut }) {
     const [log, setLog] = useState({ open: false });
     const [anim, setAnim] = useState('pg-in');
     const [toastEl, toast] = useToast();
+    const [headX, setHeadX] = useState(null);
     const [tour, setTour] = useState(false);
     useEffect(() => { let off = false; setTimeout(() => Promise.all([db.meta(TOUR_KEY(session.profileId)), db.all('diary', session.profileId)]).then(([v, d]) => { if (!off && !v && !(d || []).length && !window.__noTour)
         setTour(true); }), 900); const h2 = () => setTour(true); window.addEventListener('chichay-tour', h2); return () => { off = true; window.removeEventListener('chichay-tour', h2); }; }, []);
@@ -80,6 +89,7 @@ function Shell({ session, onSignOut }) {
         screen: cur.screen, params: cur.params,
         nav: (screen, params = {}) => {
             setLog({ open: false });
+            setHeadX(null);
             if (EXPLORE.includes(screen))
                 db.meta('explored:' + session.profileId).then((v) => { const l = v || []; if (!l.includes(screen))
                     db.setMeta('explored:' + session.profileId, l.concat([screen])); });
@@ -93,10 +103,11 @@ function Shell({ session, onSignOut }) {
                 setAnim('pg-fwd');
             setStack((s) => (root ? [{ screen, params }] : s.concat([{ screen, params }])));
         },
-        back: () => { setAnim('pg-back'); setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)); },
+        back: () => { setHeadX(null); setAnim('pg-back'); setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)); },
         save: (t, row) => db.save(t, session.profileId, row),
         patchProfile: async (fields) => { const cur = (await db.getRow('profiles', session.profileId)) || { id: session.profileId, name: session.name }; return db.save('profiles', session.profileId, { ...cur, ...fields }); }, remove: (t, row) => db.remove(t, session.profileId, row), toast, signOut: onSignOut,
         openLog: (meal) => setLog({ open: true, meal }),
+        setHead: (el) => setHeadX(() => el), toastAction: (msg, label, fn) => toast({ msg, label, fn }),
     };
     const go = (s) => app.nav(s);
     const isHome = cur.screen === 'home' && stack.length === 1;
@@ -115,6 +126,7 @@ function Shell({ session, onSignOut }) {
                         "Hi, ",
                         app.name)) : h("h1", null, title),
                 isHome ? h(BadgeCount, { onClick: () => go('badges') }) : null,
+                headX,
                 h(SyncPill, null),
                 !isHome && stack.length === 1 && tab !== 'profile' ? h(Avatar, { value: profile.avatar, name: app.name, size: 36, onClick: () => go('profile'), label: "Me" }) : null),
             h("main", { className: "main" },

@@ -123,6 +123,15 @@ export function localSchedule(rows, today, diary = [], nowMs = Date.now()) {
     }
     return out;
 }
+export async function myReminders(pid) {
+    const rows = await db.all('reminders', pid), me = (await db.all('profiles', pid)).find((p) => p.id === pid);
+    let prefs = {};
+    try {
+        prefs = JSON.parse((me && me.prefs) || '{}') || {};
+    }
+    catch (e) { }
+    return rows.filter((r) => !r.by || r.by === pid || prefs.fromOthers !== false);
+}
 export const localKey = (pid) => 'notify:local:' + pid;
 export async function scheduleLocal(pid, ask = false) {
     const ln = LN();
@@ -139,7 +148,7 @@ export async function scheduleLocal(pid, ask = false) {
     const pending = await ln.getPending();
     if (pending && pending.notifications && pending.notifications.length)
         await ln.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
-    const list = localSchedule(await db.all('reminders', pid), C.today(), await db.all('diary', pid));
+    const list = localSchedule(await myReminders(pid), C.today(), await db.all('diary', pid));
     if (list.length)
         await ln.schedule({ notifications: list });
     await db.setMeta(localKey(pid), true);
@@ -173,7 +182,7 @@ export function usualMealTime(diary, meal, today = C.today()) {
     return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 }
 export async function downloadCalendar(pid) {
-    const text = buildICS(await db.all('reminders', pid), C.today());
+    const text = buildICS(await myReminders(pid), C.today());
     const blob = new Blob([text], { type: 'text/calendar;charset=utf-8' });
     const file = new File([blob], 'chichay-reminders.ics', { type: 'text/calendar' });
     const nav = navigator;

@@ -131,8 +131,9 @@ function HeartRateCard({ native, plat }) {
 export function HealthSettings() {
     const app = useApp(), pid = app.profileId;
     const [st, load] = useHealthState();
-    const [busy, setBusy] = useState(false), [res, setRes] = useState(null), [tok, setTok] = useState(''), [err, setErr] = useState('');
+    const [busy, setBusy] = useState(false), [res, setRes] = useState(null), [tok, setTok] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState('');
     const plat = HL.platform();
+    const act = useRows('activity_daily', pid) || [], slp = useRows('sleep_daily', pid) || [], str = useRows('stress_daily', pid) || [], wts = useRows('weights', pid) || [], meas = useRows('measures', pid) || [];
     const doSync = async (days) => { setBusy(true); setErr(''); try {
         if (!st.on || await HL.needsReauth(pid))
             await HL.connect(pid);
@@ -164,18 +165,35 @@ export function HealthSettings() {
     } };
     if (!st.ready)
         return null;
+    const live = (xs) => xs.filter((r) => !r.deleted);
+    const lastOf = (xs, ok) => live(xs).filter(ok).map((r) => String(r.date)).sort().pop() || '';
+    const since = (d) => { if (!d)
+        return 'none yet'; const n = C.daysBetween(d, C.today()); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 7 ? n + ' days ago' : C.fmtDate(d); };
+    const fresh = (d) => !!d && C.daysBetween(d, C.today()) <= 2;
+    const dSteps = lastOf(act, (r) => Number(r.steps) > 0), dSleep = lastOf(slp, (r) => Number(r.asleep_min) > 0), dHr = lastOf(str, (r) => r.score !== '' && r.score != null), dW = lastOf(wts, () => true), dBf = lastOf(meas, (r) => r.site === 'body_fat');
+    const srcs = new Set(live(act).concat(live(slp)).map((r) => String(r.source || '')));
+    const usesShortcut = srcs.has('shortcut'), usesImport = srcs.has('apple_health'), usesScale = !!dBf;
+    const chips = [['Steps', dSteps, I.walk || I.bolt], ['Sleep', dSleep, I.moon], ['Heart rate', dHr, I.heart], ['Weight', dW, I.scale]];
+    const ways = [];
+    ways.push(['app', HL.isNative() ? HL.NAME() : 'Chichay phone app', HL.isNative() ? (st.on ? 'Reads steps, sleep, heart rate and scale readings' : 'Allow it once to read your watch data') : 'Android: reads Health Connect (Garmin, Samsung). iPhone: Apple Health.', I.watch, !!(HL.isNative() && st.on), true]);
+    ways.push(['shortcut', 'iPhone Shortcut', 'Sends today’s steps and sleep from the web app', I.bolt, usesShortcut, plat !== 'android']);
+    ways.push(['import', 'Apple Health history', 'Fill in past months from an export file', I.down || I.cal, usesImport, plat !== 'android']);
+    ways.push(['scale', 'Smart scale', 'Weight and body fat from Eufy and others', I.scale, usesScale, true]);
+    const helpRows = [['hr', 'Heart rate for the stress score'], ...(plat !== 'android' ? [['numbers', 'Numbers different from the Health app?']] : []), ...(plat !== 'ios' ? [['garmin', 'Garmin steps counted twice or missing?']] : [])];
+    const anyFresh = [dSteps, dSleep, dHr, dW].some(fresh);
     return h("div", { className: "col gap12" },
-        h(HeartRateCard, { native: HL.isNative(), plat: plat }),
-        h(ScaleCard, null),
-        h(HistoryImport, null),
-        HL.isNative() ? h("div", { className: "card col gap12" },
+        h("div", { className: "card col gap12 hstat" },
             h("div", { className: "row", style: { gap: 12 } },
-                h("span", { className: "av", style: { background: 'var(--accSoft)', color: 'var(--acc)' } },
+                h("span", { className: "av", style: { background: anyFresh ? 'color-mix(in srgb,var(--green) 16%,transparent)' : 'var(--soft)', color: anyFresh ? 'var(--green)' : 'var(--mut)' } },
                     h(Icon, { d: I.watch })),
                 h("div", { className: "f1" },
-                    h("div", { className: "h2", style: { fontSize: 16 } }, HL.NAME()),
-                    h("div", { className: "lbl sm" }, st.avail.available ? (st.on ? 'Connected · last synced ' + ago(st.last) : 'Not connected yet') : 'Not available: ' + (st.avail.reason || 'unknown reason')))),
-            st.avail.available ? h("div", { className: "grid2" },
+                    h("div", { className: "h2", style: { fontSize: 16 } }, anyFresh ? 'Data is coming in' : dSteps || dSleep || dW ? 'Nothing new lately' : 'No watch data yet'),
+                    h("div", { className: "lbl sm" }, HL.isNative() ? (st.avail.available ? (st.on ? 'Last synced ' + ago(st.last) : 'Not connected on this phone') : HL.NAME() + ' isn’t available: ' + (st.avail.reason || 'unknown reason')) : 'Arrives through the phone app, Shortcut or import below'))),
+            h("div", { className: "hchips" }, chips.map(([l, d, ic]) => h("div", { key: l, className: 'hchip' + (fresh(d) ? ' ok' : d ? '' : ' none') },
+                h(Icon, { d: ic, size: 15 }),
+                h("b", null, l),
+                h("span", null, since(d))))),
+            HL.isNative() && st.avail.available ? h("div", { className: "grid2" },
                 h("button", { className: "btn", disabled: busy, onClick: () => doSync() }, busy ? 'Reading…' : st.on ? 'Sync now' : 'Connect'),
                 st.on ? h("button", { className: "btn2", disabled: busy, onClick: () => doSync(60) }, "Re-read 60 days") : h("span", null)) : null,
             res ? h("div", { className: "sm", "aria-live": "polite" },
@@ -189,6 +207,22 @@ export function HealthSettings() {
                 res.stressDays ? ', stress score on ' + pl(res.stressDays, 'day') : '',
                 ".",
                 res.errors.length ? ' Some data couldn\'t be read: ' + res.errors.join('; ') : '') : null,
+            err ? h("div", { className: "err" }, err) : null),
+        h("div", { className: "lbl sm sb", style: { margin: '4px 4px -4px' } }, "Ways to connect"),
+        h("div", { className: "card list" }, ways.filter((w) => w[5]).map(([k, t, sub, ic, on]) => h("button", { key: k, className: "li", onClick: () => setOpen(k) },
+            h("span", { className: "av", style: { background: on ? 'var(--accSoft)' : 'var(--soft)', color: on ? 'var(--acc)' : 'var(--mut)' } },
+                h(Icon, { d: ic })),
+            h("span", { className: "f1", style: { textAlign: 'left' } },
+                h("span", { className: "row", style: { gap: 6 } },
+                    h("b", { style: { fontWeight: 600 } }, t),
+                    h("span", { className: 'htag' + (on ? ' on' : '') }, on ? 'In use' : 'Set up')),
+                h("span", { className: "lbl xs", style: { display: 'block', marginTop: 2 } }, sub)),
+            h(Icon, { d: I.right, size: 18 })))),
+        h("div", { className: "lbl sm sb", style: { margin: '4px 4px -4px' } }, "Help"),
+        h("div", { className: "card list" }, helpRows.map(([k, t]) => h("button", { key: k, className: "li", onClick: () => setOpen(k) },
+            h("span", { className: "f1", style: { textAlign: 'left' } }, t),
+            h(Icon, { d: I.right, size: 18 })))),
+        h(Sheet, { open: open === 'app', onClose: () => setOpen(''), title: HL.isNative() ? HL.NAME() : 'Phone app' }, HL.isNative() ? h("div", { className: "col gap12" },
             plat === 'android' ? h("div", { className: "col gap8" },
                 h("div", { className: "lbl sm", style: { lineHeight: 1.5 } },
                     h("b", null, "For Garmin:"),
@@ -196,23 +230,43 @@ export function HealthSettings() {
                     h("b", null, "Garmin Connect first"),
                     " under Data and access \u2192 Steps (and Sleep) \u2192 Data sources and priority, so the phone's own step counter isn't counted instead."),
                 h("button", { className: "btn2", onClick: () => HL.plug().openHealthConnectSettings() }, "Open Health Connect settings")) : h("div", { className: "lbl sm", style: { lineHeight: 1.5 } }, "Apple Watch data comes through the Health app. To change what this app may read: Health app \u2192 your picture \u2192 Apps \u2192 Chichay. The app reads when you open it, and again after 10 minutes in use."),
-            st.on ? h("button", { className: "link", style: { alignSelf: 'flex-start' }, onClick: async () => { await HL.disconnect(pid); load(); } }, "Stop syncing on this phone") : null) : h("div", { className: "card col gap8" },
-            h("div", { className: "h2", style: { fontSize: 16 } }, "Getting watch data into the web app"),
+            st.on ? h("button", { className: "link", style: { alignSelf: 'flex-start' }, onClick: async () => { await HL.disconnect(pid); load(); } }, "Stop syncing on this phone") : null) : h("div", { className: "col gap8" },
             h("div", { className: "sm", style: { lineHeight: 1.55 } },
                 "A browser can't read Apple Health or Health Connect directly. Two ways in:",
                 h("ul", { style: { margin: '6px 0 0', paddingLeft: 18 } },
                     h("li", null,
                         h("b", null, "iPhone + Apple Watch:"),
-                        " the iPhone Shortcut below sends today's steps, active energy and sleep to your Sheet."),
+                        " the iPhone Shortcut (in Ways to connect) sends today's steps, active energy and sleep to your Sheet."),
                     h("li", null,
                         h("b", null, "Samsung + Garmin:"),
                         " the Android app (APK) reads Health Connect, which Garmin Connect writes to.")),
-                "Either way it lands in your Sheet, and this app shows it after its next sync.")),
-        plat !== 'android' ? h("div", { className: "card col gap8" },
-            h("div", { className: "h2", style: { fontSize: 16 } }, "iPhone: Shortcut"),
-            h("div", { className: "sm", style: { lineHeight: 1.55 } }, "An iPhone Shortcut can send today's steps, active energy and last night's sleep straight to your Sheet. It only works while the iPhone is unlocked, so run it from an automation like \"when I open the Health app\". The README (Phase 5 setup, step D) has the step-by-step recipe."),
-            h("details", { className: "tipbox" },
-                h("summary", null, "Numbers different from the Health app?"),
+                "Either way it lands in your Sheet, and this app shows it after its next sync."))),
+        h(Sheet, { open: open === 'shortcut', onClose: () => setOpen(''), title: "iPhone Shortcut" },
+            h("div", { className: "col gap8" },
+                h("div", { className: "sm", style: { lineHeight: 1.55 } }, "An iPhone Shortcut can send today's steps, active energy and last night's sleep straight to your Sheet. It only works while the iPhone is unlocked, so run it from an automation like \"when I open the Health app\". The README (Phase 5 setup, step D) has the step-by-step recipe."),
+                !tok ? h("button", { className: "btn2", onClick: makeToken },
+                    h(Icon, { d: I.bolt, size: 18 }),
+                    "Create a Shortcut code") : h("div", { className: "col gap8" },
+                    h("label", { className: "f" },
+                        "Address (paste into the Shortcut)",
+                        h("input", { className: "inp", readOnly: true, value: sync.getApiUrl(), onFocus: (e) => e.target.select() })),
+                    h("button", { className: "chip s", style: { alignSelf: 'flex-start' }, onClick: () => copy(sync.getApiUrl()) }, "Copy address"),
+                    h("label", { className: "f" },
+                        "Shortcut code (keep it private, valid 180 days)",
+                        h("input", { className: "inp", readOnly: true, value: tok, onFocus: (e) => e.target.select() })),
+                    h("button", { className: "chip s", style: { alignSelf: 'flex-start' }, onClick: () => copy(tok) }, "Copy code"),
+                    h("div", { className: "lbl xs" },
+                        "This code can only add steps and sleep for ",
+                        app.name,
+                        ". Signing out of every device, or changing the PIN, doesn't cancel it; create a new one and delete the old Shortcut if it's ever shared by mistake.")))),
+        h(Sheet, { open: open === 'import', onClose: () => setOpen(''), title: "Apple Health history" },
+            h(HistoryImport, null)),
+        h(Sheet, { open: open === 'scale', onClose: () => setOpen(''), title: "Smart scale" },
+            h(ScaleCard, { expanded: true })),
+        h(Sheet, { open: open === 'hr', onClose: () => setOpen(''), title: "Heart rate" },
+            h(HeartRateCard, { native: HL.isNative(), plat: plat })),
+        h(Sheet, { open: open === 'numbers', onClose: () => setOpen(''), title: "Numbers different?" },
+            h("div", { className: "col gap8" },
                 h("div", { className: "sm", style: { lineHeight: 1.55 } }, "The Health app merges iPhone and Apple Watch records so nothing counts twice. Let Chichay do the same: send the raw records and it rebuilds each day itself (this also repairs earlier days)."),
                 h("ol", { className: "sm", style: { margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.55 } },
                     h("li", null,
@@ -272,23 +326,16 @@ export function HealthSettings() {
                 h("div", { className: "lbl xs", style: { marginTop: 6 } },
                     "If iPhone says it can't share that many Health items: Settings \u2192 Apps \u2192 Shortcuts \u2192 Advanced \u2192 turn on ",
                     h("b", null, "Allow Sharing Large Amounts of Data"),
-                    ". Phone steps count only when the Watch recorded nothing at that time, like the Health app. If the summary says \"Watch 0\", the Source detail is missing from step 2.")),
-            !tok ? h("button", { className: "btn2", onClick: makeToken },
-                h(Icon, { d: I.bolt, size: 18 }),
-                "Create a Shortcut code") : h("div", { className: "col gap8" },
-                h("label", { className: "f" },
-                    "Address (paste into the Shortcut)",
-                    h("input", { className: "inp", readOnly: true, value: sync.getApiUrl(), onFocus: (e) => e.target.select() })),
-                h("button", { className: "chip s", style: { alignSelf: 'flex-start' }, onClick: () => copy(sync.getApiUrl()) }, "Copy address"),
-                h("label", { className: "f" },
-                    "Shortcut code (keep it private, valid 180 days)",
-                    h("input", { className: "inp", readOnly: true, value: tok, onFocus: (e) => e.target.select() })),
-                h("button", { className: "chip s", style: { alignSelf: 'flex-start' }, onClick: () => copy(tok) }, "Copy code"),
-                h("div", { className: "lbl xs" },
-                    "This code can only add steps and sleep for ",
-                    app.name,
-                    ". Signing out of every device, or changing the PIN, doesn't cancel it; create a new one and delete the old Shortcut if it's ever shared by mistake."))) : null,
-        err ? h("div", { className: "err" }, err) : null);
+                    ". Phone steps count only when the Watch recorded nothing at that time, like the Health app. If the summary says \"Watch 0\", the Source detail is missing from step 2."))),
+        h(Sheet, { open: open === 'garmin', onClose: () => setOpen(''), title: "Garmin and Health Connect" },
+            h("div", { className: "col gap12" },
+                h("div", { className: "sm", style: { lineHeight: 1.55 } },
+                    "In the ",
+                    h("b", null, "Garmin Connect"),
+                    " app, turn on Health Connect sharing (Settings \u2192 Connected apps \u2192 Health Connect). Then, in Health Connect, put ",
+                    h("b", null, "Garmin Connect first"),
+                    " under Data and access \u2192 Steps (and Sleep) \u2192 Data sources and priority, so the phone's own step counter isn't counted instead."),
+                HL.isNative() && plat === 'android' ? h("button", { className: "btn2", onClick: () => HL.plug().openHealthConnectSettings() }, "Open Health Connect settings") : null)));
 }
 function HistoryImport() {
     const app = useApp(), pid = app.profileId;
@@ -378,8 +425,8 @@ function HistoryImport() {
                 ". They upload to your Sheet over the next few syncs. Days the Shortcut also sends are simply updated, never doubled.") : null,
             h("div", { className: "lbl xs" }, "Same rules as the Shortcut: the Watch counts first and the iPhone only fills gaps, so totals match the Health app. Importing again just updates the same days.")));
 }
-function ScaleCard() {
-    const [open, setOpen] = useState(false);
+function ScaleCard({ expanded = false }) {
+    const [open, setOpen] = useState(expanded);
     const [shot, setShot] = useState('');
     return h("div", { className: "card col gap12" },
         h("div", { className: "row", style: { gap: 12 } },

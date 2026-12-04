@@ -1,6 +1,6 @@
 import { h, Fragment, useState, useMemo } from '../react.js';
 import { favList, toggleFav, useApp, useRows, parseJSON } from '../store.js';
-import { Icon, I, MEALS, MEAL_IC, Chips, Stepper, SrcTag, Empty, NumField, TextField, Sheet, Segs, NumInput } from '../ui.js';
+import { Icon, I, FoodIcon, MEALS, MEAL_IC, Chips, Stepper, SrcTag, Empty, NumField, TextField, Sheet, Segs, NumInput } from '../ui.js';
 import * as C from '../calc.js';
 import { searchOFF, searchUSDA, toFoodRow } from '../online.js';
 const UNIT_L = { g: 'g', ml: 'ml', kg: 'kg', oz: 'oz', piece: 'piece', tbsp: 'tbsp', tsp: 'tsp', cup: 'cup', custom: 'serving' };
@@ -65,7 +65,7 @@ export function Library() {
                 "Usual for ",
                 meal.toLowerCase()),
             h("div", { className: "card list" }, usual.map((f) => h("button", { key: f.id, className: "li", onClick: () => app.nav('add', { foodId: f.id, meal }) },
-                h(Icon, { d: I.sync, size: 16 }),
+                h(FoodIcon, { name: f.name, food: f, size: 34 }),
                 h("span", { className: "f1", style: { fontWeight: 500 } }, f.name),
                 h("span", { className: "lbl sm" },
                     atMeal[f.id],
@@ -78,6 +78,7 @@ export function Library() {
             C.fmtDate(app.date),
             q ? ' · Your library (shared)' : ''),
         shown.length ? h("div", { className: "card list" }, shown.map((f) => h("div", { key: f.id, className: "li", style: { cursor: 'default' } },
+            h(FoodIcon, { name: f.name, food: f, size: 34 }),
             h("button", { className: "row f1", style: { border: 0, background: 'none', padding: 0, color: 'var(--ink)', font: 'inherit', textAlign: 'left', cursor: 'pointer', gap: 12 }, onClick: () => app.nav('add', { foodId: f.id, meal }) },
                 h("div", { className: "f1" },
                     h("div", { style: { fontWeight: 500 } }, f.name),
@@ -281,7 +282,8 @@ export function FoodEditor() {
 export function Recipe() {
     const app = useApp(), u = app.units, foods = useRows('foods', app.profileId);
     const existing = (foods || []).find((f) => f.id === app.params.id);
-    const init = useMemo(() => existing ? { name: existing.name, ...parseJSON(existing.recipe_json, { items: [], cooked: null }) } : { name: '', items: [], cooked: null }, [existing && existing.id, !!foods]);
+    const pre = app.params.items;
+    const init = useMemo(() => existing ? { name: existing.name, ...parseJSON(existing.recipe_json, { items: [], cooked: null }) } : { name: '', items: pre || [], cooked: pre ? pre.reduce((a, x) => a + Number(x.qty || 0), 0) || null : null }, [existing && existing.id, !!foods]);
     const [r, setR] = useState(null);
     const [pick, setPick] = useState(false);
     const [q, setQ] = useState('');
@@ -388,6 +390,7 @@ export function Recipe() {
         h(Sheet, { open: pick, onClose: () => setPick(false), title: "Add ingredient" },
             h("input", { className: "inp", placeholder: "Search", "aria-label": "Search ingredients", value: q, onChange: (e) => setQ(e.target.value) }),
             h("div", { className: "col", style: { marginTop: 8 } }, cands.slice(0, 40).map((f) => h("button", { key: f.id, className: "li", onClick: () => { set({ items: cur.items.concat([{ food_id: f.id, qty: f.ref_qty, unit: f.ref_unit }]) }); setPick(false); setQ(''); } },
+                h(FoodIcon, { name: f.name, food: f, size: 30 }),
                 h("span", { className: "f1" }, f.name),
                 h("span", { className: "lbl sm" }, f.kind === 'ingredient' ? 'Ingredient' : 'Prepared')))),
             !cands.length ? h("div", { className: "lbl sm", style: { marginTop: 8 } }, "No foods found. Create the ingredient first in the library.") : null,

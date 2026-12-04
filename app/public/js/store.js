@@ -57,7 +57,7 @@ catch (e) {
 export { today };
 export function prefsOf(p) { return parseJSON(p && p.prefs, {}) || {}; }
 export function setPref(app, k, v) { return app.patchProfile({ prefs: JSON.stringify({ ...prefsOf(app.profile), [k]: v }) }); }
-export const APP_VERSION = '0.11.0';
+export const APP_VERSION = '0.12.0';
 export function favList(app, foods) {
     const saved = parseJSON(app.profile.favs, null);
     if (Array.isArray(saved))

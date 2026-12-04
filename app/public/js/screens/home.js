@@ -1,13 +1,13 @@
 import { h, Fragment, useState, useEffect, useLayoutEffect, useRef } from '../react.js';
 import { useApp, useRows, targetsOn, parseJSON, prefsOf } from '../store.js';
 import { moodNow, pastMood, usualCurve, dayMood, dotClass } from '../mood.js';
-import { Icon, I, Bars, Sheet, MEAL_IC, MEAL_COL, MEALS, CountUp } from '../ui.js';
+import { Icon, I, Bars, Sheet, CountUp } from '../ui.js';
 import { artHtml } from '../art.js';
 import * as C from '../calc.js';
 import { scoreAll } from '../sleepscore.js';
 import { stressBand } from '../stress.js';
 import { planDay } from './plan.js';
-import { NextUp, FiberNudge, WorthKnowing, NotSetUp, BadgeBanner, RecapAuto } from './today2.js';
+import { NextUp, WorthKnowing, NotSetUp, BadgeBanner, RecapAuto } from './today2.js';
 const Art = ({ name, cls = '' }) => h("span", { className: 'artw ' + cls, "aria-hidden": "true", dangerouslySetInnerHTML: { __html: artHtml(name) } });
 export function DateBar({ value = '', onPick = null, future = 0 } = {}) {
     const app = useApp(), t = C.today(), pid = app.profileId, cur = value || app.date, pick = onPick || app.setDate, last = C.addDays(t, future);
@@ -153,6 +153,9 @@ export function StreakArt({ state, size = 30 }) {
 export const STREAK_TXT = { fire: 'On fire', going: 'Keep going', saved: 'Kept with a skip', out: 'Start a streak' };
 export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, plan = null, streak = null, diary = null, date = '', preview = null }) {
     const app = useApp(), u = app.units, p = app.profile;
+    const addOn = !!prefsOf(p).addActive && burned != null && burned > 0;
+    if (addOn)
+        tg = { ...tg, kcal: tg.kcal + Math.round(burned) };
     const left = tg.kcal - tot.kcal, used = tg.kcal > 0 ? tot.kcal / tg.kcal : 0;
     const moodOn = prefsOf(p).mood !== false, [, tick] = useState(0), day = date || C.today(), isToday = day === C.today();
     useEffect(() => { if (!moodOn || !isToday || preview)
@@ -219,8 +222,8 @@ export function CalorieCard({ tot, tg, burned = null, onClick, compact = false, 
                     h("b", { className: "num" }, C.fmtE(plan.planned, u)),
                     h("span", null, "planned")) : null,
                 h("div", null,
-                    h("b", { className: "num" }, burned != null ? '+' + C.fmtE(burned, u) : '—'),
-                    h("span", null, "active")),
+                    h("b", { className: "num" }, burned != null ? (addOn ? '+' : '') + C.fmtE(burned, u) : '—'),
+                    h("span", null, addOn ? 'exercise added' : 'burned')),
                 h("div", null,
                     h("b", { className: "num" }, tot.kcal ? '−' + C.fmtE(tot.kcal, u) : '0'),
                     h("span", null, "eaten")))),
@@ -276,7 +279,7 @@ export function MacroTiles({ tot, tg, onClick }) {
     }));
 }
 export const TILES = [
-    { k: 'steps', title: 'Steps', cat: 'Activity', bg: 'linear-gradient(160deg,#6E9BF5,#4C7CE8)', art: 'steps', src: 'Watch · Shortcut', nav: 'activity' },
+    { k: 'steps', title: 'Steps', cat: 'Activity', bg: 'linear-gradient(160deg,#FDBA74,#EC4899)', art: 'steps', src: 'Watch · Shortcut', nav: 'activity' },
     { k: 'sleep', title: 'Sleep', cat: 'Sleep', bg: 'linear-gradient(160deg,#4338CA,#2E2A86)', art: 'moon', src: 'Watch · Shortcut', nav: 'sleep' },
     { k: 'water', title: 'Water', cat: 'Nutrition', bg: 'linear-gradient(160deg,#2CC4D8,#0EA5B7)', art: 'water', src: 'Logged here', nav: 'water' },
     { k: 'weight', title: 'Weight', cat: 'Body', bg: 'linear-gradient(160deg,#3CCB94,#1FA97A)', art: 'weight', src: 'Weigh-ins', nav: 'weight' },
@@ -572,11 +575,15 @@ export function Home() {
         setItems(readLayout(app.profile.dash)); }, [savedKey]);
     const save = (next) => { setItems(next); app.patchProfile({ dash: JSON.stringify({ v: 2, items: next }) }); };
     const rects = () => { const m = {}; document.querySelectorAll('.today [data-k]').forEach((el) => { m[el.getAttribute('data-k')] = el.getBoundingClientRect(); }); return m; };
+    const mainEl = () => document.querySelector('.main');
+    const slotsNow = () => { const m = rects(), st = mainEl() ? mainEl().scrollTop : 0; return { m, st }; };
     useLayoutEffect(() => {
         const before = flip.current;
         flip.current = null;
         if (!before)
             return;
+        if (drag.current)
+            drag.current.slots = slotsNow();
         const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
         document.querySelectorAll('.today [data-k]').forEach((el) => {
             const k = el.getAttribute('data-k'), a = before[k];
@@ -588,7 +595,7 @@ export function Home() {
             el.style.transition = 'none';
             el.style.transform = `translate(${dx}px,${dy}px)`;
             el.getBoundingClientRect();
-            el.style.transition = 'transform .28s cubic-bezier(.2,.9,.3,1)';
+            el.style.transition = 'transform .22s cubic-bezier(.2,.85,.25,1.05)';
             el.style.transform = '';
             const done = () => { el.style.transition = ''; el.removeEventListener('transitionend', done); };
             el.addEventListener('transitionend', done);
@@ -600,25 +607,30 @@ export function Home() {
             if (!d)
                 return;
             e.preventDefault && e.preventDefault();
-            d.ghost.style.transform = `translate3d(${e.clientX - d.dx}px,${e.clientY - d.dy}px,0) scale(1.04) rotate(-1.2deg)`;
-            const main = document.querySelector('.main');
+            d.ghost.style.transform = `translate3d(${e.clientX - d.dx}px,${e.clientY - d.dy}px,0) scale(1.04) rotate(-1deg)`;
+            const main = mainEl();
             if (main) {
                 if (e.clientY < 110)
-                    main.scrollTop -= 14;
+                    main.scrollTop -= 12;
                 else if (e.clientY > innerHeight - 120)
-                    main.scrollTop += 14;
+                    main.scrollTop += 12;
             }
-            const el = document.elementFromPoint(e.clientX, e.clientY);
-            const over = el && el.closest ? el.closest('.today [data-k]') : null;
-            if (!over)
+            if (Date.now() < d.lockUntil)
                 return;
-            const ok = over.getAttribute('data-k');
-            if (ok === d.k)
+            const shift = (main ? main.scrollTop : 0) - d.slots.st;
+            let ok = '';
+            for (const k of Object.keys(d.slots.m)) {
+                if (k === d.k)
+                    continue;
+                const r = d.slots.m[k], top = r.top - shift, ix = r.width * 0.25, iy = r.height * 0.25;
+                if (e.clientX > r.left + ix && e.clientX < r.right - ix && e.clientY > top + iy && e.clientY < top + r.height - iy) {
+                    ok = k;
+                    break;
+                }
+            }
+            if (!ok)
                 return;
-            if (Date.now() - d.at < 160 && ok === d.lastOver)
-                return;
-            d.lastOver = ok;
-            d.at = Date.now();
+            d.lockUntil = Date.now() + 240;
             setItems((cur) => { const from = cur.findIndex((x) => x.k === d.k), to = cur.findIndex((x) => x.k === ok); if (from < 0 || to < 0)
                 return cur; flip.current = rects(); const n = cur.slice(); const [m] = n.splice(from, 1); n.splice(to, 0, m); d.items = n; return n; });
         };
@@ -657,7 +669,8 @@ export function Home() {
         Object.assign(ghost.style, { animation: 'none', position: 'fixed', left: '0', top: '0', width: r.width + 'px', height: r.height + 'px', margin: '0', zIndex: '90', pointerEvents: 'none', transform: `translate3d(${r.left}px,${r.top}px,0)` });
         document.body.appendChild(ghost);
         requestAnimationFrame(() => { ghost.style.transform = `translate3d(${r.left}px,${r.top}px,0) scale(1.04) rotate(-1.2deg)`; });
-        drag.current = { k, items: null, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top, at: 0, lastOver: '' };
+        document.body.classList.add('dragging');
+        drag.current = { k, items: null, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top, lockUntil: 0, slots: slotsNow() };
         setSel('');
         setDragK(k);
         document.body.classList.add('dragging');
@@ -668,14 +681,13 @@ export function Home() {
     const diary = D.diary;
     const day = diary.filter((d) => d.date === app.date), tot = C.sumNut(day);
     const burned = C.dailyValue(D.steps, app.date, 'active_kcal');
-    const meals = MEALS.filter((m) => m !== 'Other' || day.some((d) => d.meal === 'Other'));
     const setSize = (k, s) => save(items.map((x) => (x.k === k ? { ...x, s } : x)));
     const remove = (k) => { setSel(''); save(items.filter((x) => x.k !== k)); };
     const add = (k, s) => { if (!items.some((x) => x.k === k))
         save(items.concat([{ k, s }])); app.toast(tdef(k).title + ' added'); };
     const fixed = (k) => k === 'cal' ? h(CalorieCard, { tot: tot, tg: tg, burned: burned, streak: D.stk, plan: planDay(planRows, diary, app.date), diary: diary, date: app.date, onClick: () => !edit && app.nav('diary') }) : h(MacroTiles, { tot: tot, tg: tg, onClick: () => !edit && app.nav('diary') });
     const groups = [];
-    const empty = edit ? [] : items.filter((x) => x.k !== 'cal' && x.k !== 'macros' && neverHadData(x.k, D)).map((x) => tdef(x.k));
+    const emptyAll = items.filter((x) => x.k !== 'cal' && x.k !== 'macros' && neverHadData(x.k, D)).map((x) => tdef(x.k)), empty = edit ? [] : emptyAll;
     items.filter((x) => !empty.some((t) => t.k === x.k)).forEach((x) => { if (x.k === 'cal' || x.k === 'macros')
         groups.push({ fixed: x.k });
     else {
@@ -698,6 +710,7 @@ export function Home() {
             "Drag \u283F to move \u00B7 tap a tile to resize \u00B7 ",
             h(Icon, { d: I.minus, size: 13 }),
             " removes it") : null,
+        edit ? h(NotSetUp, { items: emptyAll }) : null,
         tg.isDefault && !edit ? h("button", { className: "quick", onClick: () => app.nav('targets') },
             h("span", { className: "qi", style: { background: 'var(--accSoft)', color: 'var(--acc)' } },
                 h(Icon, { d: I.target, size: 18 })),
@@ -712,7 +725,7 @@ export function Home() {
             h("span", { className: "tgrip dark", "aria-label": 'Drag to move ' + (g.fixed === 'cal' ? 'Calories' : 'Macros'), onPointerDown: (e) => onGrip(e, g.fixed) },
                 h(Icon, { d: I.grip, size: 20 }))) : h("div", { key: g.fixed, "data-k": g.fixed, className: "col gap12" },
             fixed(g.fixed),
-            g.fixed === 'cal' ? h(NextUp, { diary: diary, tg: tg, tot: tot }) : h(FiberNudge, { tg: tg, tot: tot })))
+            g.fixed === 'cal' ? h(NextUp, { diary: diary, tg: tg, tot: tot }) : null))
             : h("div", { key: 'g' + gi, className: "tgrid" },
                 g.tiles.map((x) => h(Tile, { key: x.k, k: x.k, size: x.s, D: D, edit: edit, drag: dragK === x.k, sel: sel === x.k, onSel: () => setSel(sel === x.k ? '' : x.k), onRemove: () => remove(x.k), onSize: (s) => setSize(x.k, s), onGrip: onGrip })),
                 edit && gi === groups.length - 1 ? h("button", { className: "tile addt", onClick: () => setGallery(true) },
@@ -732,20 +745,7 @@ export function Home() {
             h("div", { className: "lbl sm" }, "Start from a preset"),
             h("div", { className: "chipsrow", style: { justifyContent: 'center' } }, PRESETS.map(([k, l, list]) => h("button", { key: k, onClick: () => { save(list.map((x) => ({ ...x }))); app.toast(l + ' layout'); } }, l))),
             h("button", { className: "chip", onClick: () => { save(DEFAULT_LAYOUT.map((x) => ({ ...x }))); app.toast('Layout reset'); } }, "Reset to default")) : h(Fragment, null,
-            h(NotSetUp, { items: empty }),
             h(WorthKnowing, null),
-            h("div", { className: "mealsc" },
-                h("div", { className: "row between" },
-                    h("span", { className: "h2", style: { fontSize: 17 } }, "Meals"),
-                    h("button", { className: "link", onClick: () => app.nav('diary') }, "Open diary")),
-                h("div", { className: meals.length > 4 ? 'grid5' : 'meals', style: { gap: 6, marginTop: 10 } }, meals.map((m) => {
-                    const its = day.filter((d) => d.meal === m), k = C.sumNut(its).kcal;
-                    return h("button", { key: m, className: 'ml' + (its.length ? '' : ' empty'), "aria-label": m + (its.length ? ', ' + C.fmtE(k, u) + ' ' + u.en : ', nothing logged. Add food'), onClick: () => (its.length ? app.nav('diary') : app.openLog(m)) },
-                        h("span", { className: "mli", style: { color: MEAL_COL[m], background: MEAL_COL[m] + '1F' } },
-                            h(Icon, { d: MEAL_IC[m], size: 18 })),
-                        h("span", { className: "mlk num" }, its.length ? C.fmtE(k, u) : h(Icon, { d: I.plus, size: 16 })),
-                        h("span", { className: "mln" }, m));
-                }))),
             h("button", { className: "editbtn", onClick: () => setEdit(true) },
                 h(Icon, { d: I.grip, size: 16 }),
                 "Edit layout")),

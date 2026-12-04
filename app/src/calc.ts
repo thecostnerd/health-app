@@ -84,10 +84,21 @@ export function bmi(kg: number, cm: number) { return kg / Math.pow(cm / 100, 2);
 /** Mifflin-St Jeor */
 export function bmr(kg: number, cm: number, age: number, sex: 'male' | 'female') { return 10 * kg + 6.25 * cm - 5 * age + (sex === 'male' ? 5 : -161); }
 
-export interface Plan { goal: string; label: string; kcal: number; weeklyKg: number; weeks: number | null; towardGoal: boolean; protein: number; fat: number; carbs: number; fiber: number; warn: string }
-export function plan(o: { kg: number; cm: number; age: number; sex: 'male' | 'female'; activity: number; goalKg: number | null; goal: string }): Plan {
+/** v0.12 Katch-McArdle: more accurate than Mifflin-St Jeor when body fat is known (uses lean mass). */
+export function katch(kg: number, bfPct: number) { return 370 + 21.6 * kg * (1 - bfPct / 100); }
+/** The BMR the calculator uses: Katch-McArdle with a plausible body-fat reading, else Mifflin-St Jeor. */
+export function bmrBest(o: { kg: number; cm: number; age: number; sex: 'male' | 'female'; bf?: number | null }) {
+  return o.bf != null && o.bf >= 4 && o.bf <= 60 ? { v: katch(o.kg, o.bf), method: 'katch' } : { v: bmr(o.kg, o.cm, o.age, o.sex), method: 'mifflin' };
+}
+/** Weight that protein is based on: your weight, or the weight at BMI 25 for your height if you're above that. */
+export function proteinWeight(kg: number, cm: number) { const ref = 25 * Math.pow(cm / 100, 2); return cm > 0 && kg > ref ? ref : kg; }
+
+export interface PlanIn { kg: number; cm: number; age: number; sex: 'male' | 'female'; activity: number; goalKg: number | null; goal: string; bf?: number | null; maint?: number | null }
+export interface Plan { goal: string; label: string; kcal: number; weeklyKg: number; weeks: number | null; weeksHi: number | null; towardGoal: boolean; protein: number; fat: number; carbs: number; fiber: number; warn: string; maint: number; method: string }
+export function plan(o: PlanIn): Plan {
   const g = GOALS.find((x) => x.id === o.goal) || GOALS[0];
-  const tdee = bmr(o.kg, o.cm, o.age, o.sex) * o.activity;
+  const b = bmrBest(o), learned = o.maint != null && o.maint > 0;
+  const tdee = learned ? (o.maint as number) : b.v * o.activity;
   const floor = o.sex === 'male' ? 1500 : 1200;
   let kcal = tdee + g.d, warn = '';
   if (kcal < floor) { kcal = floor; warn = `Raised to the ${floor.toLocaleString('en-US')} kcal safety minimum.`; }
@@ -95,12 +106,32 @@ export function plan(o: { kg: number; cm: number; age: number; sex: 'male' | 'fe
   if (weekly < -0.01 * o.kg) { weekly = -0.01 * o.kg; kcal = tdee + (weekly * KCAL_PER_KG) / 7; warn = 'Capped so you lose at most 1% of body weight a week.'; }
   kcal = Math.round(kcal / 10) * 10;
   weekly = ((kcal - tdee) * 7) / KCAL_PER_KG;
-  let weeks: number | null = null, toward = false;
-  if (o.goalKg != null && Math.abs(weekly) > 1e-6) { const diff = o.goalKg - o.kg; toward = Math.sign(diff) === Math.sign(weekly); if (toward) weeks = Math.ceil(Math.abs(diff / weekly)); }
-  const protein = 1.6 * o.kg, fat = (kcal * 0.25) / 9, carbs = Math.max(0, (kcal - protein * 4 - fat * 9) / 4), fiber = (kcal / 1000) * 14;
-  return { goal: g.id, label: g.l, kcal, weeklyKg: weekly, weeks, towardGoal: toward, protein, fat, carbs, fiber, warn };
+  // Time to goal as a range: the body burns a little less as weight drops, so the far end allows ~30% longer.
+  let weeks: number | null = null, weeksHi: number | null = null, toward = false;
+  if (o.goalKg != null && g.id !== 'maintain' && Math.abs(weekly) > 1e-6) { const diff = o.goalKg - o.kg; toward = Math.sign(diff) === Math.sign(weekly); if (toward) { const w = Math.abs(diff / weekly); weeks = Math.ceil(w); weeksHi = Math.ceil(w * 1.3); } }
+  const protein = 1.6 * proteinWeight(o.kg, o.cm), fat = (kcal * 0.25) / 9, carbs = Math.max(0, (kcal - protein * 4 - fat * 9) / 4), fiber = (kcal / 1000) * 14;
+  return { goal: g.id, label: g.l, kcal, weeklyKg: weekly, weeks, weeksHi, towardGoal: toward, protein, fat, carbs, fiber, warn, maint: tdee, method: learned ? 'learned' : b.method };
 }
-export function tdee(o: { kg: number; cm: number; age: number; sex: 'male' | 'female'; activity: number }) { return bmr(o.kg, o.cm, o.age, o.sex) * o.activity; }
+export function tdee(o: { kg: number; cm: number; age: number; sex: 'male' | 'female'; activity: number; bf?: number | null }) { return bmrBest(o).v * o.activity; }
+
+/** v0.12 Learned maintenance: what you actually ate over the last 4 weeks, corrected by how your weight moved.
+ *  maintenance ≈ average intake − (weight change per day × 7,700). Needs 3+ weeks with most days logged and 4+ weigh-ins.
+ *  Returns null when there isn't enough data or the result is implausible next to the formula. */
+export function learnedMaintenance(diary: any[], weights: any[], formula: number, today = isoDate(new Date())) {
+  const from = addDays(today, -28), to = addDays(today, -1);
+  const byDay: Record<string, number> = {};
+  diary.forEach((d) => { if (!d.deleted && d.date >= from && d.date <= to) byDay[d.date] = (byDay[d.date] || 0) + (Number(d.kcal) || 0); });
+  const days = Object.keys(byDay).filter((d) => byDay[d] >= 600).sort();   // a day under 600 kcal is probably not fully logged
+  if (days.length < 18 || daysBetween(days[0], days[days.length - 1]) < 20) return null;
+  const intake = days.reduce((a, d) => a + byDay[d], 0) / days.length;
+  const ws = weights.filter((w) => !w.deleted && w.date >= from && w.date <= today && Number(w.kg) > 0).map((w) => ({ x: daysBetween(from, w.date), y: Number(w.kg) }));
+  if (ws.length < 4 || Math.max(...ws.map((w) => w.x)) - Math.min(...ws.map((w) => w.x)) < 14) return null;
+  const mx = ws.reduce((a, w) => a + w.x, 0) / ws.length, my = ws.reduce((a, w) => a + w.y, 0) / ws.length;
+  const slope = ws.reduce((a, w) => a + (w.x - mx) * (w.y - my), 0) / Math.max(1e-9, ws.reduce((a, w) => a + (w.x - mx) * (w.x - mx), 0));   // kg per day
+  const kcal = intake - slope * KCAL_PER_KG;
+  if (!isFinite(kcal) || kcal < formula * 0.65 || kcal > formula * 1.5) return null;
+  return { kcal: Math.round(kcal / 10) * 10, intake: Math.round(intake), days: days.length, weighins: ws.length, weeklyKg: slope * 7 };
+}
 
 /** Recommended daily targets from profile + plan. Steps/water/sleep are general guidance. */
 export function recommend(p: Plan, kg: number) {

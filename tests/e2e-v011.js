@@ -38,12 +38,13 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
   await page.click('.cele button:has-text("Nice!")'); await page.waitForSelector('.cele', { state: 'detached' });
   log('First open: “You’ve already earned ' + n + ' badges!” summary (history counts)');
   // Calorie card face
-  await page.waitForSelector('.calcard .moodarc .eyes'); const tag = await page.textContent('.calcard .gtag');
-  assert.ok(/morning|Running low|behind|On track|Good start/.test(tag), tag); log('Calories card is a face (eyes + mouth arc); status: ' + tag.trim());
+  await page.waitForSelector('.calcard .moodarc .eyes', { state: 'attached' });   /* closed eyes (before breakfast) have no height */ const tag = await page.textContent('.calcard .gtag');
+  assert.ok(/morning|Running low|behind|On track|Good start|Sleepy|sleep|Not yet|Fresh/.test(tag), tag); log('Calories card is a face (eyes + mouth arc); status: ' + tag.trim());
   // Next up + Not set up yet
   const hasNext = await page.isVisible('.nextup'); if (hasNext) { assert.match(await page.textContent('.nextup'), /NEXT UP/); }
-  await page.waitForSelector('.nsu:has-text("Not set up yet")'); assert.match(await page.textContent('.nsu'), /Waist/);
-  log('Today: ' + (hasNext ? 'Next up card with Log again chips; ' : '') + 'empty Waist and Body fat tiles folded into “Not set up yet”');
+  assert.equal(await page.locator('.tile:has-text("Waist")').count(), 0);   // v0.12: hidden on Today; listed in Edit layout
+  await page.click('button.editbtn'); await page.waitForSelector('.nsu:has-text("Not set up yet")'); assert.match(await page.textContent('.nsu'), /Waist/); await page.click('button.donebtn');
+  log('Today: ' + (hasNext ? 'Next up card with Log again chips; ' : '') + 'empty Waist and Body fat tiles hidden, listed under “Not set up yet” in Edit layout');
   // Badges cabinet, header count, Sheet rows
   const cnt = Number((await page.textContent('.bpill')).trim()); assert.ok(cnt >= n);
   await page.click('.bpill'); await page.waitForSelector('.bgrid'); assert.equal(await page.locator('.bcell').count(), 50);
@@ -56,7 +57,7 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
   await page.click('.meal:has(.mealn:has-text("Dinner")) .mquick button:has-text("Same as yesterday")'); await page.waitForSelector('.itm:has-text("Sinigang")');
   log('Food log: one compact summary; empty Dinner → “Same as yesterday” logged Sinigang');
   // Weekly recap from Trends
-  await page.click('nav >> text=Trends'); await page.click('button.recapbtn'); await page.waitForSelector('.recap .rt'); assert.match(await page.textContent('.recap'), /of 7 days on track/); await page.keyboard.press('Escape');
+  await page.click('nav >> text=Trends'); await page.click('button.recapchip'); await page.waitForSelector('.recap .rt'); assert.match(await page.textContent('.recap'), /of 7 days on track/); await page.keyboard.press('Escape');
   log('Trends → Last week’s recap: ' + (await page.textContent('.recap .rt')).trim());
   // Smart meal reminder
   await page.click('nav >> text=Me'); await page.click('.li:has-text("Reminders")'); await page.click('button:has-text("New reminder")');
@@ -71,6 +72,7 @@ const sheets = async () => (await fetch(API + '__sheets')).json();
   await page.click('nav >> text=Today'); await page.waitForSelector('.calcard'); assert.equal(await page.locator('.calcard .moodarc').count(), 0);
   log('Appearance → Calorie card face off: the plain arc is back');
   // Drag follows the finger
+  while (await page.isVisible('.cele')) { await page.click('.cele button >> nth=-1'); await page.waitForTimeout(400); }   /* a time-of-day badge (e.g. Midnight Merienda) may pop up */
   await page.click('button.editbtn'); await page.waitForSelector('[data-k="steps"] .tgrip');
   await page.evaluate(() => document.querySelector('[data-k="steps"]').scrollIntoView({ block: 'center' })); await page.waitForTimeout(400);
   const g = await page.locator('[data-k="steps"] .tgrip').boundingBox(), t = await page.locator('[data-k="water"]').boundingBox(), s0 = await page.locator('[data-k="steps"]').boundingBox();

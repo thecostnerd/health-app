@@ -49,39 +49,80 @@ function HeartRateCard({ native, plat }: any) {
 
 export function HealthSettings() {
   const app = useApp(), pid = app.profileId; const [st, load] = useHealthState();
-  const [busy, setBusy] = useState(false), [res, setRes] = useState<any>(null), [tok, setTok] = useState(''), [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false), [res, setRes] = useState<any>(null), [tok, setTok] = useState(''), [err, setErr] = useState(''), [open, setOpen] = useState('');
   const plat = HL.platform();
+  const act = useRows('activity_daily', pid) || [], slp = useRows('sleep_daily', pid) || [], str = useRows('stress_daily', pid) || [], wts = useRows('weights', pid) || [], meas = useRows('measures', pid) || [];
   const doSync = async (days?: number) => { setBusy(true); setErr(''); try { if (!st.on || await HL.needsReauth(pid)) await HL.connect(pid); setRes(await HL.syncHealth(pid, days ? { days } : {})); } catch (e: any) { setErr(String(e && e.message || e)); } finally { setBusy(false); load(); } };
   const makeToken = async () => { setErr(''); try { const s = await db.meta<sync.Session>('session'); const r = await sync.call({ action: 'shortcutToken', token: s && s.token }); if (!r.ok) throw new Error(r.error); setTok(r.token); } catch (e: any) { setErr('Couldn\'t create the code: ' + String(e && e.message || e)); } };
   const copy = (t: string) => { try { navigator.clipboard.writeText(t); app.toast('Copied'); } catch (e) { app.toast('Select and copy it by hand'); } };
   if (!st.ready) return null;
+  // v0.12: one status card (what data has arrived, and how recently), then a short list of ways to connect, each opening its own steps.
+  const live = (xs: any[]) => xs.filter((r: any) => !r.deleted);
+  const lastOf = (xs: any[], ok: (r: any) => boolean) => live(xs).filter(ok).map((r: any) => String(r.date)).sort().pop() || '';
+  const since = (d: string) => { if (!d) return 'none yet'; const n = C.daysBetween(d, C.today()); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 7 ? n + ' days ago' : C.fmtDate(d); };
+  const fresh = (d: string) => !!d && C.daysBetween(d, C.today()) <= 2;
+  const dSteps = lastOf(act, (r) => Number(r.steps) > 0), dSleep = lastOf(slp, (r) => Number(r.asleep_min) > 0), dHr = lastOf(str, (r) => r.score !== '' && r.score != null), dW = lastOf(wts, () => true), dBf = lastOf(meas, (r) => r.site === 'body_fat');
+  const srcs = new Set(live(act).concat(live(slp)).map((r: any) => String(r.source || '')));
+  const usesShortcut = srcs.has('shortcut'), usesImport = srcs.has('apple_health'), usesScale = !!dBf;
+  const chips: [string, string, string][] = [['Steps', dSteps, I.walk || I.bolt], ['Sleep', dSleep, I.moon], ['Heart rate', dHr, I.heart], ['Weight', dW, I.scale]];
+  const ways: [string, string, string, string, boolean, boolean][] = [];   // key, title, sub, icon, in use, show
+  ways.push(['app', HL.isNative() ? HL.NAME() : 'Chichay phone app', HL.isNative() ? (st.on ? 'Reads steps, sleep, heart rate and scale readings' : 'Allow it once to read your watch data') : 'Android: reads Health Connect (Garmin, Samsung). iPhone: Apple Health.', I.watch, !!(HL.isNative() && st.on), true]);
+  ways.push(['shortcut', 'iPhone Shortcut', 'Sends today’s steps and sleep from the web app', I.bolt, usesShortcut, plat !== 'android']);
+  ways.push(['import', 'Apple Health history', 'Fill in past months from an export file', I.down || I.cal, usesImport, plat !== 'android']);
+  ways.push(['scale', 'Smart scale', 'Weight and body fat from Eufy and others', I.scale, usesScale, true]);
+  const helpRows: [string, string][] = [['hr', 'Heart rate for the stress score'], ...(plat !== 'android' ? [['numbers', 'Numbers different from the Health app?'] as [string, string]] : []), ...(plat !== 'ios' ? [['garmin', 'Garmin steps counted twice or missing?'] as [string, string]] : [])];
+  const anyFresh = [dSteps, dSleep, dHr, dW].some(fresh);
   return <div className="col gap12">
-    <HeartRateCard native={HL.isNative()} plat={plat} />
-    <ScaleCard />
-    <HistoryImport />
-    {HL.isNative() ? <div className="card col gap12">
-      <div className="row" style={{ gap: 12 }}><span className="av" style={{ background: 'var(--accSoft)', color: 'var(--acc)' }}><Icon d={I.watch} /></span><div className="f1"><div className="h2" style={{ fontSize: 16 }}>{HL.NAME()}</div><div className="lbl sm">{st.avail.available ? (st.on ? 'Connected · last synced ' + ago(st.last) : 'Not connected yet') : 'Not available: ' + (st.avail.reason || 'unknown reason')}</div></div></div>
-      {st.avail.available ? <div className="grid2">
+    <div className="card col gap12 hstat">
+      <div className="row" style={{ gap: 12 }}><span className="av" style={{ background: anyFresh ? 'color-mix(in srgb,var(--green) 16%,transparent)' : 'var(--soft)', color: anyFresh ? 'var(--green)' : 'var(--mut)' }}><Icon d={I.watch} /></span>
+        <div className="f1"><div className="h2" style={{ fontSize: 16 }}>{anyFresh ? 'Data is coming in' : dSteps || dSleep || dW ? 'Nothing new lately' : 'No watch data yet'}</div>
+          <div className="lbl sm">{HL.isNative() ? (st.avail.available ? (st.on ? 'Last synced ' + ago(st.last) : 'Not connected on this phone') : HL.NAME() + ' isn’t available: ' + (st.avail.reason || 'unknown reason')) : 'Arrives through the phone app, Shortcut or import below'}</div></div></div>
+      <div className="hchips">{chips.map(([l, d, ic]) => <div key={l} className={'hchip' + (fresh(d) ? ' ok' : d ? '' : ' none')}><Icon d={ic} size={15} /><b>{l}</b><span>{since(d)}</span></div>)}</div>
+      {HL.isNative() && st.avail.available ? <div className="grid2">
         <button className="btn" disabled={busy} onClick={() => doSync()}>{busy ? 'Reading…' : st.on ? 'Sync now' : 'Connect'}</button>
         {st.on ? <button className="btn2" disabled={busy} onClick={() => doSync(60)}>Re-read 60 days</button> : <span />}
       </div> : null}
       {res ? <div className="sm" aria-live="polite">Read {pl(res.days, 'day')}: activity on {pl(res.stepDays, 'day')}, sleep on {pl(res.sleepNights, 'night')}{res.scale ? ', ' + pl(res.scale, 'new scale reading') : ''}{res.stressDays ? ', stress score on ' + pl(res.stressDays, 'day') : ''}.{res.errors.length ? ' Some data couldn\'t be read: ' + res.errors.join('; ') : ''}</div> : null}
+      {err ? <div className="err">{err}</div> : null}
+    </div>
+    <div className="lbl sm sb" style={{ margin: '4px 4px -4px' }}>Ways to connect</div>
+    <div className="card list">{ways.filter((w) => w[5]).map(([k, t, sub, ic, on]) => <button key={k} className="li" onClick={() => setOpen(k)}>
+      <span className="av" style={{ background: on ? 'var(--accSoft)' : 'var(--soft)', color: on ? 'var(--acc)' : 'var(--mut)' }}><Icon d={ic} /></span>
+      <span className="f1" style={{ textAlign: 'left' }}><span className="row" style={{ gap: 6 }}><b style={{ fontWeight: 600 }}>{t}</b><span className={'htag' + (on ? ' on' : '')}>{on ? 'In use' : 'Set up'}</span></span><span className="lbl xs" style={{ display: 'block', marginTop: 2 }}>{sub}</span></span>
+      <Icon d={I.right} size={18} /></button>)}</div>
+    <div className="lbl sm sb" style={{ margin: '4px 4px -4px' }}>Help</div>
+    <div className="card list">{helpRows.map(([k, t]) => <button key={k} className="li" onClick={() => setOpen(k)}><span className="f1" style={{ textAlign: 'left' }}>{t}</span><Icon d={I.right} size={18} /></button>)}</div>
+
+    <Sheet open={open === 'app'} onClose={() => setOpen('')} title={HL.isNative() ? HL.NAME() : 'Phone app'}>
+      {HL.isNative() ? <div className="col gap12">
       {plat === 'android' ? <div className="col gap8">
         <div className="lbl sm" style={{ lineHeight: 1.5 }}><b>For Garmin:</b> in the Garmin Connect app, turn on Health Connect sharing (Settings → Connected apps → Health Connect). Then, in Health Connect, put <b>Garmin Connect first</b> under Data and access → Steps (and Sleep) → Data sources and priority, so the phone's own step counter isn't counted instead.</div>
         <button className="btn2" onClick={() => HL.plug().openHealthConnectSettings()}>Open Health Connect settings</button>
       </div> : <div className="lbl sm" style={{ lineHeight: 1.5 }}>Apple Watch data comes through the Health app. To change what this app may read: Health app → your picture → Apps → Chichay. The app reads when you open it, and again after 10 minutes in use.</div>}
       {st.on ? <button className="link" style={{ alignSelf: 'flex-start' }} onClick={async () => { await HL.disconnect(pid); load(); }}>Stop syncing on this phone</button> : null}
-    </div> : <div className="card col gap8">
-      <div className="h2" style={{ fontSize: 16 }}>Getting watch data into the web app</div>
+    </div> : <div className="col gap8">
+      
       <div className="sm" style={{ lineHeight: 1.55 }}>A browser can't read Apple Health or Health Connect directly. Two ways in:
-        <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}><li><b>iPhone + Apple Watch:</b> the iPhone Shortcut below sends today's steps, active energy and sleep to your Sheet.</li><li><b>Samsung + Garmin:</b> the Android app (APK) reads Health Connect, which Garmin Connect writes to.</li></ul>
+        <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}><li><b>iPhone + Apple Watch:</b> the iPhone Shortcut (in Ways to connect) sends today's steps, active energy and sleep to your Sheet.</li><li><b>Samsung + Garmin:</b> the Android app (APK) reads Health Connect, which Garmin Connect writes to.</li></ul>
         Either way it lands in your Sheet, and this app shows it after its next sync.</div>
     </div>}
-
-    {plat !== 'android' ? <div className="card col gap8">
-      <div className="h2" style={{ fontSize: 16 }}>iPhone: Shortcut</div>
+    </Sheet>
+    <Sheet open={open === 'shortcut'} onClose={() => setOpen('')} title="iPhone Shortcut"><div className="col gap8">
+      
       <div className="sm" style={{ lineHeight: 1.55 }}>An iPhone Shortcut can send today's steps, active energy and last night's sleep straight to your Sheet. It only works while the iPhone is unlocked, so run it from an automation like "when I open the Health app". The README (Phase 5 setup, step D) has the step-by-step recipe.</div>
-      <details className="tipbox"><summary>Numbers different from the Health app?</summary>
+      
+      {!tok ? <button className="btn2" onClick={makeToken}><Icon d={I.bolt} size={18} />Create a Shortcut code</button> : <div className="col gap8">
+        <label className="f">Address (paste into the Shortcut)<input className="inp" readOnly value={sync.getApiUrl()} onFocus={(e: any) => e.target.select()} /></label>
+        <button className="chip s" style={{ alignSelf: 'flex-start' }} onClick={() => copy(sync.getApiUrl())}>Copy address</button>
+        <label className="f">Shortcut code (keep it private, valid 180 days)<input className="inp" readOnly value={tok} onFocus={(e: any) => e.target.select()} /></label>
+        <button className="chip s" style={{ alignSelf: 'flex-start' }} onClick={() => copy(tok)}>Copy code</button>
+        <div className="lbl xs">This code can only add steps and sleep for {app.name}. Signing out of every device, or changing the PIN, doesn't cancel it; create a new one and delete the old Shortcut if it's ever shared by mistake.</div>
+      </div>}
+    </div></Sheet>
+    <Sheet open={open === 'import'} onClose={() => setOpen('')} title="Apple Health history"><HistoryImport /></Sheet>
+    <Sheet open={open === 'scale'} onClose={() => setOpen('')} title="Smart scale"><ScaleCard expanded /></Sheet>
+    <Sheet open={open === 'hr'} onClose={() => setOpen('')} title="Heart rate"><HeartRateCard native={HL.isNative()} plat={plat} /></Sheet>
+    <Sheet open={open === 'numbers'} onClose={() => setOpen('')} title="Numbers different?"><div className="col gap8">
         <div className="sm" style={{ lineHeight: 1.55 }}>The Health app merges iPhone and Apple Watch records so nothing counts twice. Let Chichay do the same: send the raw records and it rebuilds each day itself (this also repairs earlier days).</div>
         <ol className="sm" style={{ margin: '6px 0 0', paddingLeft: 18, lineHeight: 1.55 }}>
           <li><b>Find Health Samples</b>: Type <b>Steps</b>, Start Date <b>is in the last 2 days</b>. Group By <b>None</b>, no Source filter.</li>
@@ -91,16 +132,11 @@ export function HealthSettings() {
           <li>Add <b>Get Dictionary Value</b> <code>summary</code> → <b>Show Result</b>. It lists each day and night that was saved.</li>
         </ol>
         <div className="lbl xs" style={{ marginTop: 6 }}>If iPhone says it can't share that many Health items: Settings → Apps → Shortcuts → Advanced → turn on <b>Allow Sharing Large Amounts of Data</b>. Phone steps count only when the Watch recorded nothing at that time, like the Health app. If the summary says "Watch 0", the Source detail is missing from step 2.</div>
-      </details>
-      {!tok ? <button className="btn2" onClick={makeToken}><Icon d={I.bolt} size={18} />Create a Shortcut code</button> : <div className="col gap8">
-        <label className="f">Address (paste into the Shortcut)<input className="inp" readOnly value={sync.getApiUrl()} onFocus={(e: any) => e.target.select()} /></label>
-        <button className="chip s" style={{ alignSelf: 'flex-start' }} onClick={() => copy(sync.getApiUrl())}>Copy address</button>
-        <label className="f">Shortcut code (keep it private, valid 180 days)<input className="inp" readOnly value={tok} onFocus={(e: any) => e.target.select()} /></label>
-        <button className="chip s" style={{ alignSelf: 'flex-start' }} onClick={() => copy(tok)}>Copy code</button>
-        <div className="lbl xs">This code can only add steps and sleep for {app.name}. Signing out of every device, or changing the PIN, doesn't cancel it; create a new one and delete the old Shortcut if it's ever shared by mistake.</div>
-      </div>}
-    </div> : null}
-    {err ? <div className="err">{err}</div> : null}
+      </div></Sheet>
+    <Sheet open={open === 'garmin'} onClose={() => setOpen('')} title="Garmin and Health Connect">
+      <div className="col gap12"><div className="sm" style={{ lineHeight: 1.55 }}>In the <b>Garmin Connect</b> app, turn on Health Connect sharing (Settings → Connected apps → Health Connect). Then, in Health Connect, put <b>Garmin Connect first</b> under Data and access → Steps (and Sleep) → Data sources and priority, so the phone's own step counter isn't counted instead.</div>
+        {HL.isNative() && plat === 'android' ? <button className="btn2" onClick={() => HL.plug().openHealthConnectSettings()}>Open Health Connect settings</button> : null}</div>
+    </Sheet>
   </div>;
 }
 
@@ -148,8 +184,8 @@ function HistoryImport() {
 }
 
 /** How to bring smart-scale readings (Eufy and others) in, on both phones. */
-function ScaleCard() {
-  const [open, setOpen] = useState(false); const [shot, setShot] = useState('');
+function ScaleCard({ expanded = false }: any) {
+  const [open, setOpen] = useState(expanded); const [shot, setShot] = useState('');
   return <div className="card col gap12">
     <div className="row" style={{ gap: 12 }}><span className="av" style={{ background: 'color-mix(in srgb,var(--green) 16%,transparent)', color: 'var(--green)' }}><Icon d={I.scale} /></span>
       <div className="f1"><div className="h2" style={{ fontSize: 16 }}>Smart scale (Eufy and others)</div><div className="lbl sm">Every weigh-in with body fat and lean mass, no typing. Delete any reading in Weight or Body; it won't come back.</div></div></div>
